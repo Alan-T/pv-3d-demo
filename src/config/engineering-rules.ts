@@ -59,6 +59,7 @@ export const JOINT_VIEW_CONFIG = {
   section: {
     below: 400,
     above: 300,
+    leaderTipMargin: 30, // 框架节点正视剖切时，引线落点外保留的构件长度（mm）
     gap: 100,
     end: 100,
     clip: 150,

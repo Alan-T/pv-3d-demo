@@ -18,7 +18,7 @@ export interface RuntimeState {
   labelK: number;
   S: Solution | null;
   layout: Bracket['layout'] | null;
-  groups: (Bracket['groups'] & { ground: THREE.Mesh; tieFocus?: ReturnType<typeof createTieJointFocus>; tieCapCache?: Map<string, THREE.Group> }) | null;
+  groups: (Bracket['groups'] & { ground: THREE.Mesh; tieFocus?: ReturnType<typeof createTieJointFocus>; jointCapCache?: Map<string, THREE.Group> }) | null;
   dims: DimensionGroups | null;
 }
 type Disposable = { dispose(): void };
