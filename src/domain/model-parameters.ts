@@ -1,4 +1,5 @@
 import { PURLIN_ACCESSORY_KEYS } from '../config/catalogs.ts';
+import { getMaxPurlinLength } from './purlin-cut.ts';
 import type { DrawingPreset, LayoutPreset, ModelParameters, ProjectInfo, PurlinAccessory } from './design-types.ts';
 
 // 项目信息表单和三维模型分别读取当前图纸的默认值。
@@ -13,7 +14,11 @@ export function splitDrawingPreset(preset: DrawingPreset) {
     designStandard, designMethod, terrainCategory, buildingCategory, windSpeed, snowPressure,
     elevation, airDensity, designLife, corrosivityCategory,
   };
-  return { projectInfo, sharedParameters, layouts };
+  return {
+    projectInfo,
+    sharedParameters: { ...sharedParameters, maxPurlin: getMaxPurlinLength(tradeTerm, sharedParameters.otherFinish) },
+    layouts,
+  };
 }
 
 export function getLayoutParameters({ id, label, quantity, sections, materials, ...parameters }:

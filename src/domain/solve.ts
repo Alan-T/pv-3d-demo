@@ -181,7 +181,7 @@ export function layoutEW(parameters: ModelParameters, sections: MemberSections) 
   const ew = { i: slopeEW, ca: cosSlope, sa: slopeEW * cosSlope };
   const cuts = cutPurlin(parameters, purlinLen, frames.zs, arrW);
   if (!cuts.valid) {
-    warnings.push(cuts.error ? `檩条自定义分段无效，暂显示通长檩条。${cuts.error}` : '檩条切割无可行解，请调整榀距或最大长度；暂显示通长檩条');
+    warnings.push(cuts.error ? `檩条自定义分段无效，暂显示通长檩条。${cuts.error}` : `按当前 ${parameters.maxPurlin} mm 上限无法自动分段，暂显示通长檩条。请调整榀距。`);
   }
   return { ...dimensions, ...frames, cols: parameters.cols, gapZ, ew, cuts, warn: warnings };
 }

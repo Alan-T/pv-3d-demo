@@ -10,6 +10,7 @@ import type { calculatePurlinTies } from './purlin-tie-layout.ts';
 
 // 面板和画布标注共用同一套取整、上下限与组件安装孔距联动规则。
 export function updateNumericParameter(parameters: ModelParameters, key: NumericParameterKey, value: number) {
+  if (key === 'maxPurlin') return false;
   if (key === 'modT' && !MODULE_THICKNESSES.includes(value)) return false;
   const [min, max, step] = limits(key, parameters);
   const clamped = Math.min(max, Math.max(min, Math.round(value / step) * step));

@@ -47,7 +47,7 @@ export interface SharedParameters extends Record<SurfaceFinishKey, string> {
   pileFoundationType: (typeof PILE_FOUNDATION_TYPES)[number]['value'];
   tilt: number; h0: number; span: number; embed: number; slopeNS: number; slopeEW: number;
   alongSlope: ToggleValue;
-  maxPurlin: number | string; outer: ToggleValue;
+  maxPurlin: number; outer: ToggleValue;
   braceHF: number; braceHR: number; braceTopF: number; braceTopR: number;
   braceOutF: number; braceOutR: number;
 }
@@ -63,7 +63,7 @@ export interface LayoutPreset extends LayoutSettings {
   sections: Record<MaterialKey, string>;
   materials: Record<MaterialKey, string>;
 }
-export interface DrawingPreset extends ProjectInfo, SharedParameters {
+export interface DrawingPreset extends ProjectInfo, Omit<SharedParameters, 'maxPurlin'> {
   layouts: LayoutPreset[];
 }
 export type ModelParameters = SharedParameters & LayoutSettings & Record<PurlinAccessory, string>;

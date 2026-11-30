@@ -1,5 +1,13 @@
 import { FIX, PURLIN_CUT_RULES } from '../config/engineering-rules.ts';
-import type { ModelParameters } from './design-types.ts';
+import { SURFACE_FINISH_OPTIONS } from '../config/catalogs.ts';
+import type { ModelParameters, ProjectInfo } from './design-types.ts';
+
+export function getMaxPurlinLength(tradeTerm: ProjectInfo['tradeTerm'], otherFinish = ''): number {
+  const { ddp, hdg, other } = PURLIN_CUT_RULES.maxLength;
+  if (tradeTerm === 'DDP') return ddp;
+  const finishLabel = SURFACE_FINISH_OPTIONS.find(finish => finish.value === otherFinish)?.label ?? otherFinish;
+  return finishLabel.toUpperCase().includes('HDG') ? hdg : other;
+}
 
 type CutParameters = Pick<ModelParameters, 'modW' | 'cols' | 'maxPurlin' | 'purlinCutLengths' | 'purlinCutMode'>;
 export interface PurlinCut {

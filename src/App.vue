@@ -63,8 +63,9 @@ onBeforeUnmount(() => {
 });
 
 function updateProjectInfo(info: ProjectInfo) {
-  if (info.corrosivityCategory !== projectInfo.value.corrosivityCategory) {
-    designer.applyCorrosivityCategory(info.corrosivityCategory);
+  const categoryChanged = info.corrosivityCategory !== projectInfo.value.corrosivityCategory;
+  if (categoryChanged || info.tradeTerm !== projectInfo.value.tradeTerm) {
+    designer.applyProjectConditions(info.tradeTerm, categoryChanged ? info.corrosivityCategory : undefined);
   }
   projectInfo.value = info;
 }

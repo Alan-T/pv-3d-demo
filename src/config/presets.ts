@@ -60,8 +60,6 @@ export const PRESETS: Record<PresetId, DrawingPreset> = {
     slopeEW: 0, // 东西坡度（%），正值东高西低
     alongSlope: 0, // 只考虑顺坡安装
 
-    maxPurlin: 9000, // 檩条切割最大长度
-
     // 斜撑布置
     outer: 0, // 是否带外斜撑：0 无，1 有
     braceHF: 250, // 前柱斜撑连接板中心标高，相对 ±0
@@ -190,8 +188,6 @@ export const PRESETS: Record<PresetId, DrawingPreset> = {
     slopeNS: 0, // 南北坡度（%），正值北高南低
     slopeEW: 0, // 东西坡度（%），正值东高西低
     alongSlope: 0, // 只考虑顺坡安装
-
-    maxPurlin: 9000, // 檩条切割最大长度
 
     // 斜撑布置
     outer: 1, // 是否带外斜撑：0 无，1 有

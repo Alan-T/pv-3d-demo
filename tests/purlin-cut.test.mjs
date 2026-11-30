@@ -6,7 +6,7 @@ import { getPresetParameters } from '../src/domain/model-parameters.ts';
 import { resolveMemberSections } from '../src/domain/specs/section-spec.ts';
 import { PurlinConnectorPart } from '../src/model/parts/purlin-connector.ts';
 import { getPurlinConnectorSpec } from '../src/domain/specs/purlin-connector-spec.ts';
-import { cutPurlin, PURLIN_CUT_GAP } from '../src/domain/purlin-cut.ts';
+import { cutPurlin, getMaxPurlinLength, PURLIN_CUT_GAP } from '../src/domain/purlin-cut.ts';
 import { layoutEW } from '../src/domain/solve.ts';
 
 const drawing = getPresetParameters(PRESETS.A);
@@ -15,6 +15,16 @@ const netLengths = [5650, 3950, 4000, 3950, 4300, 4100, 4800, 3700];
 function custom(lengths, overrides = {}) {
   return layoutEW({ ...drawing, purlinCutMode: 'custom', purlinCutLengths: lengths, ...overrides }, sections);
 }
+
+test('DDP 的最大檩条长度为 5700，FOB 和 CIF 按其他大件表面处理确定', () => {
+  for (const [finish, nonDdpLength] of [
+    ['20085', 7200], ['自定义 HDG', 7200], ['10310', 9000], ['30304', 9000], ['', 9000],
+  ]) {
+    assert.equal(getMaxPurlinLength('DDP', finish), 5700);
+    assert.equal(getMaxPurlinLength('FOB', finish), nonDdpLength);
+    assert.equal(getMaxPurlinLength('CIF', finish), nonDdpLength);
+  }
+});
 
 test('自定义八段净长从西到东布置，每个接缝中心放置连接件和八套螺栓', (t) => {
   const layout = custom(netLengths);
@@ -49,13 +59,13 @@ test('自定义段长保留输入精度，切换自动后沿用原切割算法',
   assert.deepEqual(custom(fractions).cuts.segments.map(segment => segment.length), fractions);
   const auto = layoutEW({ ...drawing, purlinCutMode: 'auto', purlinCutLengths: fractions }, sections);
   assert.deepEqual(auto.cuts, layoutEW({ ...drawing, purlinCutMode: undefined }, sections).cuts);
-  assert.deepEqual(auto.cuts.segments.map(segment => segment.length), [7000, 6800, 6900, 8050, 5712]);
+  assert.deepEqual(auto.cuts.segments.map(segment => segment.length), netLengths);
 });
 
 test('自定义校验失败保留具体原因，模型回退整根且清除接头', () => {
   for (const [lengths, reason] of [
     [[], /请输入/], [[0], /第 1 段/], [[-1], /第 1 段/], [[3, NaN], /第 2 段/],
-    [[Infinity], /第 1 段/], [[9001], /超过.*9000/], [[5000, 4000], /9004 mm，应为 34478/],
+    [[Infinity], /第 1 段/], [[5701], /超过.*5700/], [[5000, 4000], /9004 mm，应为 34478/],
   ]) {
     const layout = custom(lengths);
     assert.equal(layout.cuts.valid, false);

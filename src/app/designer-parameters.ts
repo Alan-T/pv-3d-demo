@@ -12,19 +12,22 @@ export type PostSide = 'F' | 'R';
 interface ParameterEditorOptions {
   currentDrawing(): DrawingLayouts;
   currentSections(): MemberSections;
+  syncParameters(): void;
   scheduleBuild(): void;
   publish(): void;
 }
 
-export function createParameterEditor(context: RuntimeContext, { currentDrawing, currentSections, scheduleBuild, publish }: ParameterEditorOptions) {
+export function createParameterEditor(context: RuntimeContext, { currentDrawing, currentSections, syncParameters, scheduleBuild, publish }: ParameterEditorOptions) {
   const { parameters, getBuiltState } = context;
 
   function changeParameter(key: keyof ModelParameters, value: string | boolean) {
     if (isSurfaceFinishKey(key)) {
       if (typeof value === 'string' && parameters[key] !== value) {
+        const previousMax = parameters.maxPurlin;
         parameters[key] = value;
-        currentDrawing().sharedParameters[key] = value;
-        publish();
+        syncParameters();
+        if (previousMax !== parameters.maxPurlin) scheduleBuild();
+        else publish();
       }
       return parameters[key];
     }
@@ -75,7 +78,7 @@ export function createParameterEditor(context: RuntimeContext, { currentDrawing,
 
   function resetPurlinCutLengths() {
     const lengths = automaticPurlinCutLengths(parameters, currentSections());
-    if (!lengths) return { error: '当前参数无法自动分段，请调整榀距或檩条最大长度。' };
+    if (!lengths) return { error: `当前参数无法在 ${parameters.maxPurlin} mm 上限内自动分段，请调整榀距。` };
     return { lengths, error: changePurlinCutLengths(lengths) };
   }
 

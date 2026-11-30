@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed } from 'vue';
 import type { DesignerSnapshot } from '../app/designer-snapshot.ts';
 import type { DrawingLayout } from '../domain/layout-variants.ts';
 import type { Designer } from '../app/designer.ts';
@@ -11,7 +12,7 @@ import FieldSelect from './FieldSelect.vue';
 import PurlinCutEditor from './PurlinCutEditor.vue';
 import HelpHint from './HelpHint.vue';
 
-defineProps<{ snapshot: DesignerSnapshot; currentLayout: DrawingLayout; ready?: boolean }>();
+const props = defineProps<{ snapshot: DesignerSnapshot; currentLayout: DrawingLayout; ready?: boolean }>();
 defineEmits<{
   parameter: [key: ParameterKey, value: string | boolean, input?: HTMLInputElement];
   'layout-quantity': [input: HTMLInputElement];
@@ -24,7 +25,11 @@ defineEmits<{
 
 const layoutKeys: ParameterKey[] = ['cols', 'pitchEnd', 'pitch'];
 const layoutFields = layoutKeys.map(key => findParameterField(key)!);
-const purlinCutModeField = findParameterField('purlinCutMode')!;
+const cutMode = findParameterField('purlinCutMode')!;
+const purlinCutModeField = computed(() => ({
+  ...cutMode,
+  hint: `当前檩条最大长度为 ${props.snapshot.parameters.maxPurlin} mm。${cutMode.hint}`,
+}));
 const purlinTieField = { ...findParameterField('purlinTies')!, label: '檩条拉杆' };
 const postTieModes = [['none', '无'], ['ends', '首末跨'], ['all', '全部跨'], ['custom', '自定义']];
 </script>

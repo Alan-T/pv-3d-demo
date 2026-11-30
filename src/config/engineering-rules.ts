@@ -26,6 +26,7 @@ export const SOLVE_RULES = {
 };
 
 export const PURLIN_CUT_RULES = {
+  maxLength: { ddp: 5700, hdg: 7200, other: 9000 }, // 单段檩条最大长度（mm）
   gap: 4, // 段间净缝（mm）
   step: 50, // 接头位置搜索步长（mm）
   lengthStep: 100, // 初始均分段长的取整模数（mm）

@@ -1,4 +1,4 @@
-import type { CorrosivityCategory, PresetId } from '../domain/design-types.ts';
+import type { CorrosivityCategory, PresetId, ProjectInfo } from '../domain/design-types.ts';
 import { PRESETS } from '../config/presets.ts';
 import { SURFACE_FINISH_BY_CORROSIVITY } from '../config/catalogs.ts';
 import { DrawingLayouts } from '../domain/layout-variants.ts';
@@ -12,7 +12,12 @@ interface LayoutActions {
 }
 
 export function createLayoutController({ parameters, state }: RuntimeContext, { closeEdit, rebuild, publish }: LayoutActions) {
-  const drawings = Object.fromEntries(Object.entries(PRESETS).map(([id, preset]) => [id, new DrawingLayouts(preset)]));
+  const projectTradeTerm = PRESETS[state.preset].tradeTerm;
+  const drawings = Object.fromEntries(Object.entries(PRESETS).map(([id, preset]) => {
+    const drawing = new DrawingLayouts(preset);
+    if (preset.tradeTerm !== projectTradeTerm) drawing.captureParameters({}, projectTradeTerm);
+    return [id, drawing] as const;
+  }));
   const currentDrawing = () => drawings[state.preset];
   const currentSections = () => resolveMemberSections(currentDrawing().active.sections);
 
@@ -21,6 +26,7 @@ export function createLayoutController({ parameters, state }: RuntimeContext, { 
     drawing.captureParameters(parameters);
     // 总长或最大料长变化后，在下一次重建或编辑前同步分段方式。
     const { purlinCutMode = 'auto', purlinCutLengths = [] } = drawing.active;
+    parameters.maxPurlin = drawing.sharedParameters.maxPurlin;
     parameters.purlinCutMode = purlinCutMode;
     parameters.purlinCutLengths = [...purlinCutLengths];
   }
@@ -38,11 +44,16 @@ export function createLayoutController({ parameters, state }: RuntimeContext, { 
     loadActiveLayout();
   }
 
-  function applyCorrosivityCategory(category: CorrosivityCategory) {
-    const finishes = SURFACE_FINISH_BY_CORROSIVITY[category];
-    for (const drawing of Object.values(drawings)) Object.assign(drawing.sharedParameters, finishes);
-    Object.assign(parameters, finishes);
-    publish();
+  function applyProjectConditions(tradeTerm: ProjectInfo['tradeTerm'], category?: CorrosivityCategory) {
+    const finishes = category ? SURFACE_FINISH_BY_CORROSIVITY[category] : {};
+    const active = currentDrawing();
+    const previousMax = parameters.maxPurlin;
+    for (const drawing of Object.values(drawings)) {
+      drawing.captureParameters(drawing === active ? { ...parameters, ...finishes } : finishes, tradeTerm);
+    }
+    Object.assign(parameters, active.getModelParameters());
+    if (parameters.maxPurlin !== previousMax) rebuild();
+    else publish();
   }
 
   function resetPreset() {
@@ -78,7 +89,7 @@ export function createLayoutController({ parameters, state }: RuntimeContext, { 
   }
 
   return {
-    currentDrawing, currentSections, syncParameters, applyPreset, resetPreset, applyCorrosivityCategory,
+    currentDrawing, currentSections, syncParameters, applyPreset, resetPreset, applyProjectConditions,
     selectLayout, addLayout, removeLayout, changeLayoutQuantity,
   };
 }

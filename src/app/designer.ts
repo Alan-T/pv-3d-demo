@@ -187,7 +187,7 @@ export function createDesigner({ canvas, stage, editor, onUpdate, onReady, onErr
   }
 
   return {
-    ...createParameterEditor(context, { currentDrawing, currentSections, scheduleBuild, publish }),
+    ...createParameterEditor(context, { currentDrawing, currentSections, syncParameters, scheduleBuild, publish }),
     ...layoutActions,
     changeDisplay, selectView, selectJoint, fitCanvas, dispose,
   };

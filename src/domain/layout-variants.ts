@@ -1,9 +1,10 @@
-import type { DrawingPreset, LayoutPreset, ModelParameters, SharedParameters, PurlinAccessory, MaterialKey } from './design-types.ts';
+import type { DrawingPreset, LayoutPreset, ModelParameters, ProjectInfo, SharedParameters, PurlinAccessory, MaterialKey } from './design-types.ts';
 import { PURLIN_ACCESSORY_KEYS } from '../config/catalogs.ts';
 import { getLayoutParameters, splitDrawingPreset } from './model-parameters.ts';
 import { isMemberKey } from './specs/section-spec.ts';
 import { reconcileLayout, updateBraceConnector } from './parameter-rules.ts';
 import { getPurlinDimensions } from './solve.ts';
+import { getMaxPurlinLength } from './purlin-cut.ts';
 
 export { getLayoutParameters };
 
@@ -33,6 +34,7 @@ function normalizeLayout({ sections, materials, ...layout }: StoredLayout, share
 
 export class DrawingLayouts {
   private readonly preset: DrawingPreset;
+  private tradeTerm!: ProjectInfo['tradeTerm'];
   sharedParameters!: SharedParameters;
   layouts!: DrawingLayout[];
   activeId!: string;
@@ -46,6 +48,7 @@ export class DrawingLayouts {
   reset() {
     const { layouts, sharedParameters } = splitDrawingPreset(structuredClone(this.preset));
     if (!layouts.length) throw new RangeError('每张图纸至少需要一种排布');
+    this.tradeTerm = this.preset.tradeTerm;
     this.sharedParameters = sharedParameters;
     this.layouts = layouts.map((layout, index) => ({
       ...normalizeLayout(layout, sharedParameters.outer), id: String(index + 1), label: `排布${index + 1}`,
@@ -70,8 +73,8 @@ export class DrawingLayouts {
   }
 
   refreshDerivedValues(previousCuts: ReturnType<DrawingLayouts['getCutSettings']>) {
-    // 预设存数值，下拉框返回字符串；只有料长上限实际改变才重切。
-    const maxChanged = String(this.sharedParameters.maxPurlin) !== String(previousCuts.maxLength);
+    this.sharedParameters.maxPurlin = getMaxPurlinLength(this.tradeTerm, this.sharedParameters.otherFinish);
+    const maxChanged = this.sharedParameters.maxPurlin !== previousCuts.maxLength;
     this.layouts.forEach((layout, index) => {
       const lengthChanged = Math.abs(this.purlinLength(layout) - previousCuts.lengths[index]) > 1e-6;
       reconcileLayout(layout, this.sharedParameters.outer, maxChanged || lengthChanged);
@@ -79,11 +82,13 @@ export class DrawingLayouts {
   }
 
   // 面板和标注可能在同一帧内编辑后切换排布，先保存当前参数。
-  captureParameters(parameters: Partial<ModelParameters>) {
+  captureParameters(parameters: Partial<ModelParameters>, tradeTerm = this.tradeTerm) {
     const previousCuts = this.getCutSettings();
+    this.tradeTerm = tradeTerm;
     const active = this.active;
     const local = getLayoutParameters(active);
     for (const [key, value] of Object.entries(structuredClone(parameters))) {
+      if (key === 'maxPurlin') continue;
       if (key === 'purlinClip' || key === 'purlinConnector') {
         if (typeof value === 'string') active.sections[key] = value;
       }

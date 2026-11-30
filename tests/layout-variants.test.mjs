@@ -17,6 +17,8 @@ test('图纸顶层的项目资料供表单独立编辑，初始化和重置模�
     const drawing = new DrawingLayouts(preset);
     drawing.reset();
     const initial = getPresetParameters(preset), restored = drawing.getModelParameters();
+    assert.equal(initial.maxPurlin, 5700);
+    assert.equal(restored.maxPurlin, 5700);
     for (const [key, value] of Object.entries(projectInfo)) {
       assert.ok(Object.hasOwn(preset, key), key);
       assert.equal(value, preset[key], key);
@@ -281,26 +283,35 @@ function assertAutomaticCuts(layout) {
   assert.deepEqual(layout.purlinCutLengths, []);
 }
 
-test('修改最大料长会让整张图纸按新上限重切，选择相同上限则保留自定义', () => {
+test('交易方式和其他大件表面处理决定料长上限，上限改变后按新值重切全部排布', () => {
   const drawing = new DrawingLayouts(PRESETS.A);
-  drawing.captureParameters({ maxPurlin: 5700 });
   const first = applyCustomCuts(drawing, '1');
-  applyCustomCuts(drawing, '2');
-  drawing.captureParameters({ maxPurlin: '5700' });
+  const second = applyCustomCuts(drawing, '2');
+  drawing.captureParameters({ otherFinish: '20085', maxPurlin: 9000 });
+  assert.equal(drawing.sharedParameters.maxPurlin, 5700);
   assert.equal(drawing.active.purlinCutMode, 'custom');
+  assert.deepEqual(drawing.active.purlinCutLengths, second);
   assert.deepEqual(drawing.layouts[0].purlinCutLengths, first);
 
   // 旧段长均短于新上限，已经切回自动的排布也需要清除上次的自定义段长。
   drawing.captureParameters({ purlinCutMode: 'auto' });
-  drawing.captureParameters({ maxPurlin: '7200' });
+  drawing.captureParameters({}, 'FOB');
+  assert.equal(drawing.sharedParameters.maxPurlin, 7200);
   for (const layout of drawing.layouts) assertAutomaticCuts(layout);
   const { cuts } = layoutEW(drawing.getModelParameters(), resolveMemberSections(drawing.active.sections));
   assert.deepEqual(cuts.segments.map(s => s.length), [6150, 6100, 5021]);
 
+  const hdgLengths = applyCustomCuts(drawing, '2');
+  drawing.captureParameters({}, 'CIF');
+  assert.equal(drawing.active.purlinCutMode, 'custom');
+  assert.deepEqual(drawing.active.purlinCutLengths, hdgLengths);
+  drawing.captureParameters({ otherFinish: '10310' });
+  assert.equal(drawing.sharedParameters.maxPurlin, 9000);
+  assertAutomaticCuts(drawing.active);
   applyCustomCuts(drawing, '2');
   drawing.select('1');
   drawing.reset();
-  assert.equal(drawing.sharedParameters.maxPurlin, 9000);
+  assert.equal(drawing.sharedParameters.maxPurlin, 5700);
   assertAutomaticCuts(drawing.layouts[1]);
 });
 
@@ -375,7 +386,7 @@ test('重置恢复被删除的模板排布、原始顺序和套数，并选中�
     ...layout, sections: { ...layout.sections, braceConnector: singlePlate },
   }));
   assert.deepEqual(drawing.layouts.map(({ id, label, materials, ...layout }) => layout), expectedLayouts);
-  const expectedFirst = { tilt: 25, cols: 29, pitch: 2500, offset: 11 };
+  const expectedFirst = { tilt: 25, maxPurlin: 9000, cols: 29, pitch: 2500, offset: 11 };
   assert.deepEqual(getPresetParameters(preset), expectedFirst);
   assert.deepEqual(getPresetParameters(preset, drawing.active), expectedFirst);
   assert.deepEqual(drawing.getModelParameters(), expectedFirst);
@@ -387,7 +398,7 @@ test('重置恢复被删除的模板排布、原始顺序和套数，并选中�
   assert.equal(layouts[2].offset, 13);
   assert.equal(layouts[2].sections.beam, 'C100');
   drawing.select('2');
-  assert.deepEqual(drawing.getModelParameters(), { tilt: 20, cols: 21, pitch: 2800, offset: 12 });
+  assert.deepEqual(drawing.getModelParameters(), { tilt: 20, maxPurlin: 9000, cols: 21, pitch: 2800, offset: 12 });
   drawing.select('3');
   drawing.remove('1');
   drawing.reset();

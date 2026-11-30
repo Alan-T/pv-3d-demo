@@ -1,6 +1,6 @@
 import type { ParameterFieldConfig } from '../domain/design-types.ts';
 import { PILE_FOUNDATION_TYPES, PURLIN_CLIP_SPECS, PURLIN_CONNECTOR_SPECS } from './catalogs.ts';
-import { FIX, MODULE_MOUNTING, SOLVE_RULES } from './engineering-rules.ts';
+import { FIX, MODULE_MOUNTING, PURLIN_CUT_RULES, SOLVE_RULES } from './engineering-rules.ts';
 
 // 面板里放常用的几个；其余蓝字参数在尺寸标注上点击修改，取值范围在 EXTRA_LIMITS
 export const PARAMETER_FIELDS: ParameterFieldConfig[] = [
@@ -23,9 +23,8 @@ export const PARAMETER_FIELDS: ParameterFieldConfig[] = [
     hint: '替换组件螺栓头下的普通平垫，螺母侧大平垫和弹垫不变' },
   { key: 'clampL', label: '压块长度', type: 'select', unit: 'mm', whenFix: 'clamp',
     numericOptions: 'clampLengths' },
-  { key: 'maxPurlin', label: '檩条最大长度', type: 'select', unit: 'mm',
-    options: ['5700', '7200', '9000'] },
-  { key: 'purlinCutMode', label: '分段方式', type: 'select', options: [['auto', '自动'], ['custom', '自定义']] },
+  { key: 'purlinCutMode', label: '分段方式', type: 'select', options: [['auto', '自动'], ['custom', '自定义']],
+    hint: `DDP 取 ${PURLIN_CUT_RULES.maxLength.ddp} mm。其他交易方式按「其他大件」表面处理计算，含 HDG 取 ${PURLIN_CUT_RULES.maxLength.hdg} mm，其余取 ${PURLIN_CUT_RULES.maxLength.other} mm。` },
   { key: 'purlinConnector', label: '檩条连接件', type: 'select',
     options: PURLIN_CONNECTOR_SPECS,
     hint: '手动选择 U 型连接件规格（高度*翼缘宽*板厚*长度），不随檩条截面自动切换' },
