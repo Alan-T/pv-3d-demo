@@ -11,14 +11,14 @@ export const PRESETS: Record<PresetId, DrawingPreset> = {
     name: 'Sunel- Romania-Buzoesti-38',
     customer: '0',
     productType: '双立柱',
-    tradeTerm: 'DDP',
+    tradeTerm: 1,
     country: 'Romania',
     longitude: 6,
     latitude: 52,
-    designStandard: 'US2010(ASCE 7-10)',
-    designMethod: 'ASD',
+    designStandard: 'US2010',
+    designMethod: 2,
     terrainCategory: '3',
-    buildingCategory: 'Ⅱ',
+    buildingCategory: 2,
     windSpeed: 79.167, // m/s
     snowPressure: 0, // kN/m²
     elevation: 0, // m
@@ -142,14 +142,14 @@ export const PRESETS: Record<PresetId, DrawingPreset> = {
     name: 'Sunel- Romania-Buzoesti-38',
     customer: '0',
     productType: '双立柱',
-    tradeTerm: 'DDP',
+    tradeTerm: 1,
     country: 'Romania',
     longitude: 6,
     latitude: 52,
-    designStandard: 'US2010(ASCE 7-10)',
-    designMethod: 'ASD',
+    designStandard: 'US2010',
+    designMethod: 2,
     terrainCategory: '3',
-    buildingCategory: 'Ⅱ',
+    buildingCategory: 2,
     windSpeed: 79.167, // m/s
     snowPressure: 0, // kN/m²
     elevation: 0, // m

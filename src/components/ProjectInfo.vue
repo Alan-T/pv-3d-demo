@@ -1,7 +1,10 @@
 <script setup lang="ts">
 import type { ProjectInfo, ModelParameters, PresetId, SurfaceFinishKey } from '../domain/design-types.ts';
 import { isSurfaceFinishKey } from '../domain/design-types.ts';
-import { SURFACE_FINISH_BY_CORROSIVITY, SURFACE_FINISH_OPTIONS } from '../config/catalogs.ts';
+import {
+  BUILDING_CATEGORIES, DESIGN_METHODS, DESIGN_STANDARDS,
+  SURFACE_FINISH_BY_CORROSIVITY, SURFACE_FINISH_OPTIONS, TERRAIN_CATEGORIES, TRADE_TERMS,
+} from '../config/catalogs.ts';
 import { limits, findParameterField } from '../domain/parameter-fields.ts';
 import { useEditableSelects, type SelectChoice } from './select-input.ts';
 import { TinyOption, TinySelect } from '@opentiny/vue';
@@ -13,15 +16,17 @@ import ParameterField from './ParameterField.vue';
 type SlopeKey = 'slopeEW' | 'slopeNS';
 type NumericKey = { [K in keyof ProjectInfo]: ProjectInfo[K] extends number ? K : never }[keyof ProjectInfo];
 type TextKey = Exclude<keyof ProjectInfo, NumericKey>;
+type NumericSelectKey = 'tradeTerm' | 'designMethod' | 'buildingCategory';
+type FixedChoice = { label: string; value: string | number };
 interface FieldOptions {
   label: string;
   hint?: string;
   min?: number; max?: number; step?: number; unit?: string;
 }
 type Field = FieldOptions & (
-  | { key: NumericKey; type: 'number'; parameter?: false; options?: never }
+  | { key: Exclude<NumericKey, NumericSelectKey>; type: 'number'; parameter?: false; options?: never }
   | { key: TextKey; type?: undefined; parameter?: false; options?: SelectChoice[]; fixedOptions?: false }
-  | { key: TextKey; type?: undefined; parameter?: false; options: string[]; fixedOptions: true }
+  | { key: TextKey | NumericSelectKey; type?: undefined; parameter?: false; options: readonly FixedChoice[]; fixedOptions: true }
   | { key: SlopeKey; type: 'number'; parameter: true; options?: never }
 );
 type SurfaceFinishField = FieldOptions & {
@@ -40,13 +45,17 @@ const projectSelect = useEditableSelects<TextKey | SurfaceFinishKey>('project',
     else emit('update:modelValue', { ...props.modelValue, [key]: value });
   }, key => isSurfaceFinishKey(key) ? props.preset : undefined);
 
+function labeledChoices(values: string[]) {
+  return values.map(value => ({ value, label: value }));
+}
+
 const fields: Field[] = [
   { key: 'number', label: '项目编号' },
   { key: 'version', label: '版本' },
   { key: 'name', label: '项目名称' },
   { key: 'customer', label: '客户', options: ['0'] },
-  { key: 'productType', label: '产品类型', options: ['双立柱'], fixedOptions: true },
-  { key: 'tradeTerm', label: '交易方式', options: ['DDP'] },
+  { key: 'productType', label: '产品类型', options: labeledChoices(['双立柱']), fixedOptions: true },
+  { key: 'tradeTerm', label: '交易方式', options: TRADE_TERMS, fixedOptions: true },
   { key: 'country', label: '国家', options: ['Romania'] },
   { key: 'longitude', label: '经度', type: 'number', min: -180, max: 180, unit: '°' },
   { key: 'latitude', label: '纬度', type: 'number', min: -90, max: 90, unit: '°' },
@@ -59,10 +68,10 @@ function slopeField(key: SlopeKey, label: string): Field {
 
 const alongSlopeField = findParameterField('alongSlope')!;
 const environmentFields: Field[] = [
-  { key: 'designStandard', label: '参考规范', options: ['US2010(ASCE 7-10)'] },
-  { key: 'designMethod', label: '设计条文', options: ['ASD'] },
-  { key: 'terrainCategory', label: '地面粗糙度', options: ['3'] },
-  { key: 'buildingCategory', label: '建筑类型', options: ['Ⅱ'] },
+  { key: 'designStandard', label: '参考规范', options: DESIGN_STANDARDS, fixedOptions: true },
+  { key: 'designMethod', label: '设计条文', options: DESIGN_METHODS, fixedOptions: true },
+  { key: 'terrainCategory', label: '地面粗糙度', options: labeledChoices(TERRAIN_CATEGORIES.map(row => row.value)), fixedOptions: true },
+  { key: 'buildingCategory', label: '建筑类型', options: BUILDING_CATEGORIES, fixedOptions: true },
   { key: 'windSpeed', label: '风速', type: 'number', min: 0, unit: 'm/s' },
   { key: 'snowPressure', label: '雪压', type: 'number', min: 0, unit: 'kN/m²' },
   { key: 'elevation', label: '海拔高度', type: 'number', unit: 'm' },
@@ -72,7 +81,7 @@ const environmentFields: Field[] = [
   { key: 'designLife', label: '设计年限', type: 'number', min: 1, step: 1, unit: '年' },
 ];
 const corrosionFields: Field[] = [
-  { key: 'corrosivityCategory', label: '大气腐蚀等级', options: Object.keys(SURFACE_FINISH_BY_CORROSIVITY), fixedOptions: true },
+  { key: 'corrosivityCategory', label: '大气腐蚀等级', options: labeledChoices(Object.keys(SURFACE_FINISH_BY_CORROSIVITY)), fixedOptions: true },
 ];
 const surfaceFinishFields: SurfaceFinishField[] = [
   { key: 'moduleFastenerFinish', label: '组件紧固件', options: SURFACE_FINISH_OPTIONS },
@@ -93,6 +102,11 @@ const groups = [
 
 function fieldValue(field: Field) {
   return field.parameter ? props.parameters[field.key] : props.modelValue[field.key];
+}
+
+function changeFixedOption(field: Extract<Field, { fixedOptions: true }>, selected: string) {
+  const option = field.options.find(({ value }) => String(value) === selected);
+  if (option) emit('update:modelValue', { ...props.modelValue, [field.key]: option.value });
 }
 
 function changeField(field: Field, input: HTMLInputElement) {
@@ -119,12 +133,32 @@ function changeField(field: Field, input: HTMLInputElement) {
     <div v-for="field in group.fields" :key="field.key" class="prow">
       <div class="pl field-label">
         <label :for="`project-${field.key}`">{{ field.label }}</label>
-        <help-hint v-if="field.hint" :label="field.label" :text="field.hint" />
+        <help-hint v-if="field.key === 'terrainCategory'" :label="field.label">
+          <table class="terrain-table" aria-label="地面粗糙度分类对照">
+            <thead>
+              <tr><th scope="col">序号</th><th scope="col">中国</th><th scope="col">欧洲</th><th scope="col">美国</th></tr>
+            </thead>
+            <tbody>
+              <tr v-for="row in TERRAIN_CATEGORIES" :key="row.value">
+                <th scope="row">{{ row.value }}</th><td>{{ row.china }}</td><td>{{ row.europe }}</td><td>{{ row.us }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </help-hint>
+        <help-hint v-else-if="field.key === 'tradeTerm'" :label="field.label">
+          <dl class="trade-term-descriptions">
+            <template v-for="term in TRADE_TERMS" :key="term.value">
+              <dt>{{ term.label }}</dt>
+              <dd>{{ term.description }}</dd>
+            </template>
+          </dl>
+        </help-hint>
+        <help-hint v-else-if="field.hint" :label="field.label" :text="field.hint" />
       </div>
       <div class="project-value">
         <field-select v-if="field.options && field.fixedOptions" :id="`project-${field.key}`" :value="String(fieldValue(field))"
-          :label="field.label" :disabled="disabled" @change="emit('update:modelValue', { ...modelValue, [field.key]: $event })">
-          <tiny-option v-for="option in field.options" :key="option" :value="option" :label="option" />
+          :label="field.label" :disabled="disabled" @change="changeFixedOption(field, $event)">
+          <tiny-option v-for="option in field.options" :key="option.value" :value="String(option.value)" :label="option.label" />
         </field-select>
         <tiny-select v-else-if="field.options" v-bind="projectSelect(field.key, field.label, field.options)"
           size="mini" tabindex="0" filterable allow-create default-first-option clearable :disabled="disabled" />
@@ -143,6 +177,13 @@ function changeField(field: Field, input: HTMLInputElement) {
 
 <style scoped>
 .project-info .prow { grid-template-columns: 72px minmax(0, 1fr); }
+.project-info[data-project-group="environment"] > .prow { grid-template-columns: 86px minmax(0, 1fr); }
+.terrain-table { border-collapse: collapse; }
+.terrain-table th, .terrain-table td { padding: 3px 5px; text-align: start; border: 1px solid #d7e0ec; }
+.terrain-table thead { background: #f1f5fa; }
+.trade-term-descriptions { display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; margin: 0; }
+.trade-term-descriptions dt { font-weight: 600; }
+.trade-term-descriptions dd { margin: 0; }
 .project-info .slope-option { grid-column: 2; grid-template-columns: 1fr; margin: 2px 0 0; }
 .project-info[data-project-group="corrosion"] .prow {
   grid-template-columns: 80px minmax(0, 1fr);

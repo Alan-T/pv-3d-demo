@@ -1,3 +1,5 @@
+import type { DESIGN_STANDARDS, PILE_FOUNDATION_TYPES, TRADE_TERMS } from '../config/catalogs.ts';
+
 export type PresetId = 'A' | 'B';
 export type ToggleValue = boolean | 0 | 1;
 export type MemberKey = 'postF' | 'postR' | 'beam' | 'purlin' | 'braceF' | 'braceR'
@@ -21,8 +23,9 @@ export type CorrosivityCategory = 'C1' | 'C2' | 'C3' | 'C4' | 'C5';
 
 export interface ProjectInfo {
   number: string; version: string; name: string; customer: string; productType: string;
-  tradeTerm: string; country: string; longitude: number; latitude: number;
-  designStandard: string; designMethod: string; terrainCategory: string; buildingCategory: string;
+  tradeTerm: (typeof TRADE_TERMS)[number]['value']; country: string; longitude: number; latitude: number;
+  designStandard: (typeof DESIGN_STANDARDS)[number]['value'];
+  designMethod: 1 | 2 | 3; terrainCategory: string; buildingCategory: 1 | 2 | 3 | 4;
   windSpeed: number; snowPressure: number; elevation: number; airDensity: number; designLife: number;
   corrosivityCategory: CorrosivityCategory;
 }
@@ -40,7 +43,7 @@ export function isSurfaceFinishKey(key: string): key is SurfaceFinishKey {
 export interface SharedParameters extends Record<SurfaceFinishKey, string> {
   modL: number; modW: number; modT: number; modPower: number; modWeight: number;
   hole: number; rows: number; fix: 'bolt' | 'clamp'; serratedWasher: ToggleValue; clampL: number;
-  pileFoundationType: 'a' | 'b' | 'c' | 'd';
+  pileFoundationType: (typeof PILE_FOUNDATION_TYPES)[number]['value'];
   tilt: number; h0: number; span: number; embed: number; slopeNS: number; slopeEW: number;
   alongSlope: ToggleValue;
   maxPurlin: number | string; outer: ToggleValue;
@@ -75,7 +78,8 @@ type ParameterField<Options, NumericOptions> = FieldBase & (
   | { type: 'bool'; key: 'serratedWasher' | 'outer' | 'alongSlope'; keys?: never }
   | { type?: 'number'; key: NumericParameterKey; keys?: never }
 );
-export type ParameterFieldConfig = ParameterField<(string | [string, string])[], 'clampLengths' | readonly number[]> & {
+type SelectOptionConfig = string | [string, string] | { label: string; value: string };
+export type ParameterFieldConfig = ParameterField<readonly SelectOptionConfig[], 'clampLengths' | readonly number[]> & {
   whenFix?: ModelParameters['fix'];
 };
 export type ParameterDefinition = ParameterField<[string, string][], readonly number[]> & {

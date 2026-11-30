@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed } from 'vue';
 import { TinySelect } from '@opentiny/vue';
 import type { DesignerSnapshot } from '../app/designer-snapshot.ts';
 import type { MaterialKey, MemberKey, ParameterKey } from '../domain/design-types.ts';
@@ -10,6 +11,10 @@ import ParameterField from './ParameterField.vue';
 import SectionSelect from './SectionSelect.vue';
 
 const props = defineProps<{ snapshot: DesignerSnapshot; layout: DrawingLayout; disabled: boolean }>();
+const braceSpec = computed(() => {
+  const [prefix, dimensions, suffix] = (props.snapshot.braceConnectorSpec || '—').split(/([\d.]+×[\d.]+×[\d.]+)/);
+  return { prefix, dimensions, suffix };
+});
 const emit = defineEmits<{
   parameter: [key: ParameterKey, value: string | boolean, input?: HTMLInputElement];
   section: [key: MemberKey, value: string];
@@ -54,7 +59,7 @@ const materialSelect = useEditableSelects<MaterialKey>('grade', key => props.lay
       </div>
       <div class="prow spec-row">
         <label class="pl" for="brace-connector">前后共用</label>
-        <output id="brace-connector" class="brace-connector-spec" aria-describedby="brace-connector-note">{{ snapshot.braceConnectorSpec || '—' }}</output>
+        <output id="brace-connector" class="brace-connector-spec" aria-describedby="brace-connector-note">{{ braceSpec.prefix }}<span class="spec-dimensions">{{ braceSpec.dimensions }}</span>{{ braceSpec.suffix }}</output>
         <tiny-select v-bind="materialSelect('braceConnector', '斜撑连接件材质', MATERIAL_GRADE_OPTIONS)" :disabled="disabled"
           :title="layout.materials.braceConnector || '输入材质牌号'" size="mini" tabindex="0" placeholder="未指定"
           filterable allow-create default-first-option clearable placement="bottom-end" />
@@ -88,4 +93,5 @@ const materialSelect = useEditableSelects<MaterialKey>('grade', key => props.lay
   .spec-heading > :first-child { grid-column: 1; }
 }
 .brace-connector-spec { font-size: 12px; color: var(--ink); }
+.spec-dimensions { color: var(--blue); }
 </style>

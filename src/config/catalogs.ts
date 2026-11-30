@@ -91,6 +91,40 @@ export const SECTION_LABEL = {
 } satisfies Record<MemberKey, string>;
 export const PURLIN_ACCESSORY_KEYS: PurlinAccessory[] = ['purlinClip', 'purlinConnector'];
 export const MATERIAL_GRADE_OPTIONS = ['S350GD', 'S420GD', 'S450GD', 'S550GD', 'Q235B'];
+export const TRADE_TERMS = [
+  { value: 1, label: 'DDP', description: '完税后交货' },
+  { value: 2, label: 'FOB', description: '装运港船上交货（离岸价）' },
+  { value: 3, label: 'CIF', description: '成本、保险费加运费' },
+] as const;
+export const DESIGN_STANDARDS = [
+  { value: 'US2010', label: 'US2010(ASCE 7-10)' },
+  { value: 'US2005', label: 'US2005(ASCE 7-05)' },
+  { value: 'Europe', label: 'Europe(Eurocode 1991-1-4)' },
+] as const;
+export const DESIGN_METHODS = [
+  { label: 'LRFD', value: 1 },
+  { label: 'ASD', value: 2 },
+  { label: 'LSD', value: 3 },
+] as const;
+export const TERRAIN_CATEGORIES = [
+  { value: '1', china: 'A：海岸', europe: '0：海面', us: '无' },
+  { value: '2', china: 'B：田野', europe: 'I：湖面', us: 'B：城市' },
+  { value: '3', china: 'C：城市市区', europe: 'II：田野', us: 'C：田野' },
+  { value: '4', china: 'D：高层建筑密集区', europe: 'III：城郊', us: 'D：海岸' },
+  { value: '5', china: '无', europe: 'IV：城区', us: '无' },
+];
+export const BUILDING_CATEGORIES = [
+  { label: 'Ⅰ', value: 1 },
+  { label: 'Ⅱ', value: 2 },
+  { label: 'Ⅲ', value: 3 },
+  { label: 'Ⅳ', value: 4 },
+] as const;
+export const PILE_FOUNDATION_TYPES = [
+  { label: '水泥灌注桩', value: 'a' },
+  { label: '锤入桩', value: 'b' },
+  { label: '水泥台桩', value: 'c' },
+  { label: '螺旋桩', value: 'd' },
+] as const;
 export const SURFACE_FINISH_OPTIONS = [
   { value: '20040', label: 'HDG Average ≥ 40μm' },
   { value: '20045', label: 'HDG Average ≥ 45μm' },

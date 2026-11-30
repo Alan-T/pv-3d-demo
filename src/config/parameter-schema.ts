@@ -1,5 +1,5 @@
 import type { ParameterFieldConfig } from '../domain/design-types.ts';
-import { PURLIN_CLIP_SPECS, PURLIN_CONNECTOR_SPECS } from './catalogs.ts';
+import { PILE_FOUNDATION_TYPES, PURLIN_CLIP_SPECS, PURLIN_CONNECTOR_SPECS } from './catalogs.ts';
 import { FIX, MODULE_MOUNTING, SOLVE_RULES } from './engineering-rules.ts';
 
 // 面板里放常用的几个；其余蓝字参数在尺寸标注上点击修改，取值范围在 EXTRA_LIMITS
@@ -9,8 +9,7 @@ export const PARAMETER_FIELDS: ParameterFieldConfig[] = [
     hint: '立边高 × 底边宽 × 厚度 × 长度（mm）' },
   { key: 'purlinTies', label: '檩条拉杆布置', type: 'select', options: [['none', '无'], ['all', '全部跨'], ['inner', '剔除首末跨'], ['custom', '自定义']],
     hint: `每跨中间一套，贯通所有檩条，两端各伸出 ${FIX.purlinTieEdge} mm；自定义可逐跨勾选` },
-  { key: 'pileFoundationType', label: '桩基础类型', type: 'select',
-    options: [['a', '水泥灌注桩'], ['b', '锤入桩'], ['c', '水泥台桩'], ['d', '螺旋桩']] },
+  { key: 'pileFoundationType', label: '桩基础类型', type: 'select', options: PILE_FOUNDATION_TYPES },
   { key: 'tilt',   label: '组件倾角',        unit: '°',  min: 10,   max: 40,   step: 0.5 },
   { key: 'span',   label: '前后立柱间距',    unit: 'mm', min: 2000, max: 4500, step: 50 },
   { key: 'h0',     label: '组件前沿离地高度', unit: 'mm', min: 300,  max: 1500, step: 10 },

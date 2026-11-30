@@ -2,7 +2,7 @@
 import type { CSSProperties } from 'vue';
 import { nextTick, onBeforeUnmount, ref, useId, watch } from 'vue';
 
-defineProps({ text: { type: String, required: true }, label: { type: String, required: true } });
+defineProps<{ text?: string; label: string }>();
 const id = useId(), trigger = ref<HTMLButtonElement | null>(null), tooltip = ref<HTMLElement | null>(null), visible = ref(false);
 const position = ref<CSSProperties>({ visibility: 'hidden' });
 let hideTimer: ReturnType<typeof setTimeout>;
@@ -50,7 +50,9 @@ onBeforeUnmount(() => { cancelClose(); listen(false); });
   </button>
   <teleport to="body">
     <div v-if="visible" :id="id" ref="tooltip" class="help-tooltip" role="tooltip" :style="position"
-      @pointerenter="cancelClose" @pointerleave="leave">{{ text }}</div>
+      @pointerenter="cancelClose" @pointerleave="leave">
+      <slot>{{ text }}</slot>
+    </div>
   </teleport>
 </template>
 
