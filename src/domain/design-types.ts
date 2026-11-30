@@ -40,7 +40,7 @@ export function isSurfaceFinishKey(key: string): key is SurfaceFinishKey {
 export interface SharedParameters extends Record<SurfaceFinishKey, string> {
   modL: number; modW: number; modT: number; modPower: number; modWeight: number;
   hole: number; rows: number; fix: 'bolt' | 'clamp'; serratedWasher: ToggleValue; clampL: number;
-  pileFoundationType: '水泥灌注桩' | '锤入桩' | '水泥台桩' | '螺旋桩';
+  pileFoundationType: 'a' | 'b' | 'c' | 'd';
   tilt: number; h0: number; span: number; embed: number; slopeNS: number; slopeEW: number;
   alongSlope: ToggleValue;
   maxPurlin: number | string; outer: ToggleValue;

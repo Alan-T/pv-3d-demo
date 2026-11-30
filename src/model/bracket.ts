@@ -101,7 +101,7 @@ function createFrameParts(
   joints: ReturnType<BraceConnectorPart['braceJoint']>[],
   partOptions: PartOptions,
 ) {
-  const concretePile = P.pileFoundationType === '水泥灌注桩';
+  const concretePile = P.pileFoundationType === 'a'; // 水泥灌注桩
   const frontPost = new PostPart({
     ...partOptions.frontPost,
     concreteMaterial: concretePile ? partOptions.frontPost.concreteMaterial : undefined,

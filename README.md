@@ -279,7 +279,7 @@ sudo journalctl -u pv-3d-demo -n 50 --no-pager
 ```js
 const frontPost = new PostPart({
   ...partOptions.frontPost,
-  concreteMaterial: parameters.pileFoundationType === '水泥灌注桩' ? partOptions.frontPost.concreteMaterial : undefined,
+  concreteMaterial: parameters.pileFoundationType === 'a' ? partOptions.frontPost.concreteMaterial : undefined,
   x: solution.xf, bottom: solution.botF, top: solution.topF, ground: solution.gy(solution.xf),
 });
 frontPost.build(context);

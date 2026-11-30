@@ -9,6 +9,7 @@ import { createMaterials } from '../src/viewer/materials.ts';
 import { createRuntimeContext } from '../src/viewer/runtime-context.ts';
 import { createSceneController } from '../src/viewer/scene.ts';
 import { getPresetParameters } from '../src/domain/model-parameters.ts';
+import { findParameterField } from '../src/domain/parameter-fields.ts';
 import { createPartOptions } from '../src/model/part-options.ts';
 import { createSectionGeometry, createSectionCapGeometry } from '../src/model/geometry/section-geometry.ts';
 import { resolveMemberSections } from '../src/domain/specs/section-spec.ts';
@@ -35,9 +36,18 @@ function bracketBuilder(t) {
 
 const close = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-6, `${actual} ≠ ${expected}`);
 
+test('桩基础下拉框使用字母编码，图纸一和图纸二默认锤入桩', () => {
+  assert.deepEqual(findParameterField('pileFoundationType').options, [
+    ['a', '水泥灌注桩'], ['b', '锤入桩'], ['c', '水泥台桩'], ['d', '螺旋桩'],
+  ]);
+  for (const preset of [PRESETS.A, PRESETS.B]) {
+    assert.equal(getPresetParameters(preset).pileFoundationType, 'b');
+  }
+});
+
 test('水泥灌注桩包住各榀埋地立柱，切换基础类型保留原有支架', t => {
   const { build, M } = bracketBuilder(t);
-  const driven = build({ pileFoundationType: '锤入桩', slopeEW: 5 });
+  const driven = build({ pileFoundationType: 'b', slopeEW: 5 });
   driven.model.updateMatrixWorld(true);
   const bounds = mesh => new Box3().setFromObject(mesh);
   const steel = driven.groups.buried.children.map(bounds);
@@ -45,7 +55,7 @@ test('水泥灌注桩包住各榀埋地立柱，切换基础类型保留原有�
   const { diameterAllowance, endAllowance } = FIX.concretePile;
   assert.equal(diameterAllowance, 100);
 
-  for (const type of ['水泥灌注桩', '水泥台桩', '螺旋桩']) {
+  for (const type of ['a', 'c', 'd']) {
     const result = build({ pileFoundationType: type, slopeEW: 5 });
     assert.deepEqual(result.layout.counts, driven.layout.counts);
     for (const key of ['lenF', 'lenR', 'beamLen', 'braceF', 'braceR']) {
@@ -55,7 +65,7 @@ test('水泥灌注桩包住各榀埋地立柱，切换基础类型保留原有�
     const buried = result.groups.buried.children;
     assert.deepEqual(buried.filter(mesh => mesh.material === M.buried).map(bounds), steel);
     const piles = buried.filter(mesh => mesh.material === M.concrete);
-    assert.equal(piles.length, type === '水泥灌注桩' ? steel.length : 0);
+    assert.equal(piles.length, type === 'a' ? steel.length : 0);
     const remaining = new Set(steel);
     for (const mesh of piles) {
       const box = bounds(mesh), center = box.getCenter(new Vector3());
@@ -81,7 +91,7 @@ test('南北坡度下前后灌注桩的实体上下标高覆盖所选坡向', t 
     [-10, 0, -2150, 350], [0, 0, -1850, 50], [10, 0, -2150, 350],
     [-10, 1, -2150, 50], [0, 1, -1850, 50], [10, 1, -1850, 350],
   ]) {
-    const { groups, layout, model, solution } = build({ slopeNS, alongSlope, pileFoundationType: '水泥灌注桩' });
+    const { groups, layout, model, solution } = build({ slopeNS, alongSlope, pileFoundationType: 'a' });
     model.updateMatrixWorld(true);
     const piles = groups.buried.children.filter(mesh => mesh.material === M.concrete);
     assert.equal(piles.length, layout.frames * 2);

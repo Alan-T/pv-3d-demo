@@ -51,7 +51,7 @@ export const PRESETS: Record<PresetId, DrawingPreset> = {
     clampL: 50, // 压块长度（沿坡），仅压块固定时生效
 
     // 安装位置与地形
-    pileFoundationType: '锤入桩',
+    pileFoundationType: 'b', // 锤入桩
     tilt: 20, // 组件倾角（°）
     h0: 620, // 组件前沿离地高度
     span: 3000, // 前后立柱水平间距
@@ -182,7 +182,7 @@ export const PRESETS: Record<PresetId, DrawingPreset> = {
     clampL: 60, // 压块长度（沿坡），仅压块固定时生效
 
     // 安装位置与地形
-    pileFoundationType: '锤入桩',
+    pileFoundationType: 'b', // 锤入桩
     tilt: 14, // 组件倾角（°）
     h0: 700, // 组件前沿离地高度
     span: 3700, // 前后立柱水平间距
