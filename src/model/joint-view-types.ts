@@ -5,10 +5,6 @@ export type TieJointType = 'postTie' | 'purlinTie';
 type PlanarJointType = 'foot' | 'top' | 'btop' | 'clip' | 'mod' | 'side' | 'splice';
 export type JointType = PlanarJointType | TieJointType;
 
-export function isFrameJoint(type: JointType): type is 'foot' | 'top' | 'btop' {
-  return type === 'foot' || type === 'top' || type === 'btop';
-}
-
 /** 引线起点和标签标高均以 mm 表示；elevationTip 是正视图专用的三维起点。 */
 type Leader = [x: number, y: number, labelY: number, text: string, z?: number, elevationTip?: [number, number, number]];
 /** 普通节点在榀平面标注，拉杆节点在自身局部 XY 平面标注；坐标和标注偏移均为 mm。 */
@@ -31,7 +27,7 @@ export interface PlanarJointSpec extends JointAnnotations {
 export interface TieJointSpec extends JointAnnotations {
   /** 从拉杆节点的局部坐标（m）变换到世界坐标（m）。 */
   matrix: Matrix4;
-  /** 裁切范围，以矩阵变换前的局部 mm 表示。 */
+  /** 局部取景范围（mm）。Z 两端同时指定沿安装面法向的剖切位置。 */
   clipBox: [xMin: number, xMax: number, yMin: number, yMax: number, zMin: number, zMax: number];
   isoDirection: [number, number, number];
   bay: number;

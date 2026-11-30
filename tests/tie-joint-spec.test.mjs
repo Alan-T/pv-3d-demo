@@ -7,7 +7,7 @@ import { getSectionLibrary, resolveMemberSections } from '../src/domain/specs/se
 import { solve, layoutEW } from '../src/domain/solve.ts';
 import { calculatePostTies } from '../src/domain/post-tie-layout.ts';
 import { calculatePurlinTies } from '../src/domain/purlin-tie-layout.ts';
-import { createTieJointSpecs } from '../src/viewer/tie-joint-spec.ts';
+import { createTieJointSpecs, tieJointClippingPlanes } from '../src/viewer/tie-joint-spec.ts';
 import { PostTiePart } from '../src/model/parts/post-tie.ts';
 import { PurlinTiePart } from '../src/model/parts/purlin-tie.ts';
 import { createSectionGeometry } from '../src/model/geometry/section-geometry.ts';
@@ -25,6 +25,27 @@ function fixture(overrides = {}, sectionNames = {}) {
     purlins: solution.purlins, framePositions: layout.zs });
   return { solution, layout };
 }
+
+test('两类拉杆节点沿安装面深度剖切，平面内的杆件保持连续', () => {
+  for (const slopeEW of [-10, 0, 10]) {
+    const { solution, layout } = fixture({ slopeEW, purlinTies: 'all' });
+    const specs = createTieJointSpecs(solution, layout, solution.sections);
+    for (const sides of Object.values(specs)) for (const spec of sides) {
+      const planes = tieJointClippingPlanes(spec);
+      assert.equal(planes.length, 2);
+      const [, , , , nearZ, farZ] = spec.clipBox;
+      const retained = (x, y, z) => {
+        const world = mm(x, y, z).applyMatrix4(spec.matrix);
+        return planes.every(plane => plane.distanceToPoint(world) >= -1e-8);
+      };
+      assert.ok(retained(0, 0, 0), '所选安装孔在保留区内');
+      for (const [x, y] of [[-3000, 2000], [3000, -2000]]) {
+        assert.ok(retained(x, y, nearZ) && retained(x, y, farZ), '深度边界沿安装面延伸');
+        assert.ok(!retained(x, y, nearZ - 1) && !retained(x, y, farZ + 1), '两侧超出剖切面的构件被裁掉');
+      }
+    }
+  }
+});
 
 test('立柱拉杆两侧只取后排真实启用跨；后排无构件时不借用前排', () => {
   let { solution, layout } = fixture({ postTieF: 'none', postTieR: 'none', purlinTies: 'none' });

@@ -3,7 +3,6 @@ import * as THREE from 'three';
 import { V, V3, MM, ewPlace } from '../model/geometry/core.ts';
 import type { DimensionGraphics, DimensionSet } from './dimension-graphics.ts';
 import type { JointSpecs, JointType, PlanarJointSpec, TieJointSpec } from '../model/joint-view-types.ts';
-import { isFrameJoint } from '../model/joint-view-types.ts';
 import type { EWLayout } from '../domain/solve.ts';
 
 type JointSpec = PlanarJointSpec | TieJointSpec;
@@ -91,7 +90,7 @@ export function createJointAnnotationRenderer(context: RuntimeContext, graphics:
       specs[type].forEach((spec, side) => {
         if (!spec) return;
         const group = drawJoint(spec, defaultLabelZ);
-        if (isFrameJoint(type) || type === 'splice' || spec.matrix) keepAnnotationsUnclipped(group);
+        if (type === 'splice' || spec.matrix) keepAnnotationsUnclipped(group);
         group.userData.joint = type + side;
         if (spec.matrix) {
           group.matrixAutoUpdate = false;

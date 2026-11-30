@@ -9,11 +9,20 @@ import type { TieJointSpec } from '../model/joint-view-types.ts';
 type TieLayout = EWLayout & { postTies: PostTieRow[]; purlinTies: PurlinTies };
 type TieSections = Pick<MemberSections, 'postF' | 'postR' | 'postTie' | 'purlinTie' | 'purlin'>;
 
-import { Matrix4, Vector3 } from 'three';
+import { Matrix4, Plane, Vector3 } from 'three';
 import { MM, ewMatrix } from '../model/geometry/core.ts';
 
 const number = (value: number) => String(Math.round(value * 10) / 10);
 const tieBolt = (kind: 'postTie' | 'purlinTie') => `${fastenerLabel(kind)} 外六角（双平垫＋弹垫）`;
+
+/** 正视和轴测共用安装面前后的深度剖切，局部 X、Y 只决定相机取景。 */
+export function tieJointClippingPlanes(spec: TieJointSpec) {
+  const [, , , , minDepth, maxDepth] = spec.clipBox;
+  return [
+    new Plane(new Vector3(0, 0, 1), -minDepth * MM).applyMatrix4(spec.matrix),
+    new Plane(new Vector3(0, 0, -1), maxDepth * MM).applyMatrix4(spec.matrix),
+  ];
+}
 
 function postTieSpec(row: PostTieRow | undefined, sections: TieSections, rearSide: boolean): TieJointSpec | null {
   if (!row?.rods.length) return null;

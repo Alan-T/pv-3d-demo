@@ -31,16 +31,7 @@ function capArea(caps, inverse = new THREE.Matrix4()) {
   return area;
 }
 
-function cutPlanes(spec) {
-  const [x0, x1, y0, y1, z0, z1] = spec.clipBox;
-  return [
-    [[1, 0, 0], -x0], [[-1, 0, 0], x1],
-    [[0, 1, 0], -y0], [[0, -1, 0], y1],
-    [[0, 0, 1], -z0], [[0, 0, -1], z1],
-  ].map(([normal, constant]) => new THREE.Plane(new THREE.Vector3(...normal), constant * MM).applyMatrix4(spec.matrix));
-}
-
-test('实际 C 型檩条拉杆前后节点：封口覆盖腹板、两翼及卷边，保留槽口', () => {
+test('横切实际 C 型檩条拉杆时，封口覆盖腹板、两翼及卷边，保留槽口', () => {
   for (const preset of ['A', 'B']) {
     for (const slopeEW of [-10, 0, 10]) for (const section of getSectionLibrary('purlinTie').filter(item => item.type === 'C')) {
       const sections = resolveMemberSections({ ...PRESETS[preset].layouts[0].sections, purlinTie: section.name });
@@ -61,7 +52,10 @@ test('实际 C 型檩条拉杆前后节点：封口覆盖腹板、两翼及卷�
         const mesh = parent.children.at(-1);
         for (const [rear, spec] of specs.entries()) {
           const label = `${preset} ${section.name} slope=${slopeEW} side=${rear}`;
-          const caps = createClippingCaps(mesh, cutPlanes(spec), { track });
+          // 在首末安装孔向杆内 150 mm 处分别横切，独立验证开孔型材的截面几何。
+          const direction = rear ? 1 : -1, x = -direction * 150;
+          const plane = new THREE.Plane(new THREE.Vector3(direction, 0, 0), -direction * x * MM).applyMatrix4(spec.matrix);
+          const caps = createClippingCaps(mesh, [plane], { track });
           const inverse = spec.matrix.clone().invert();
           // 世界 Float32 顶点位于阵列最东跨，面积允许 0.15 mm² 的量化误差。
           assert.ok(Math.abs(capArea(caps, inverse) - channelArea(section)) < .15,
@@ -69,7 +63,6 @@ test('实际 C 型檩条拉杆前后节点：封口覆盖腹板、两翼及卷�
           caps.matrixAutoUpdate = false;
           caps.matrix.copy(inverse);
           caps.updateMatrixWorld(true);
-          const x = spec.clipBox[rear ? 0 : 1], direction = rear ? 1 : -1;
           const hit = (y, z) => new THREE.Raycaster(
             new THREE.Vector3(x - direction * 10, y, z).multiplyScalar(MM),
             new THREE.Vector3(direction, 0, 0), 0, .02,
