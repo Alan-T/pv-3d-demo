@@ -1,4 +1,4 @@
-import type { DESIGN_METHODS, DESIGN_STANDARDS, PILE_FOUNDATION_TYPES, TRADE_TERMS } from '../config/catalogs.ts';
+import type { DESIGN_METHODS, DESIGN_STANDARDS, PILE_FOUNDATION_TYPES, PRODUCT_TYPES, TRADE_TERMS } from '../config/catalogs.ts';
 
 export type PresetId = 'A' | 'B';
 export type ToggleValue = boolean | 0 | 1;
@@ -22,7 +22,8 @@ export type MemberSections = Record<Exclude<MemberKey, TieKey>, ChannelSection &
 export type CorrosivityCategory = 'C1' | 'C2' | 'C3' | 'C4' | 'C5';
 
 export interface ProjectInfo {
-  number: string; version: string; name: string; customer: string; productType: string;
+  number: string; version: string; name: string; customer: string;
+  productType: (typeof PRODUCT_TYPES)[number]['value'];
   tradeTerm: (typeof TRADE_TERMS)[number]['value']; country: string; longitude: number; latitude: number;
   designStandard: (typeof DESIGN_STANDARDS)[number]['value'];
   designMethod: (typeof DESIGN_METHODS)[number]['value']; terrainCategory: string; buildingCategory: 1 | 2 | 3 | 4;

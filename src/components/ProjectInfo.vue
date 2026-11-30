@@ -2,7 +2,7 @@
 import type { ProjectInfo, ModelParameters, PresetId, SurfaceFinishKey } from '../domain/design-types.ts';
 import { isSurfaceFinishKey } from '../domain/design-types.ts';
 import {
-  BUILDING_CATEGORIES, DESIGN_METHODS, DESIGN_STANDARDS,
+  BUILDING_CATEGORIES, DESIGN_METHODS, DESIGN_STANDARDS, PRODUCT_TYPES,
   SURFACE_FINISH_BY_CORROSIVITY, SURFACE_FINISH_OPTIONS, TERRAIN_CATEGORIES, TRADE_TERMS,
 } from '../config/catalogs.ts';
 import { limits, findParameterField } from '../domain/parameter-fields.ts';
@@ -16,7 +16,7 @@ import ParameterField from './ParameterField.vue';
 type SlopeKey = 'slopeEW' | 'slopeNS';
 type NumericKey = { [K in keyof ProjectInfo]: ProjectInfo[K] extends number ? K : never }[keyof ProjectInfo];
 type TextKey = Exclude<keyof ProjectInfo, NumericKey>;
-type NumericSelectKey = 'buildingCategory';
+type NumericSelectKey = 'productType' | 'buildingCategory';
 type FixedChoice = { label: string; value: string | number };
 interface FieldOptions {
   label: string;
@@ -54,7 +54,7 @@ const fields: Field[] = [
   { key: 'version', label: '版本' },
   { key: 'name', label: '项目名称' },
   { key: 'customer', label: '客户', options: ['0'] },
-  { key: 'productType', label: '产品类型', options: labeledChoices(['双立柱']), fixedOptions: true },
+  { key: 'productType', label: '产品类型', options: PRODUCT_TYPES, fixedOptions: true },
   { key: 'tradeTerm', label: '交易方式', options: TRADE_TERMS, fixedOptions: true },
   { key: 'country', label: '国家', options: ['Romania'] },
   { key: 'longitude', label: '经度', type: 'number', min: -180, max: 180, unit: '°' },

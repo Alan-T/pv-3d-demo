@@ -91,6 +91,11 @@ export const SECTION_LABEL = {
 } satisfies Record<MemberKey, string>;
 export const PURLIN_ACCESSORY_KEYS: PurlinAccessory[] = ['purlinClip', 'purlinConnector'];
 export const MATERIAL_GRADE_OPTIONS = ['S350GD', 'S420GD', 'S450GD', 'S550GD', 'Q235B'];
+export const PRODUCT_TYPES = [
+  { value: 111, label: '单立柱' },
+  { value: 112, label: '双立柱' },
+  { value: 113, label: 'PHC双立柱' },
+] as const;
 export const TRADE_TERMS = [
   { value: 'DDP', label: 'DDP', description: '完税后交货' },
   { value: 'FOB', label: 'FOB', description: '装运港船上交货（离岸价）' },
