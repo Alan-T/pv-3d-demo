@@ -16,7 +16,7 @@ import ParameterField from './ParameterField.vue';
 type SlopeKey = 'slopeEW' | 'slopeNS';
 type NumericKey = { [K in keyof ProjectInfo]: ProjectInfo[K] extends number ? K : never }[keyof ProjectInfo];
 type TextKey = Exclude<keyof ProjectInfo, NumericKey>;
-type NumericSelectKey = 'tradeTerm' | 'designMethod' | 'buildingCategory';
+type NumericSelectKey = 'buildingCategory';
 type FixedChoice = { label: string; value: string | number };
 interface FieldOptions {
   label: string;

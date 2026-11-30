@@ -1,4 +1,4 @@
-import type { DESIGN_STANDARDS, PILE_FOUNDATION_TYPES, TRADE_TERMS } from '../config/catalogs.ts';
+import type { DESIGN_METHODS, DESIGN_STANDARDS, PILE_FOUNDATION_TYPES, TRADE_TERMS } from '../config/catalogs.ts';
 
 export type PresetId = 'A' | 'B';
 export type ToggleValue = boolean | 0 | 1;
@@ -25,7 +25,7 @@ export interface ProjectInfo {
   number: string; version: string; name: string; customer: string; productType: string;
   tradeTerm: (typeof TRADE_TERMS)[number]['value']; country: string; longitude: number; latitude: number;
   designStandard: (typeof DESIGN_STANDARDS)[number]['value'];
-  designMethod: 1 | 2 | 3; terrainCategory: string; buildingCategory: 1 | 2 | 3 | 4;
+  designMethod: (typeof DESIGN_METHODS)[number]['value']; terrainCategory: string; buildingCategory: 1 | 2 | 3 | 4;
   windSpeed: number; snowPressure: number; elevation: number; airDensity: number; designLife: number;
   corrosivityCategory: CorrosivityCategory;
 }

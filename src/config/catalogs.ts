@@ -92,9 +92,9 @@ export const SECTION_LABEL = {
 export const PURLIN_ACCESSORY_KEYS: PurlinAccessory[] = ['purlinClip', 'purlinConnector'];
 export const MATERIAL_GRADE_OPTIONS = ['S350GD', 'S420GD', 'S450GD', 'S550GD', 'Q235B'];
 export const TRADE_TERMS = [
-  { value: 1, label: 'DDP', description: '完税后交货' },
-  { value: 2, label: 'FOB', description: '装运港船上交货（离岸价）' },
-  { value: 3, label: 'CIF', description: '成本、保险费加运费' },
+  { value: 'DDP', label: 'DDP', description: '完税后交货' },
+  { value: 'FOB', label: 'FOB', description: '装运港船上交货（离岸价）' },
+  { value: 'CIF', label: 'CIF', description: '成本、保险费加运费' },
 ] as const;
 export const DESIGN_STANDARDS = [
   { value: 'US2010', label: 'US2010(ASCE 7-10)' },
@@ -102,9 +102,9 @@ export const DESIGN_STANDARDS = [
   { value: 'Europe', label: 'Europe(Eurocode 1991-1-4)' },
 ] as const;
 export const DESIGN_METHODS = [
-  { label: 'LRFD', value: 1 },
-  { label: 'ASD', value: 2 },
-  { label: 'LSD', value: 3 },
+  { label: 'LRFD', value: 'LRFD' },
+  { label: 'ASD', value: 'ASD' },
+  { label: 'LSD', value: 'LSD' },
 ] as const;
 export const TERRAIN_CATEGORIES = [
   { value: '1', china: 'A：海岸', europe: '0：海面', us: '无' },
