@@ -5,10 +5,10 @@ export type ToggleValue = boolean | 0 | 1;
 export type MemberKey = 'postF' | 'postR' | 'beam' | 'purlin' | 'braceF' | 'braceR'
   | 'braceOF' | 'braceOR' | 'postTie' | 'purlinTie';
 export type PurlinAccessory = 'purlinClip' | 'purlinConnector';
-type ClampSpecsByLength = Readonly<Record<number, `${number}-L${number}×Φ${number}`>>;
+type ClampSpecsByLength = Readonly<Record<number, `${number}-L${number}*Φ${number}`>>;
 export interface ClampCatalog {
   mid: ClampSpecsByLength;
-  byThickness: Readonly<Record<number, { edge: ClampSpecsByLength; bolt: `M8×${number}` }>>;
+  byThickness: Readonly<Record<number, { edge: ClampSpecsByLength; bolt: `M8*${number}` }>>;
 }
 export type MaterialKey = MemberKey | PurlinAccessory | 'braceConnector';
 export type ChannelSection = { type?: 'C'; d: number; f: number; l: number; t: number };

@@ -16,7 +16,8 @@ function mountingFor(moduleThickness: number) {
   return mounting;
 }
 
-function parseClamp(name: string, length: number) {
+function parseClamp(spec: string, length: number) {
+  const name = spec.replace('*', '×');
   const match = /^(\d+(?:\.\d+)?)-L(\d+(?:\.\d+)?)×Φ(\d+(?:\.\d+)?)$/.exec(name);
   if (!match || Number(match[2]) !== length || Number(match[1]) <= 0 || Number(match[3]) <= 0) {
     throw new Error(`压块规格与配置长度 ${length} mm 不匹配：${name}`);
@@ -25,7 +26,7 @@ function parseClamp(name: string, length: number) {
 }
 
 export function getClampBoltSpec(moduleThickness: number) {
-  const { bolt: name } = mountingFor(moduleThickness);
+  const name = mountingFor(moduleThickness).bolt.replace('*', '×');
   const match = /^M8×([1-9]\d*)$/.exec(name);
   if (!match) throw new Error(`无效的 M8 压块螺栓规格：${name}`);
   return { name, length: Number(match[1]) };

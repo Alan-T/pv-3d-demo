@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
 import { getClampSpec } from '../src/domain/specs/clamp-spec.ts';
-import { FIX, PRESETS } from '../src/config.ts';
+import { CLAMP_SPECS, FIX, PRESETS } from '../src/config.ts';
 import { getPurlinClipSpec } from '../src/domain/specs/purlin-clip-spec.ts';
 import { resolveMemberSections } from '../src/domain/specs/section-spec.ts';
 import { ClampPart } from '../src/model/parts/clamp.ts';
@@ -17,7 +17,11 @@ const lengths = [40, 50, 60, 80];
 
 test('12 种压块组合对应的中压块、边压块及螺栓规格', () => {
   for (const { modT, edgeHeight, boltLength } of thicknessRows) {
+    const mounting = CLAMP_SPECS.byThickness[modT];
+    assert.equal(mounting.bolt, `M8*${boltLength}`);
     for (const length of lengths) {
+      assert.equal(CLAMP_SPECS.mid[length], `20-L${length}*Φ9`);
+      assert.equal(mounting.edge[length], `${edgeHeight}-L${length}*Φ9`);
       const spec = getClampSpec(modT, length);
       assert.equal(spec.mid.name, `20-L${length}×Φ9`);
       assert.equal(spec.edge.name, `${edgeHeight}-L${length}×Φ9`);

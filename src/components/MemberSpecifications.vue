@@ -13,7 +13,7 @@ import SectionSelect from './SectionSelect.vue';
 const props = defineProps<{ snapshot: DesignerSnapshot; layout: DrawingLayout; disabled: boolean }>();
 const braceSpec = computed(() => {
   const [prefix, dimensions, suffix] = (props.snapshot.braceConnectorSpec || '—').split(/([\d.]+×[\d.]+×[\d.]+)/);
-  return { prefix, dimensions, suffix };
+  return { prefix, dimensions: dimensions?.replaceAll('×', '*'), suffix };
 });
 const emit = defineEmits<{
   parameter: [key: ParameterKey, value: string | boolean, input?: HTMLInputElement];
@@ -63,7 +63,7 @@ const materialSelect = useEditableSelects<MaterialKey>('grade', key => props.lay
         <tiny-select v-bind="materialSelect('braceConnector', '斜撑连接件材质', MATERIAL_GRADE_OPTIONS)" :disabled="disabled"
           :title="layout.materials.braceConnector || '输入材质牌号'" size="mini" tabindex="0" placeholder="未指定"
           filterable allow-create default-first-option clearable placement="bottom-end" />
-        <small id="brace-connector-note" class="field-description">自动匹配 · 宽 × 高 × 厚（mm）</small>
+        <small id="brace-connector-note" class="field-description">自动匹配 · 宽 * 高 * 厚（mm）</small>
       </div>
     </div>
   </section>
