@@ -20,7 +20,9 @@ function bracketBuilder(t) {
   t.after(disposeMaterials);
   const parameters = { ...getPresetParameters(PRESETS.A), cols: 8, embed: 1800 };
   // 两排截面不同，分别验证各自桩径的增量。
-  const sections = resolveMemberSections({ ...PRESETS.A.layouts[0].sections, postR: 'C220*100*30*4.0' });
+  const members = structuredClone(PRESETS.A.layouts[0].members);
+  members.postR.section = 'C220*100*30*4.0';
+  const sections = resolveMemberSections(members);
   const geometries = [];
   const partOptions = createPartOptions({
     sections, materials: M, connections: { plates: braceConnectorPlates },

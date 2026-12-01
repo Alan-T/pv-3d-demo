@@ -24,7 +24,6 @@ export function buildSnapshot(context: RuntimeContext, drawing: DrawingLayouts, 
   const layout = state.layout;
   return {
     parameters: structuredClone(parameters),
-    sections: { ...drawing.active.sections },
     activeLayoutId: drawing.activeId,
     layouts: structuredClone(drawing.layouts),
     display: { ...display },

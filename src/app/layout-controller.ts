@@ -19,7 +19,7 @@ export function createLayoutController({ parameters, state }: RuntimeContext, { 
     return [id, drawing] as const;
   }));
   const currentDrawing = () => drawings[state.preset];
-  const currentSections = () => resolveMemberSections(currentDrawing().active.sections);
+  const currentSections = () => resolveMemberSections(currentDrawing().active.members);
 
   function syncParameters() {
     const drawing = currentDrawing();

@@ -1,4 +1,4 @@
-import type { MemberKey, MemberSections, NamedSection } from '../design-types.ts';
+import type { LayoutPreset, MemberKey, MemberSections, NamedSection } from '../design-types.ts';
 import { SECTION_LABEL, SECTION_LIB, TIE_SECTION_LIB } from '../../config/catalogs.ts';
 
 export function isMemberKey(key: string): key is MemberKey {
@@ -34,12 +34,13 @@ export function getSectionLibrary(key: string): NamedSection[] {
 }
 
 /** 从本次排布的规格名取得建模尺寸，标准构件用 C 型截面，拉杆也可用 L 型。 */
-export function resolveMemberSections(names: Record<MemberKey, string>): MemberSections {
+export function resolveMemberSections(members: LayoutPreset['members']): MemberSections {
   const keys = Object.keys(SECTION_LABEL) as MemberKey[];
   return Object.fromEntries(keys.map(key => {
-    const spec = getSectionSpec(names[key], key);
+    const name = members[key].section;
+    const spec = getSectionSpec(name, key);
     if (!spec || (spec.type === 'L' && !isTie(key))) {
-      throw new Error(`${SECTION_LABEL[key]}截面不存在：${names[key]}`);
+      throw new Error(`${SECTION_LABEL[key]}截面不存在：${name}`);
     }
     return [key, spec];
   })) as MemberSections;

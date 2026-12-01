@@ -1,0 +1,116 @@
+-- SQL Server 2016 及以上。一个 DrawingPreset 对应一张图纸的一个业务版本。
+-- [number]、[version] 和 presetCode 共同标识图纸。业务列名与前端对象一致。
+-- 长度单位 mm，角度单位 °，坡度单位 %。在新库或尚未创建这些表的库执行一次。
+SET XACT_ABORT ON;
+BEGIN TRANSACTION;
+
+CREATE TABLE dbo.FT_Project (
+    drawingId bigint IDENTITY(1, 1) NOT NULL PRIMARY KEY,
+    presetCode varchar(20) NOT NULL, -- 如 A、B，对应 PRESETS 的键
+
+    -- 项目与规范环境，按图纸版本保存当时的资料
+    [number] nvarchar(50) NOT NULL,
+    [version] nvarchar(30) NOT NULL,
+    [name] nvarchar(200) NOT NULL,
+    customer nvarchar(200) NOT NULL,
+    productType smallint NOT NULL,
+    tradeTerm varchar(10) NOT NULL,
+    country nvarchar(100) NOT NULL,
+    longitude decimal(9,6) NOT NULL CHECK (longitude BETWEEN -180 AND 180),
+    latitude decimal(9,6) NOT NULL CHECK (latitude BETWEEN -90 AND 90),
+    designStandard varchar(32) NOT NULL,
+    designMethod varchar(10) NOT NULL,
+    terrainCategory char(1) NOT NULL CHECK (terrainCategory IN ('1','2','3','4','5')),
+    buildingCategory tinyint NOT NULL CHECK (buildingCategory BETWEEN 1 AND 4),
+    windSpeed decimal(12,6) NOT NULL,     -- m/s
+    snowPressure decimal(12,6) NOT NULL,  -- kN/m²
+    elevation decimal(12,4) NOT NULL,     -- m
+    airDensity decimal(12,6) NOT NULL,    -- kg/m³
+    designLife smallint NOT NULL CHECK (designLife > 0), -- 年
+    corrosivityCategory char(2) NOT NULL,
+
+    -- 下拉的编码或用户手填的表面处理文字
+    moduleFastenerFinish nvarchar(200) NOT NULL,
+    otherFastenerFinish nvarchar(200) NOT NULL,
+    postFinish nvarchar(200) NOT NULL,
+    otherFinish nvarchar(200) NOT NULL,
+    zamSmallPartFinish nvarchar(200) NOT NULL,
+    smallPartFinish nvarchar(200) NOT NULL,
+    pileFinish nvarchar(200) NOT NULL,
+    roundRodFinish nvarchar(200) NOT NULL,
+
+    -- 组件、阵列与固定方式
+    modL int NOT NULL,
+    modW int NOT NULL,
+    modT smallint NOT NULL,
+    modPower decimal(12,3) NOT NULL, -- Wp
+    modWeight decimal(12,3) NOT NULL, -- kg
+    hole int NOT NULL,
+    [rows] tinyint NOT NULL CHECK ([rows] IN (2,3)),
+    fix varchar(10) NOT NULL CHECK (fix IN ('bolt','clamp')),
+    serratedWasher bit NOT NULL,
+    clampL smallint NOT NULL,
+
+    -- 安装位置、地形与斜撑
+    pileFoundationType char(1) NOT NULL,
+    tilt decimal(6,3) NOT NULL CHECK (tilt BETWEEN 5 AND 60),
+    h0 int NOT NULL,
+    span int NOT NULL,
+    embed int NOT NULL,
+    slopeNS decimal(6,3) NOT NULL,
+    slopeEW decimal(6,3) NOT NULL,
+    alongSlope bit NOT NULL,
+    [outer] bit NOT NULL,
+    braceHF int NOT NULL,
+    braceHR int NOT NULL,
+    braceTopF int NOT NULL,
+    braceTopR int NOT NULL,
+    braceOutF int NOT NULL,
+    braceOutR int NOT NULL,
+
+    updatedAt datetime2(3) NOT NULL DEFAULT SYSUTCDATETIME(),
+    rowVer rowversion NOT NULL,
+    CONSTRAINT UQ_FT_Project_BusinessKey UNIQUE ([number], [version], presetCode)
+);
+
+-- layouts[]：layoutId 是稳定标识，layoutNo 从 1 开始，决定数组顺序。
+CREATE TABLE dbo.FT_Layout (
+    layoutId bigint IDENTITY(1, 1) NOT NULL PRIMARY KEY,
+    drawingId bigint NOT NULL REFERENCES dbo.FT_Project(drawingId) ON DELETE CASCADE,
+    layoutNo int NOT NULL CHECK (layoutNo > 0),
+    quantity int NOT NULL CHECK (quantity > 0),
+    cols int NOT NULL CHECK (cols > 0),
+    pitchEnd int NOT NULL,
+    pitch int NOT NULL,
+    purlinCutMode varchar(10) NOT NULL CHECK (purlinCutMode IN ('auto','custom')),
+    postTieF varchar(10) NOT NULL CHECK (postTieF IN ('none','ends','all','custom')),
+    postTieR varchar(10) NOT NULL CHECK (postTieR IN ('none','ends','all','custom')),
+    purlinTies varchar(10) NOT NULL CHECK (purlinTies IN ('none','all','inner','custom')),
+
+    -- 从西到东的各段檩条净长（mm），例如 [5650,3950]。接口写入时校验每项为正数。
+    purlinCutLengths nvarchar(max) NOT NULL DEFAULT N'[]'
+        CHECK (ISJSON(purlinCutLengths) = 1 AND LEFT(LTRIM(purlinCutLengths), 1) = N'['),
+
+    -- 三种拉杆各存一组逐跨安装标记，第 1 项对应第 1 跨。接口校验每项为 0 或 1。
+    -- 前排立柱拉杆，例如 [1,0,1]。保留每个数组自身的长度和末尾的 0。
+    postTieSpansF nvarchar(max) NOT NULL DEFAULT N'[]'
+        CHECK (ISJSON(postTieSpansF) = 1 AND LEFT(LTRIM(postTieSpansF), 1) = N'['),
+    -- 后排立柱拉杆
+    postTieSpansR nvarchar(max) NOT NULL DEFAULT N'[]'
+        CHECK (ISJSON(postTieSpansR) = 1 AND LEFT(LTRIM(postTieSpansR), 1) = N'['),
+    -- 檩条拉杆
+    purlinTieSpans nvarchar(max) NOT NULL DEFAULT N'[]'
+        CHECK (ISJSON(purlinTieSpans) = 1 AND LEFT(LTRIM(purlinTieSpans), 1) = N'['),
+    CONSTRAINT UQ_FT_Layout_Order UNIQUE (drawingId, layoutNo)
+);
+
+-- 每行对应排布中的 members[memberKey]，保存截面和材质。
+CREATE TABLE dbo.FT_Member (
+    layoutId bigint NOT NULL REFERENCES dbo.FT_Layout(layoutId) ON DELETE CASCADE,
+    memberKey varchar(32) NOT NULL,
+    section nvarchar(100) NOT NULL,
+    material nvarchar(100) NOT NULL,
+    PRIMARY KEY (layoutId, memberKey)
+);
+
+COMMIT TRANSACTION;

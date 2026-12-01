@@ -24,10 +24,10 @@ export function updateNumericParameter(parameters: ModelParameters, key: Numeric
 const postWidths = new Map(getSectionLibrary('postF').map(({ name, d }) => [name, d]));
 
 export function updateBraceConnector(layout: LayoutPreset & { outer?: ModelParameters['outer'] }, sharedOuter: ModelParameters['outer']) {
-  const { sections } = layout;
+  const { members } = layout;
   const outer = layout.outer ?? sharedOuter;
-  const split = needsSplitBraceConnector(outer, postWidths.get(sections.postF) ?? 0, postWidths.get(sections.postR) ?? 0);
-  sections.braceConnector = getBraceConnectorPlate(outer, split).name;
+  const split = needsSplitBraceConnector(outer, postWidths.get(members.postF.section) ?? 0, postWidths.get(members.postR.section) ?? 0);
+  members.braceConnector.section = getBraceConnectorPlate(outer, split).name;
 }
 
 export function reconcileLayout(layout: LayoutPreset, outer: ModelParameters['outer'], purlinLengthChanged: boolean) {

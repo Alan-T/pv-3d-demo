@@ -12,7 +12,7 @@ import { solve, layoutEW } from '../src/domain/solve.ts';
 import { ewMatrix } from '../src/model/geometry/core.ts';
 
 test('图纸一：3974mm、12套，去掉首末跨为10套', () => {
-  const sections = resolveMemberSections(PRESETS.A.layouts[0].sections);
+  const sections = resolveMemberSections(PRESETS.A.layouts[0].members);
   const parameters = getPresetParameters(PRESETS.A);
   const s = solve(parameters, sections), l = layoutEW(parameters, sections);
   const input={purlins:s.purlins,framePositions:l.zs};
@@ -30,7 +30,7 @@ test('图纸一：3974mm、12套，去掉首末跨为10套', () => {
 });
 
 test('角钢实体：截面积、右手坐标、长度、正负东西坡度位置', () => {
-  const sections = resolveMemberSections(PRESETS.A.layouts[0].sections);
+  const sections = resolveMemberSections(PRESETS.A.layouts[0].members);
   const section = sections.purlinTie;
   assert.ok(Math.abs(Math.abs(THREE.ShapeUtils.area(createSectionShape(section).getPoints()))*1e6-1.6*(35+35-1.6))<1e-6);
   for (const slopeEW of [-10,0,10]) {
@@ -57,7 +57,9 @@ test('角钢实体：截面积、右手坐标、长度、正负东西坡度位�
 
 test('三种檩条拉杆：安装面贴檩条，螺栓对应真实通孔，孔旁板厚正确', () => {
   for (const section of getSectionLibrary('purlinTie')) for (const slopeEW of [-10, 0, 10]) {
-    const sections = resolveMemberSections({ ...PRESETS.A.layouts[0].sections, purlinTie: section.name });
+    const members = structuredClone(PRESETS.A.layouts[0].members);
+    members.purlinTie.section = section.name;
+    const sections = resolveMemberSections(members);
     const parameters = { ...getPresetParameters(PRESETS.A), slopeEW };
     const solution = solve(parameters, sections), layout = layoutEW(parameters, sections);
     const ties = calculatePurlinTies({ mode: 'all', purlins: solution.purlins, framePositions: layout.zs });

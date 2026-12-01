@@ -21,7 +21,7 @@ const emit = defineEmits<{
   'material-grade': [key: MaterialKey, value: string];
 }>();
 const accessoryFields = [findParameterField('purlinClip')!, findParameterField('purlinConnector')!];
-const materialSelect = useEditableSelects<MaterialKey>('grade', key => props.layout.materials[key],
+const materialSelect = useEditableSelects<MaterialKey>('grade', key => props.layout.members[key].material,
   (key, value) => emit('material-grade', key, value.trim()));
 </script>
 
@@ -34,10 +34,10 @@ const materialSelect = useEditableSelects<MaterialKey>('grade', key => props.lay
     <div id="sections">
       <div v-for="(label, key) in SECTION_LABEL" v-show="!['braceOF', 'braceOR'].includes(key) || !!snapshot.parameters.outer" :key="key" class="prow spec-row">
         <label class="pl" :for="`section-${key}`">{{ label }}</label>
-        <section-select :member="key" :value="snapshot.sections[key]" :label="label" :disabled="disabled"
+        <section-select :member="key" :value="layout.members[key].section" :label="label" :disabled="disabled"
           @change="$emit('section', key, $event)" />
         <tiny-select v-bind="materialSelect(key, `${label}材质`, MATERIAL_GRADE_OPTIONS)" :disabled="disabled"
-          :title="layout.materials[key] || '输入材质牌号'" size="mini" tabindex="0" placeholder="未指定"
+          :title="layout.members[key].material || '输入材质牌号'" size="mini" tabindex="0" placeholder="未指定"
           filterable allow-create default-first-option clearable placement="bottom-end" />
       </div>
     </div>
@@ -49,7 +49,7 @@ const materialSelect = useEditableSelects<MaterialKey>('grade', key => props.lay
       <template #label>{{ field.key === 'purlinClip' ? '檩托' : '连接件' }}</template>
       <template #after-select>
         <tiny-select v-bind="materialSelect(field.key, `${field.label}材质`, MATERIAL_GRADE_OPTIONS)" :disabled="disabled"
-          :title="layout.materials[field.key] || '输入材质牌号'" size="mini" tabindex="0" placeholder="未指定"
+          :title="layout.members[field.key].material || '输入材质牌号'" size="mini" tabindex="0" placeholder="未指定"
           filterable allow-create default-first-option clearable placement="bottom-end" />
       </template>
     </parameter-field>
@@ -61,7 +61,7 @@ const materialSelect = useEditableSelects<MaterialKey>('grade', key => props.lay
         <label class="pl" for="brace-connector">前后共用</label>
         <output id="brace-connector" class="brace-connector-spec" aria-describedby="brace-connector-note">{{ braceSpec.prefix }}<span class="spec-dimensions">{{ braceSpec.dimensions }}</span>{{ braceSpec.suffix }}</output>
         <tiny-select v-bind="materialSelect('braceConnector', '斜撑连接件材质', MATERIAL_GRADE_OPTIONS)" :disabled="disabled"
-          :title="layout.materials.braceConnector || '输入材质牌号'" size="mini" tabindex="0" placeholder="未指定"
+          :title="layout.members.braceConnector.material || '输入材质牌号'" size="mini" tabindex="0" placeholder="未指定"
           filterable allow-create default-first-option clearable placement="bottom-end" />
         <small id="brace-connector-note" class="field-description">自动匹配 · 宽 * 高 * 厚（mm）</small>
       </div>

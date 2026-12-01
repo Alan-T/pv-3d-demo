@@ -40,10 +40,10 @@ test('压块实体的长度、高度和通孔与螺栓轴线匹配，M8 螺杆�
   const material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
   t.after(() => { resources.forEach(g => g.dispose()); material.dispose(); });
   const layout = PRESETS.A.layouts[0];
-  const { beam, purlin } = resolveMemberSections(layout.sections);
+  const { beam, purlin } = resolveMemberSections(layout.members);
   const clamp = new ClampPart({ modGapEWSection: FIX.modGapEW, purlinSection: purlin, clampMaterial: material, track });
   const bolts = new BoltsPart({ beamSection: beam, purlinSection: purlin, boltSteelMaterial: material, slotMaterial: material,
-    CLIP: getPurlinClipSpec(layout.sections.purlinClip), track });
+    CLIP: getPurlinClipSpec(layout.members.purlinClip.section), track });
   const u = new THREE.Vector3(1, 0, 0), n = new THREE.Vector3(0, 1, 0);
 
   for (const { modT, edgeHeight, boltLength } of thicknessRows) {

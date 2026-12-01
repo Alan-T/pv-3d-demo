@@ -18,7 +18,7 @@ test('二维孔位规则：整百孔距、柱顶余量优先接近225，低柱�
 
 test('南北坡向和顺坡选项决定后柱底标高与后排立柱拉杆孔距', () => {
   const parameters = getPresetParameters(PRESETS.A);
-  const sections = resolveMemberSections(PRESETS.A.layouts[0].sections);
+  const sections = resolveMemberSections(PRESETS.A.layouts[0].members);
   // 柱距 3000、埋深 1500。双坡留出 300 mm 高差，计算后排拉杆时扣除该余量。
   for (const [slopeNS, alongSlope, rearBottom, holeRise] of [
     [-10, 0, -1800, 1200], [0, 0, -1500, 1200], [10, 0, -1800, 1200],
@@ -59,7 +59,7 @@ test('±100mm含边界，整对选用平地长度；超出时使用两根实际�
 
 test('两方案及正负东西坡度：选用下料长度、真实安装孔、实体长度一致', () => {
   for (const preset of ['A','B']) for (const slopeEW of [-10,0,10]) for (const slopeNS of [-5,0,5]) {
-    const sections = resolveMemberSections(PRESETS[preset].layouts[0].sections);
+    const sections = resolveMemberSections(PRESETS[preset].layouts[0].members);
     const p = { ...getPresetParameters(PRESETS[preset]), slopeEW, slopeNS };
     const s = solve(p, sections), layout = layoutEW(p, sections);
     const rows=calculatePostTies(p,s,layout);
@@ -112,19 +112,19 @@ test('两类拉杆 C/L 往返切换及预设恢复：截面形状正确，各排
     for (const [index, layout] of drawing.layouts.entries()) {
       drawing.select(layout.id);
       for (const key of ['postTie', 'purlinTie']) {
-        const original = resolveMemberSections(drawing.active.sections)[key];
+        const original = resolveMemberSections(drawing.active.members)[key];
         for (const name of ['L35*35*1.6', 'C59*39*8*1.6', 'L35*35*1.6', 'C60*40*10*1.6']) {
           drawing.setSection(key, name);
-          const section = resolveMemberSections(drawing.active.sections)[key];
+          const section = resolveMemberSections(drawing.active.members)[key];
           const area = Math.abs(THREE.ShapeUtils.area(createSectionShape(section).getPoints())) * 1e6;
           assert.equal(section.name, name);
           assert.ok(Math.abs(area - areas[name]) < 1e-6, name);
           if (section.type === 'L') assert.ok(!Object.hasOwn(section, 'l'));
-          assert.equal(original.name, preset.layouts[index].sections[key]);
+          assert.equal(original.name, preset.layouts[index].members[key].section);
         }
         drawing.reset();
         drawing.select(layout.id);
-        assert.deepEqual(resolveMemberSections(drawing.active.sections)[key], original);
+        assert.deepEqual(resolveMemberSections(drawing.active.members)[key], original);
       }
     }
   }
@@ -133,7 +133,9 @@ test('两类拉杆 C/L 往返切换及预设恢复：截面形状正确，各排
 
 test('三种立柱拉杆截面：安装肢居中，前后排及正负坡度下螺栓轴线穿过实际板厚', () => {
   for (const name of TIE_SECTION_LIB) for (const slopeEW of [-10, 0, 10]) {
-    const sections = resolveMemberSections({ ...PRESETS.A.layouts[0].sections, postTie: name });
+    const members = structuredClone(PRESETS.A.layouts[0].members);
+    members.postTie.section = name;
+    const sections = resolveMemberSections(members);
     const section = sections.postTie;
     const parameters = { ...getPresetParameters(PRESETS.A), slopeEW };
     const solution = solve(parameters, sections), layout = layoutEW(parameters, sections);

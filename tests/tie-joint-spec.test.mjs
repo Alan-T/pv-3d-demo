@@ -17,7 +17,9 @@ const mm = (x, y, z = 0) => new THREE.Vector3(x, y, z).multiplyScalar(.001);
 const near = (a, b, message) => assert.ok(a.distanceTo(b) < 1e-8, message);
 
 function fixture(overrides = {}, sectionNames = {}) {
-  const sections = resolveMemberSections({ ...PRESETS.A.layouts[0].sections, ...sectionNames });
+  const members = structuredClone(PRESETS.A.layouts[0].members);
+  for (const [key, spec] of Object.entries(sectionNames)) members[key].section = spec;
+  const sections = resolveMemberSections(members);
   const parameters = { ...getPresetParameters(PRESETS.A), ...overrides };
   const solution = solve(parameters, sections), layout = layoutEW(parameters, sections);
   layout.postTies = calculatePostTies(parameters, solution, layout);

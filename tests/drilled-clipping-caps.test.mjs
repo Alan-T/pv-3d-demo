@@ -34,7 +34,9 @@ function capArea(caps, inverse = new THREE.Matrix4()) {
 test('横切实际 C 型檩条拉杆时，封口覆盖腹板、两翼及卷边，保留槽口', () => {
   for (const preset of ['A', 'B']) {
     for (const slopeEW of [-10, 0, 10]) for (const section of getSectionLibrary('purlinTie').filter(item => item.type === 'C')) {
-      const sections = resolveMemberSections({ ...PRESETS[preset].layouts[0].sections, purlinTie: section.name });
+      const members = structuredClone(PRESETS[preset].layouts[0].members);
+      members.purlinTie.section = section.name;
+      const sections = resolveMemberSections(members);
       const parameters = { ...getPresetParameters(PRESETS[preset]), slopeEW, purlinTies: 'all' };
       const solution = solve(parameters, sections), layout = layoutEW(parameters, sections);
       layout.purlinTies = calculatePurlinTies({ mode: parameters.purlinTies, purlins: solution.purlins, framePositions: layout.zs });

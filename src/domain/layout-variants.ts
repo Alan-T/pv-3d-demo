@@ -1,6 +1,6 @@
-import type { DrawingPreset, LayoutPreset, ModelParameters, ProjectInfo, SharedParameters, PurlinAccessory, MaterialKey } from './design-types.ts';
-import { PURLIN_ACCESSORY_KEYS } from '../config/catalogs.ts';
-import { getLayoutParameters, splitDrawingPreset } from './model-parameters.ts';
+import type { LayoutPreset, ModelParameters, ProjectInfo, SharedParameters, MaterialKey } from './design-types.ts';
+import { PURLIN_ACCESSORY_KEYS, SECTION_LABEL } from '../config/catalogs.ts';
+import { getLayoutParameters, splitDrawingPreset, type StoredDrawingPreset, type StoredLayout } from './model-parameters.ts';
 import { isMemberKey } from './specs/section-spec.ts';
 import { reconcileLayout, updateBraceConnector } from './parameter-rules.ts';
 import { getPurlinDimensions } from './solve.ts';
@@ -9,38 +9,36 @@ import { getMaxPurlinLength } from './purlin-cut.ts';
 export { getLayoutParameters };
 
 export type DrawingLayout = LayoutPreset & { id: string; label: string };
-type StoredLayout = LayoutPreset & Partial<Record<PurlinAccessory, string>> & {
-  outer?: ModelParameters['outer'];
-  sections: LayoutPreset['sections'] & { braceConnectorF?: string; braceConnectorR?: string };
-};
+const memberKeys = [...Object.keys(SECTION_LABEL), ...PURLIN_ACCESSORY_KEYS, 'braceConnector'] as MaterialKey[];
 
-function normalizeLayout({ sections, materials, ...layout }: StoredLayout, sharedOuter: ModelParameters['outer']) {
-  const { braceConnectorF, braceConnectorR, ...specs } = sections ?? {};
-  // 旧排布把檩托、檩条连接件存在顶层。新旧字段并存时使用 sections。
-  for (const key of PURLIN_ACCESSORY_KEYS) {
-    if (layout[key] !== undefined) {
-      if (!Object.hasOwn(specs, key)) specs[key] = layout[key];
-      delete layout[key];
-    }
-  }
-  const normalized = {
-    ...layout,
-    sections: specs,
-    materials: { ...materials },
+function normalizeLayout(stored: StoredLayout, sharedOuter: ModelParameters['outer']) {
+  const { members, sections, materials, purlinClip, purlinConnector, ...layout } = stored;
+  const legacySections = { purlinClip, purlinConnector, ...sections };
+  const legacyMaterials = {
+    ...materials,
+    braceConnector: materials?.braceConnector ?? materials?.braceConnectorF ?? materials?.braceConnectorR,
   };
+  const normalizedMembers = {} as LayoutPreset['members'];
+  for (const key of memberKeys) {
+    normalizedMembers[key] = {
+      section: members?.[key]?.section ?? legacySections[key] ?? '',
+      material: members?.[key]?.material ?? legacyMaterials[key] ?? '',
+    };
+  }
+  const normalized = { ...layout, members: normalizedMembers };
   updateBraceConnector(normalized, sharedOuter);
   return normalized;
 }
 
 export class DrawingLayouts {
-  private readonly preset: DrawingPreset;
+  private readonly preset: StoredDrawingPreset;
   private tradeTerm!: ProjectInfo['tradeTerm'];
   sharedParameters!: SharedParameters;
   layouts!: DrawingLayout[];
   activeId!: string;
   private nextId!: number;
 
-  constructor(preset: DrawingPreset) {
+  constructor(preset: StoredDrawingPreset) {
     this.preset = preset;
     this.reset();
   }
@@ -90,7 +88,7 @@ export class DrawingLayouts {
     for (const [key, value] of Object.entries(structuredClone(parameters))) {
       if (key === 'maxPurlin') continue;
       if (key === 'purlinClip' || key === 'purlinConnector') {
-        if (typeof value === 'string') active.sections[key] = value;
+        if (typeof value === 'string') active.members[key].section = value;
       }
       else if (Object.hasOwn(local, key)) Object.assign(active, { [key]: value });
       else if (Object.hasOwn(this.sharedParameters, key)) Object.assign(this.sharedParameters, { [key]: value });
@@ -134,14 +132,15 @@ export class DrawingLayouts {
   setSection(key: string, name: string) {
     if (!isMemberKey(key)) return;
     const layout = this.active;
-    layout.sections[key] = name;
+    layout.members[key].section = name;
     updateBraceConnector(layout, this.sharedParameters.outer);
   }
 
   setMaterialGrade(key: string, value: string) {
-    const grades = this.active.materials;
-    if (!Object.hasOwn(grades, key)) return undefined;
-    if (typeof value === 'string') grades[key as MaterialKey] = value.trim();
-    return grades[key as MaterialKey];
+    const { members } = this.active;
+    if (!Object.hasOwn(members, key)) return undefined;
+    const member = members[key as MaterialKey];
+    if (typeof value === 'string') member.material = value.trim();
+    return member.material;
   }
 }

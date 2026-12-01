@@ -10,7 +10,7 @@ import { cutPurlin, getMaxPurlinLength, PURLIN_CUT_GAP } from '../src/domain/pur
 import { layoutEW } from '../src/domain/solve.ts';
 
 const drawing = getPresetParameters(PRESETS.A);
-const sections = resolveMemberSections(PRESETS.A.layouts[0].sections);
+const sections = resolveMemberSections(PRESETS.A.layouts[0].members);
 const netLengths = [5650, 3950, 4000, 3950, 4300, 4100, 4800, 3700];
 function custom(lengths, overrides = {}) {
   return layoutEW({ ...drawing, purlinCutMode: 'custom', purlinCutLengths: lengths, ...overrides }, sections);

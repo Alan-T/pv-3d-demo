@@ -58,10 +58,13 @@ export interface LayoutSettings {
   postTieF: string; postTieR: string; postTieSpansF: number[]; postTieSpansR: number[];
   purlinTies: string; purlinTieSpans: number[];
 }
+export interface LayoutMember {
+  section: string;
+  material: string;
+}
 export interface LayoutPreset extends LayoutSettings {
   quantity: number;
-  sections: Record<MaterialKey, string>;
-  materials: Record<MaterialKey, string>;
+  members: Record<MaterialKey, LayoutMember>;
 }
 export interface DrawingPreset extends ProjectInfo, Omit<SharedParameters, 'maxPurlin'> {
   layouts: LayoutPreset[];

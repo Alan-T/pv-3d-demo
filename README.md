@@ -84,7 +84,9 @@ ES Modules 需要通过 HTTP 加载，直接双击 `index.html` 使用 `file://`
 
 左上角选择图纸，左下角选择该图纸中的排布。每个排布独立记录套数、东西向组件列数、首末跨和中间跨榀距、构件截面及拉杆布置。同一图纸中的排布共用组件尺寸、沿坡排数、倾角和地形坡度。
 
-各图纸的默认排布在 `src/config/presets.ts` 的 `PRESETS.A.layouts` 和 `PRESETS.B.layouts` 中维护。每项直接填写套数（`quantity`）、列数（`cols`）、跨距（`pitchEnd`、`pitch`）和拉杆布置等参数。`sections` 和 `materials` 按相同的构件键分别保存规格和材质。檩托使用 `purlinClip`，檩条连接件使用 `purlinConnector`。前后柱共用 `braceConnector`，`sections.braceConnector` 保存自动选定的单块板规格（宽*高*厚，mm），`materials.braceConnector` 保存该排布所选的材质牌号。在「构件规格」中可从列表选择牌号，也可直接输入。数组顺序决定初始标签编号。
+各图纸的默认排布在 `src/config/presets.ts` 的 `PRESETS.A.layouts` 和 `PRESETS.B.layouts` 中维护。每项直接填写套数（`quantity`）、列数（`cols`）、跨距（`pitchEnd`、`pitch`）和拉杆布置等参数。数组顺序决定初始标签编号。
+
+每种排布通过 `members` 保存构件。每个构件的 `section` 是截面规格，`material` 是可独立修改的材质牌号。檩托使用 `members.purlinClip`，檩条连接件使用 `members.purlinConnector`。前后柱共用 `members.braceConnector`，其中 `section` 自动匹配单块连接板规格（宽*高*厚，mm），`material` 可在「构件规格」中选择或输入。
 
 新增排布会复制当前排布的几何参数和构件规格，套数从 1 开始。鼠标悬浮在排布标签上时，点击「×」即可删除该排布。触屏上先选中标签即可看到「×」。每张图纸至少保留一个排布，删除后按标签顺序从「排布1」重新编号。
 

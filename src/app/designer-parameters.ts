@@ -58,7 +58,7 @@ export function createParameterEditor(context: RuntimeContext, { currentDrawing,
       currentDrawing().setSection(key, section.name);
       scheduleBuild();
     }
-    return currentDrawing().active.sections[key];
+    return currentDrawing().active.members[key].section;
   }
 
   function changeMaterialGrade(key: MaterialKey, value: string) {

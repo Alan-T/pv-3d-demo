@@ -10,11 +10,11 @@ import { getPurlinClipSpec } from '../src/domain/specs/purlin-clip-spec.ts';
 test('锯齿垫圈只替换组件头下平垫，大平垫、弹垫及压块保持不变', () => {
   const geometries = [];
   const material = new THREE.MeshBasicMaterial();
-  const sections = resolveMemberSections(PRESETS.A.layouts[0].sections);
+  const sections = resolveMemberSections(PRESETS.A.layouts[0].members);
   const part = new BoltsPart({
     beamSection: sections.beam,
     purlinSection: sections.purlin, boltSteelMaterial: material, slotMaterial: material,
-    CLIP: getPurlinClipSpec(PRESETS.A.layouts[0].sections.purlinClip), track: g => (geometries.push(g), g),
+    CLIP: getPurlinClipSpec(PRESETS.A.layouts[0].members.purlinClip.section), track: g => (geometries.push(g), g),
   });
   function build(enabled, kind = 'module') {
     const collector = part.collector(33, { moduleSerratedWasher: enabled });

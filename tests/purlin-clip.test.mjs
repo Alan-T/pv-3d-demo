@@ -21,14 +21,14 @@ test('檩托规格保留四个尺寸，预设可用，未知名称不回退', ()
     assert.equal(getPurlinClipSpec(name).t, expected[index][2], '修改实例不能污染规格库');
   });
   for (const preset of Object.values(PRESETS)) {
-    for (const layout of preset.layouts) assert.ok(getPurlinClipSpec(layout.sections.purlinClip));
+    for (const layout of preset.layouts) assert.ok(getPurlinClipSpec(layout.members.purlinClip.section));
   }
   assert.equal(getPurlinClipSpec('L80*64*4*50'), null);
 });
 
 test('三种檩托实体和安装位置正确，螺栓头下平垫随板厚贴紧檩托', () => {
   const parameters = getPresetParameters(PRESETS.A);
-  const sections = resolveMemberSections(PRESETS.A.layouts[0].sections);
+  const sections = resolveMemberSections(PRESETS.A.layouts[0].members);
   const S = solve(parameters, sections), layout = layoutEW(parameters, sections);
   const u = new THREE.Vector3(S.c, S.s, 0), n = new THREE.Vector3(-S.s, S.c, 0);
   const material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
