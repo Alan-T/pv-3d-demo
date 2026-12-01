@@ -189,8 +189,16 @@ function addNormalDimensions(
     editable(normalDims.label(text, planePoint(tLow, 0).add(offsetAlongSlope(-350)), 'in'), middleBayCount > 0 ? 'pitch' : 'pitchEnd').userData.altFor = 'pitch';
   }
 
-  for (let i = 0; i < solution.purlins.length - 1; i++) {
-    normalDims.dim(planePoint(solution.purlins[i], -halfL), planePoint(solution.purlins[i + 1], -halfL), offsetEastWest(-350), round(solution.purlins[i + 1] - solution.purlins[i]), 'out');
+  // 梁端与各道檩条中心共用西侧尺寸线，梁端的尺寸界线延伸到最西一榀。
+  for (const end of [0, solution.beamLen]) {
+    normalDims.seg(planePoint(end, layout.zs[0]), planePoint(end, -halfL));
+  }
+  const slopeStations = [0, ...solution.purlins, solution.beamLen];
+  for (let i = 1; i < slopeStations.length; i++) {
+    const start = slopeStations[i - 1], end = slopeStations[i];
+    const endGap = i === 1 || i === slopeStations.length - 1;
+    const length = endGap ? round((end - start) * 10) / 10 : round(end - start);
+    normalDims.dim(planePoint(start, -halfL), planePoint(end, -halfL), offsetEastWest(-350), length, 'out', endGap ? 12 : 15);
   }
   for (const m0 of solution.modStarts) editable(normalDims.dim(planePoint(m0, halfL), planePoint(m0 + parameters.modL, halfL), offsetEastWest(350), parameters.modL, 'in'), 'modL');
 
