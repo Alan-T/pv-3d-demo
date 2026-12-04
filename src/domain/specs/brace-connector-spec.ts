@@ -9,7 +9,8 @@ export const BRACE_JOINT = {
   singleBot: 30,     // 单面板下边在斜撑侧伸过立柱孔中心线的距离
   doubleBottomHalf: 30, // 对称双面板下边的半宽
   chamferY: 5,       // 从该高度开始将板侧边斜切到下边
-  slotW: 14, slotL: 28,
+  slotW: 14,
+  slotLength: { single: 26, double: 25 }, // 竖向长圆孔总长，按单块连接板的板型取值
 } as const;
 
 /** 按宽*高*厚解析单块连接板，原规格名称用于保存与标注。 */

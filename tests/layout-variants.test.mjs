@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import * as THREE from 'three';
 import { PRESETS, SECTION_LABEL } from '../src/config.ts';
 import { getPresetParameters, splitDrawingPreset } from '../src/domain/model-parameters.ts';
 import { resolveMemberSections } from '../src/domain/specs/section-spec.ts';
@@ -8,6 +9,8 @@ import { braceConnection } from '../src/domain/brace-layout.ts';
 import { MM } from '../src/model/geometry/core.ts';
 import { DrawingLayouts } from '../src/domain/layout-variants.ts';
 import { BraceConnectorPart } from '../src/model/parts/brace-connector.ts';
+import { BoltsPart } from '../src/model/parts/bolts.ts';
+import { getPurlinClipSpec } from '../src/domain/specs/purlin-clip-spec.ts';
 import { layoutEW, solve } from '../src/domain/solve.ts';
 
 test('图纸顶层的项目资料供表单独立编辑，初始化和重置模型只读取设计参数', () => {
@@ -242,6 +245,49 @@ test('双面板的模型与标注读取独立规格，宽柱分装仍使用两�
     assert.deepEqual(size, dimensions);
     assert.equal(joint.specLabel, label);
   }
+});
+
+test('斜撑连接件实际孔形：单面和分装为 14×26，双面为 14×25', t => {
+  const preset = PRESETS.A, members = preset.layouts[0].members;
+  const sections = resolveMemberSections(members);
+  const material = new THREE.MeshBasicMaterial(), slotMaterial = new THREE.MeshBasicMaterial();
+  const resources = [material, slotMaterial];
+  const track = resource => { resources.push(resource); return resource; };
+  t.after(() => resources.forEach(resource => resource.dispose()));
+  const connector = new BraceConnectorPart({
+    plates: braceConnectorPlates, postFSection: sections.postF, braceFSection: sections.braceF,
+    braceOFSection: sections.braceOF, bracketMaterial: material, track,
+  });
+  const bolts = new BoltsPart({
+    beamSection: sections.beam, purlinSection: sections.purlin, boltSteelMaterial: material,
+    slotMaterial, CLIP: getPurlinClipSpec(members.purlinClip.section), track,
+  }).collector(preset.modT);
+  const hw = new THREE.Group();
+  const cases = [
+    { outer: false, postWidth: 90, length: 26, count: 3 },
+    { outer: true, postWidth: 90, length: 25, count: 4 },
+    { outer: true, postWidth: 140, length: 26, count: 6 },
+  ];
+  // 三种节点放在相距 1 m 的位置，共用螺栓收集器，验证相同叠厚时也能区分孔长。
+  for (const [i, { outer, postWidth }] of cases.entries()) {
+    const connection = braceConnection({ x: 0, y: 0, side: 1, outer, postWidth });
+    const joint = connector.braceJoint(connection, { x: 500, y: 500 }, { x: -500, y: 500 });
+    connector.build({ zw: 0, hw, bolts }, joint, i * 1000);
+  }
+  bolts.flush(hw, hw);
+  const counts = [0, 0, 0], matrix = new THREE.Matrix4();
+  for (const mesh of hw.children.filter(mesh => mesh.material === slotMaterial)) {
+    mesh.geometry.computeBoundingBox();
+    const size = mesh.geometry.boundingBox.getSize(new THREE.Vector3());
+    for (let i = 0; i < mesh.count; i++) {
+      mesh.getMatrixAt(i, matrix);
+      const index = Math.round(matrix.elements[14]);
+      assert.ok(Math.abs(size.x / MM - 14) < 0.001);
+      assert.ok(Math.abs(size.y / MM - cases[index].length) < 0.001);
+      counts[index]++;
+    }
+  }
+  assert.deepEqual(counts, cases.map(({ count }) => count));
 });
 
 test('构件材质与截面独立，复制、切换和恢复排布均保留正确牌号', () => {

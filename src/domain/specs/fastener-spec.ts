@@ -38,7 +38,7 @@ const standardM12 = {
   diameter: 12, length: 35, headWasher: true, spring: true,
   slot: null, includeBeamWeb: false, group: 'frame',
 } as const;
-const braceSlot = { length: BRACE_JOINT.slotL, width: BRACE_JOINT.slotW, doubleSided: false };
+const braceSlot = { length: BRACE_JOINT.slotLength.single, width: BRACE_JOINT.slotW, doubleSided: false };
 // 组件安装螺栓和压块螺栓使用相同的垫圈组合。
 const moduleWashers = {
   headWasher: true, spring: true, nutWasher: { radius: 12, thickness: 2 },

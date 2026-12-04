@@ -215,14 +215,14 @@ export class BoltsPart {
   }
 
   /** 上节点的夹紧厚度包含斜梁腹板，其余节点直接使用传入的叠层厚度。 */
-  private connectionBolt(kind: JointFastenerKind, thickness: number) {
+  private connectionBolt(kind: JointFastenerKind, thickness: number, slotLength?: number) {
     const rule = JOINT_FASTENER_RULES[kind];
     const stack = rule.includeBeamWeb ? thickness + this.beamSection.t : thickness;
     if (!rule.slot) return this.boltGeometry(rule, stack);
     // 孔面离开夹紧面 0.4 mm，避免与板面深度冲突。
     const slotFace = -stack - 0.4;
     const at = rule.slot.doubleSided ? [-this.beamSection.t, slotFace] : [slotFace];
-    return this.boltGeometry(rule, stack, { slot: { ...rule.slot, at } });
+    return this.boltGeometry(rule, stack, { slot: { ...rule.slot, length: slotLength ?? rule.slot.length, at } });
   }
 
   /** 按组件厚度缓存压块 M8 内六角螺栓几何体。 */
@@ -252,10 +252,10 @@ export class BoltsPart {
 
     return {
       /** axis：螺栓轴线（指向螺母一侧），up：局部 y（长圆孔方向）。 */
-      add: (kind: BoltKind, p: THREE.Vector3, axis: THREE.Vector3, up: THREE.Vector3, thickness?: number) => {
-        const key = thickness === undefined ? kind : `${kind}:${thickness}`;
+      add: (kind: BoltKind, p: THREE.Vector3, axis: THREE.Vector3, up: THREE.Vector3, thickness?: number, slotLength?: number) => {
+        const key = thickness === undefined ? kind : `${kind}:${thickness}:${slotLength ?? ''}`;
         if (thickness !== undefined && !isClamp(kind) && !batches[key]) {
-          batches[key] = { kind, parts: this.connectionBolt(kind, thickness), matrices: [] };
+          batches[key] = { kind, parts: this.connectionBolt(kind, thickness, slotLength), matrices: [] };
         }
         const z = axis.clone().normalize();
         const y = up.clone().normalize();

@@ -133,6 +133,7 @@ export class BraceConnectorPart {
       hh,
       yTop,
       plateT: plate.thickness,
+      slotLength: doublePlate ? BRACE_JOINT.slotLength.double : BRACE_JOINT.slotLength.single,
       plateGeo,
       plateCount: shapes.length,
       bolts,
@@ -156,7 +157,7 @@ export class BraceConnectorPart {
     J.bolts.forEach(([x, y], i) => {
       const role = J.boltRoles[i];
       const thickness = role === 'post' ? J.postSection.t : this.getSection('brace', J.side < 0, role === 'outer').t;
-      c.bolts.add(role === 'post' ? 'foot' : 'footBrace', V(x, y, z0 + zw - thickness), NZ, EY, thickness + J.plateT);
+      c.bolts.add(role === 'post' ? 'foot' : 'footBrace', V(x, y, z0 + zw - thickness), NZ, EY, thickness + J.plateT, J.slotLength);
     });
   }
 }
