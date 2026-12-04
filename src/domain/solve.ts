@@ -3,11 +3,12 @@ import { BRACE_JOINT, needsSplitBraceConnector } from './specs/brace-connector-s
 import { braceConnection, braceMember } from './brace-layout.ts';
 import { cutPurlin } from './purlin-cut.ts';
 import { FIX, SOLVE_RULES } from '../config/engineering-rules.ts';
+import { solvePostSplices } from './pile-post-splice.ts';
 
 const DEGREES_TO_RADIANS = Math.PI / 180;
 
 /** 框架截面坐标以组件下沿的水平投影为 x 原点，以前柱地面为 y=0，长度为 mm。 */
-function solveBeamAndPosts(parameters: ModelParameters, sections: MemberSections, firstHoleOffset: number) {
+function solveBeamAndPosts(parameters: ModelParameters, sections: Pick<MemberSections, 'beam' | 'purlin'>) {
   const tilt = parameters.tilt * DEGREES_TO_RADIANS;
   const cosTilt = Math.cos(tilt), sinTilt = Math.sin(tilt);
   // 安装孔在组件上居中，斜梁取整后的余量平分到两端。
@@ -17,6 +18,7 @@ function solveBeamAndPosts(parameters: ModelParameters, sections: MemberSections
   const beamLength = Math.ceil(minimumBeamLength / beamLengthStep) * beamLengthStep;
   const endAllowance = (beamLength - minimumBeamLength) / 2;
   const overhang = (beamLength - parameters.span / cosTilt) / 2;
+  const firstHoleOffset = (parameters.modL - parameters.hole) / 2;
   const lowerExtension = firstHoleOffset - FIX.beamEndOffsets.low - endAllowance;
   const frontPostToModuleEdge = overhang + lowerExtension; // 沿斜梁方向量取
   const beamTopOffset = sections.beam.d / 2;
@@ -41,16 +43,26 @@ function solveBeamAndPosts(parameters: ModelParameters, sections: MemberSections
     y: frontHoleHeight + (distanceFromBeamStart - overhang) * sinTilt,
   });
   return {
-    c: cosTilt, s: sinTilt, beamLen: beamLength, ovh: overhang, extLow: lowerExtension,
+    firstHoleOffset, c: cosTilt, s: sinTilt, beamLen: beamLength, ovh: overhang, extLow: lowerExtension,
     hBeamTop: beamTopOffset, hModBot: moduleBottomOffset, xf: frontPostX, xr: rearPostX,
     nodeF: frontHoleHeight, nodeR: rearHoleHeight, topF: frontPostTop, topR: rearPostTop,
     holeF: frontHoleHeight, holeR: rearHoleHeight, botF: frontPostBottom, botR: rearPostBottom,
-    lenF: frontPostTop - frontPostBottom, lenR: rearPostTop - rearPostBottom,
     along, sp: slopeNS, gy: groundHeightAt, gR: rearGroundHeight, embedLevelR, pileGradeR,
   };
 }
 
-function solveBraces(parameters: ModelParameters, sections: MemberSections, frame: ReturnType<typeof solveBeamAndPosts>, warnings: string[]) {
+/** 模型与排布材料表按实际安装面选板，分段不可用时二者一同回到连续柱。 */
+export function solveBraceMount(parameters: ModelParameters, sections: Pick<MemberSections, 'beam' | 'purlin' | 'postF' | 'postR' | 'pileF' | 'pileR'>,
+  frame = solveBeamAndPosts(parameters, sections), warnings: string[] = []) {
+  const postSplices = solvePostSplices(parameters, sections, frame, warnings);
+  const frontWidth = postSplices?.front.pileSection.d ?? sections.postF.d;
+  const rearWidth = postSplices?.rear.pileSection.d ?? sections.postR.d;
+  const split = needsSplitBraceConnector(parameters.outer, frontWidth, rearWidth);
+  return { postSplices, frontWidth, rearWidth, split };
+}
+
+function solveBraces(parameters: ModelParameters, sections: MemberSections, frame: ReturnType<typeof solveBeamAndPosts>,
+  { frontWidth, rearWidth, split, postSplices }: ReturnType<typeof solveBraceMount>, warnings: string[]) {
   const { beamLen: beamLength, xf: frontPostX, xr: rearPostX, along, ovh: overhang } = frame;
   const { braceTopMinSpacing, outerBracePostClearance } = SOLVE_RULES;
   let frontTopOffset = parameters.braceTopF, rearTopOffset = beamLength - parameters.braceTopR;
@@ -59,14 +71,14 @@ function solveBraces(parameters: ModelParameters, sections: MemberSections, fram
     rearTopOffset = beamLength / 2 + braceTopMinSpacing / 2;
     warnings.push('立柱间距太小：两根斜撑的上节点会重叠，暂时移到斜梁中部');
   }
-  // 同一榀的前后柱共用连接板规格，各自按柱宽定位安装孔。
-  const connector = { outer: parameters.outer, split: needsSplitBraceConnector(parameters.outer, sections.postF.d, sections.postR.d) };
+  const connector = { outer: parameters.outer, split };
   const connections = [
-    braceConnection({ ...connector, x: frontPostX, y: parameters.braceHF, side: 1, postWidth: sections.postF.d }),
-    braceConnection({ ...connector, x: rearPostX, y: parameters.braceHR, side: -1, postWidth: sections.postR.d }),
+    braceConnection({ ...connector, x: frontPostX, y: parameters.braceHF, side: 1, postWidth: frontWidth }),
+    braceConnection({ ...connector, x: rearPostX, y: parameters.braceHR, side: -1, postWidth: rearWidth }),
   ];
   for (const joint of connections) {
     const front = joint.side > 0;
+    // 共享的正面螺栓也须穿过内柱，校核较小的内柱腹板。
     const width = front ? sections.postF.d : sections.postR.d;
     if (joint.split && joint.plateShift + BRACE_JOINT.slotW / 2 > width / 2) {
       warnings.push(`${front ? '前' : '后'}立柱截面宽 ${width} mm，共用斜撑连接板分装时 Ø${BRACE_JOINT.slotW} 安装孔超出柱边，请调整立柱截面`);
@@ -74,7 +86,10 @@ function solveBraces(parameters: ModelParameters, sections: MemberSections, fram
   }
   const frontBase = connections[0].Q, rearBase = connections[1].Q;
   const frontTop = along(frontTopOffset), rearTop = along(rearTopOffset);
-  const braceMembers = [braceMember(frontBase, frontTop, FIX.braceEdge), braceMember(rearBase, rearTop, FIX.braceEdge)];
+  const braceMembers = [
+    braceMember(frontBase, frontTop, FIX.braceEdge, postSplices?.front.pileWebOffset),
+    braceMember(rearBase, rearTop, FIX.braceEdge, postSplices?.rear.pileWebOffset),
+  ];
 
   // 外斜撑在立柱外侧与内斜撑共用连接板，上端连接到悬挑段。
   let outer = null;
@@ -89,8 +104,8 @@ function solveBraces(parameters: ModelParameters, sections: MemberSections, fram
     const frontOuterTop = along(frontOffset), rearOuterTop = along(rearOffset);
     outer = {
       oF: frontOuterBase, oR: rearOuterBase, toF: frontOffset, toR: rearOffset, toFp: frontOuterTop, toRp: rearOuterTop,
-      braceOF: braceMember(frontOuterBase, frontOuterTop, FIX.braceEdge).len,
-      braceOR: braceMember(rearOuterBase, rearOuterTop, FIX.braceEdge).len,
+      braceOF: braceMember(frontOuterBase, frontOuterTop, FIX.braceEdge, postSplices?.front.pileWebOffset).len,
+      braceOR: braceMember(rearOuterBase, rearOuterTop, FIX.braceEdge, postSplices?.rear.pileWebOffset).len,
     };
   }
 
@@ -101,12 +116,16 @@ function solveBraces(parameters: ModelParameters, sections: MemberSections, fram
 }
 
 export function solve(parameters: ModelParameters, sections: MemberSections) {
-  const firstHoleOffset = (parameters.modL - parameters.hole) / 2;
-  const frame = solveBeamAndPosts(parameters, sections, firstHoleOffset);
+  const frame = solveBeamAndPosts(parameters, sections);
+  const { firstHoleOffset } = frame;
   const warnings: string[] = [];
   if (frame.ovh < SOLVE_RULES.warnings.minBeamOverhang) warnings.push(`立柱间距太大：斜梁两端悬挑只剩 ${Math.round(frame.ovh)}`);
   if (!parameters.outer && frame.ovh > SOLVE_RULES.warnings.suggestOuterBraceOverhang) warnings.push(`斜梁两端悬挑 ${Math.round(frame.ovh)}，比较长，建议加外斜撑或加大立柱间距`);
-  const braces = solveBraces(parameters, sections, frame, warnings);
+  const mount = solveBraceMount(parameters, sections, frame, warnings);
+  const { postSplices } = mount;
+  const braces = solveBraces(parameters, sections, frame, mount, warnings);
+  const lenF = postSplices?.front.postLength ?? frame.topF - frame.botF;
+  const lenR = postSplices?.rear.postLength ?? frame.topR - frame.botR;
 
   const modStarts = Array.from({ length: parameters.rows }, (_, row) => -frame.extLow + row * (parameters.modL + FIX.modGap));
   const purlins = modStarts.flatMap(start => [start + firstHoleOffset, start + firstHoleOffset + parameters.hole]);
@@ -119,7 +138,7 @@ export function solve(parameters: ModelParameters, sections: MemberSections) {
   if (clearBraceR < SOLVE_RULES.warnings.minRearBraceGroundClearance) warnings.push(`后斜撑下端离地只有 ${Math.round(clearBraceR)}`);
   if (clearEdge < SOLVE_RULES.warnings.minModuleEdgeGroundClearance) warnings.push(`组件前沿实际离地只有 ${Math.round(clearEdge)}`);
 
-  return { sections, ...frame, ...braces, modStarts, purlins, clearEdge, clearBraceR, warn: warnings };
+  return { sections, ...frame, ...braces, postSplices, lenF, lenR, modStarts, purlins, clearEdge, clearBraceR, warn: warnings };
 }
 
 export function getPurlinDimensions({ cols, modW, fix }: Pick<ModelParameters, 'cols' | 'modW' | 'fix'>) {

@@ -3,6 +3,7 @@ import { BRACE_CONNECTOR_SPECS } from '../../config/catalogs.ts';
 /** 连接板详图尺寸（mm），坐标原点取立柱孔中心线与连接板水平中线的交点。 */
 export const BRACE_JOINT = {
   boltPitch: 70,     // 立柱两孔的竖向间距
+  splicedPostBoltPitch: 50, // 分段时，连接板与桩柱共用的两孔间距
   boltU: 120,        // 斜撑孔至立柱孔中心线的水平距离
   rise: 30,          // 斜撑孔高出连接板水平中线的距离
   singleBack: 20,    // 单面板背边至立柱孔中心线的距离
@@ -28,7 +29,7 @@ export const braceConnectorPlates = {
   double: parseBraceConnectorSpec(BRACE_CONNECTOR_SPECS[1]),
 };
 
-/** 带外斜撑时，前后立柱按较宽的一侧共用板型。 */
+/** 带外斜撑时，按前后连接板安装处较宽的截面选板。分段取钢桩，连续柱取立柱。 */
 export function needsSplitBraceConnector(outer: boolean | number, frontWidth: number, rearWidth = frontWidth) {
   return !!outer && Math.max(frontWidth, rearWidth) >= 140;
 }

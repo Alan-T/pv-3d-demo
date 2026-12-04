@@ -1,10 +1,12 @@
 import { MODULE_MOUNTING } from '../config/engineering-rules.ts';
-import type { LayoutPreset, MemberSections, ModelParameters, NumericParameterKey } from './design-types.ts';
+import type { LayoutPreset, MemberSections, ModelParameters, NumericParameterKey, SharedParameters } from './design-types.ts';
 import { MODULE_THICKNESSES } from './specs/clamp-spec.ts';
-import { getSectionLibrary } from './specs/section-spec.ts';
+import { getSectionSpec } from './specs/section-spec.ts';
 import { getBraceConnectorPlate, needsSplitBraceConnector } from './specs/brace-connector-spec.ts';
+import { hasSegmentedPiles } from './pile-post-splice.ts';
+import { getLayoutParameters } from './model-parameters.ts';
 import { limits } from './parameter-fields.ts';
-import { layoutEW } from './solve.ts';
+import { layoutEW, solveBraceMount } from './solve.ts';
 import type { calculatePostTies } from './post-tie-layout.ts';
 import type { calculatePurlinTies } from './purlin-tie-layout.ts';
 
@@ -21,17 +23,30 @@ export function updateNumericParameter(parameters: ModelParameters, key: Numeric
   return true;
 }
 
-const postWidths = new Map(getSectionLibrary('postF').map(({ name, d }) => [name, d]));
-
-export function updateBraceConnector(layout: LayoutPreset & { outer?: ModelParameters['outer'] }, sharedOuter: ModelParameters['outer']) {
-  const { members } = layout;
-  const outer = layout.outer ?? sharedOuter;
-  const split = needsSplitBraceConnector(outer, postWidths.get(members.postF.section) ?? 0, postWidths.get(members.postR.section) ?? 0);
-  members.braceConnector.section = getBraceConnectorPlate(outer, split).name;
+function splitConnectorForLayout(parameters: ModelParameters, members: LayoutPreset['members']) {
+  if (!parameters.outer) return false;
+  function channel(key: 'postF' | 'postR' | 'pileF' | 'pileR' | 'purlin' | 'beam') {
+    const section = getSectionSpec(members[key].section, key);
+    return section?.type === 'L' ? null : section;
+  }
+  const postF = channel('postF'), postR = channel('postR');
+  if (hasSegmentedPiles(parameters) && postF && postR) {
+    const pileF = channel('pileF'), pileR = channel('pileR'), beam = channel('beam'), purlin = channel('purlin');
+    if (pileF && pileR && beam && purlin) {
+      return solveBraceMount(parameters, { postF, postR, pileF, pileR, beam, purlin }).split;
+    }
+  }
+  return needsSplitBraceConnector(parameters.outer, postF?.d ?? 0, postR?.d ?? 0);
 }
 
-export function reconcileLayout(layout: LayoutPreset, outer: ModelParameters['outer'], purlinLengthChanged: boolean) {
-  updateBraceConnector(layout, outer);
+export function updateBraceConnector(layout: LayoutPreset, sharedParameters: SharedParameters) {
+  const parameters = { ...sharedParameters, ...getLayoutParameters(layout) };
+  const split = splitConnectorForLayout(parameters, layout.members);
+  layout.members.braceConnector.section = getBraceConnectorPlate(parameters.outer, split).name;
+}
+
+export function reconcileLayout(layout: LayoutPreset, sharedParameters: SharedParameters, purlinLengthChanged: boolean) {
+  updateBraceConnector(layout, sharedParameters);
   if (purlinLengthChanged) {
     layout.purlinCutMode = 'auto';
     layout.purlinCutLengths = [];

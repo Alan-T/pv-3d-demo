@@ -104,6 +104,8 @@ function createFrameParts(
   const concretePile = P.pileFoundationType === 'a'; // 水泥灌注桩
   const frontPost = new PostPart({
     ...partOptions.frontPost,
+    splice: S.postSplices?.front,
+    postBoltPitch: joints[0].postBoltPitch,
     concreteMaterial: concretePile ? partOptions.frontPost.concreteMaterial : undefined,
     x: S.xf,
     bottom: S.botF,
@@ -112,6 +114,8 @@ function createFrameParts(
   });
   const rearPost = new PostPart({
     ...partOptions.rearPost,
+    splice: S.postSplices?.rear,
+    postBoltPitch: joints[1].postBoltPitch,
     concreteMaterial: concretePile ? partOptions.rearPost.concreteMaterial : undefined,
     x: S.xr,
     bottom: S.botR,
@@ -179,8 +183,8 @@ function createMemberLayout(
 ) {
   const outer = S.outer;
   const joints = [
-    connector.braceJoint(S.connections[0], S.tFp, outer?.toFp),
-    connector.braceJoint(S.connections[1], S.tRp, outer?.toRp),
+    connector.braceJoint(S.connections[0], S.tFp, outer?.toFp, S.postSplices?.front),
+    connector.braceJoint(S.connections[1], S.tRp, outer?.toRp, S.postSplices?.rear),
   ];
   return Object.assign(frameLayout, {
     joints,

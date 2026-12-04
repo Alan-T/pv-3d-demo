@@ -466,7 +466,7 @@ test('重置恢复被删除的模板排布、原始顺序和套数，并选中�
     assert.equal(layout.quantity, layouts[index].quantity);
   }
   const emptyAccessories = { purlinClip: '', purlinConnector: '' };
-  const expectedFirst = { ...emptyAccessories, tilt: 25, maxPurlin: 9000, cols: 29, pitch: 2500, offset: 11 };
+  const expectedFirst = { ...emptyAccessories, tilt: 25, maxPurlin: 9000, pilePostSegmented: false, cols: 29, pitch: 2500, offset: 11 };
   assert.deepEqual(getPresetParameters(preset), expectedFirst);
   assert.deepEqual(getPresetParameters(preset, drawing.active), expectedFirst);
   assert.deepEqual(drawing.getModelParameters(), expectedFirst);
@@ -478,7 +478,7 @@ test('重置恢复被删除的模板排布、原始顺序和套数，并选中�
   assert.equal(layouts[2].offset, 13);
   assert.equal(layouts[2].sections.beam, 'C100');
   drawing.select('2');
-  assert.deepEqual(drawing.getModelParameters(), { ...emptyAccessories, tilt: 20, maxPurlin: 9000, cols: 21, pitch: 2800, offset: 12 });
+  assert.deepEqual(drawing.getModelParameters(), { ...expectedFirst, tilt: 20, cols: 21, pitch: 2800, offset: 12 });
   drawing.select('3');
   drawing.remove('1');
   drawing.reset();

@@ -53,6 +53,7 @@ CREATE TABLE dbo.FT_Project (
 
     -- 安装位置、地形与斜撑
     pileFoundationType char(1) NOT NULL,
+    pilePostSegmented bit NOT NULL DEFAULT (0), -- 桩柱是否分段
     tilt decimal(6,3) NOT NULL CHECK (tilt BETWEEN 5 AND 60),
     h0 int NOT NULL,
     span int NOT NULL,
@@ -105,6 +106,9 @@ CREATE TABLE dbo.FT_Layout (
 );
 
 -- 每行对应排布中的 members[memberKey]，保存截面和材质。
+-- 前桩、后桩分别使用 pileF、pileR，与 postF、postR 独立保存。
+-- 导入图纸时遍历每个排布的 members（含未启用分段时的桩规格）。
+-- 导出时按 layoutId 取全部构件行，还原为 members[memberKey] = { section, material }。
 CREATE TABLE dbo.FT_Member (
     layoutId bigint NOT NULL REFERENCES dbo.FT_Layout(layoutId) ON DELETE CASCADE,
     memberKey varchar(32) NOT NULL,

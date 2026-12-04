@@ -5,8 +5,8 @@ import type { ModelParameters, ParameterDefinition, ParameterFieldConfig } from 
 
 const numericOptionLists = { clampLengths: CLAMP_LENGTHS };
 
-function resolveField({ whenFix, ...field }: ParameterFieldConfig): ParameterDefinition {
-  const when = whenFix && ((parameters: ModelParameters) => parameters.fix === whenFix);
+function resolveField({ showWhen, ...field }: ParameterFieldConfig): ParameterDefinition {
+  const when = showWhen && ((parameters: ModelParameters) => showWhen.values.some(value => value === parameters[showWhen.key]));
   if (field.type !== 'select') return { ...field, when };
   if ('numericOptions' in field) {
     const options = field.numericOptions;

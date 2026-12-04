@@ -1,6 +1,9 @@
 /** 构件尺寸和安装边距，单位 mm。 */
 export const FIX = {
   concretePile: { diameterAllowance: 100, endAllowance: 50 }, // mm：桩径比柱截面较大边增加 100，桩顶和桩底各延伸 50
+  pilePostSplice: {
+    endOffset: 75,         // 接头中心线上下分别伸出 75，桩柱搭接 150
+  },
   beamEndOffsets: { low: 135, high: 85 }, // 首末孔到梁端的基础距离（沿梁）；长度取整余量再平分两端
   braceEdge: 35, // 沿斜撑轴线，首末孔中心到各自端头的距离（mm）
   postTieEdge: 135, // 立柱拉杆端孔中心到杆端的基础距离（mm），前后排共用

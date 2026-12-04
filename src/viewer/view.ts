@@ -147,7 +147,7 @@ export function createView(context: RuntimeContext, scene: SceneController, mate
     if (type) {
       groups.tieFocus ??= createTieJointFocus(groups, {
         track,
-        supportMaterials: { postTie: [M.post, M.buried], purlinTie: [M.purlin] },
+        supportMaterials: { postTie: [M.post, M.pile, M.buried], purlinTie: [M.purlin] },
       });
       groups.tieCapCache ??= new Map();
       // 显示开关影响哪些实体会被裁切；尺寸/坡度/截面变化随模型重建清空缓存。

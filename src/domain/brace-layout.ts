@@ -24,11 +24,13 @@ export function braceConnection({
 }
 
 /** 两端孔心各外伸 edge；保留几何精度，显示/出料时再四舍五入。 */
-export function braceMember(Q: FramePoint, T: FramePoint, edge: number) {
-  const holeLength = Math.hypot(T.x - Q.x, T.y - Q.y);
-  if (holeLength <= 0) throw new RangeError('斜撑上下安装孔不能重合');
-  const ax = (T.x - Q.x) / holeLength, ay = (T.y - Q.y) / holeLength;
-  const E = { x: Q.x - ax * edge, y: Q.y - ay * edge };
-  const end = { x: T.x + ax * edge, y: T.y + ay * edge };
-  return { Q, T, E, end, ax, ay, eTop: edge, len: holeLength + 2 * edge };
+export function braceMember(Q: FramePoint, T: FramePoint, edge: number, lowerWebOffset = 0) {
+  const projectedLength = Math.hypot(T.x - Q.x, T.y - Q.y);
+  if (projectedLength <= 0) throw new RangeError('斜撑上下安装孔不能重合');
+  const holeLength = Math.hypot(projectedLength, lowerWebOffset);
+  const ax = (T.x - Q.x) / projectedLength, ay = (T.y - Q.y) / projectedLength;
+  const projectedEdge = edge * (projectedLength / holeLength);
+  const E = { x: Q.x - ax * projectedEdge, y: Q.y - ay * projectedEdge };
+  const end = { x: T.x + ax * projectedEdge, y: T.y + ay * projectedEdge };
+  return { Q, T, E, end, ax, ay, eTop: edge, lowerWebOffset, len: holeLength + 2 * edge };
 }

@@ -1,17 +1,24 @@
-import type { LayoutPreset, ModelParameters, ProjectInfo, SharedParameters, MaterialKey } from './design-types.ts';
+import type { LayoutMember, LayoutPreset, ModelParameters, ProjectInfo, SharedParameters, MaterialKey } from './design-types.ts';
 import { PURLIN_ACCESSORY_KEYS, SECTION_LABEL } from '../config/catalogs.ts';
 import { getLayoutParameters, splitDrawingPreset, type StoredDrawingPreset, type StoredLayout } from './model-parameters.ts';
-import { isMemberKey } from './specs/section-spec.ts';
+import { getDefaultPileSection, getSectionSpec, isMemberKey } from './specs/section-spec.ts';
 import { reconcileLayout, updateBraceConnector } from './parameter-rules.ts';
 import { getPurlinDimensions } from './solve.ts';
 import { getMaxPurlinLength } from './purlin-cut.ts';
+import { hasSegmentedPiles } from './pile-post-splice.ts';
 
 export { getLayoutParameters };
 
 export type DrawingLayout = LayoutPreset & { id: string; label: string };
 const memberKeys = [...Object.keys(SECTION_LABEL), ...PURLIN_ACCESSORY_KEYS, 'braceConnector'] as MaterialKey[];
+const pilePostPairs = [['pileF', 'postF'], ['pileR', 'postR']] as const;
 
-function normalizeLayout(stored: StoredLayout, sharedOuter: ModelParameters['outer']) {
+function defaultPileMember(post: LayoutMember): LayoutMember {
+  const section = getSectionSpec(post.section, 'postF');
+  return { section: section && section.type !== 'L' ? getDefaultPileSection(section).name : '', material: post.material };
+}
+
+function normalizeLayout(stored: StoredLayout, sharedParameters: SharedParameters, defaults: WeakMap<LayoutMember, LayoutMember>) {
   const { members, sections, materials, purlinClip, purlinConnector, ...layout } = stored;
   const legacySections = { purlinClip, purlinConnector, ...sections };
   const legacyMaterials = {
@@ -25,13 +32,24 @@ function normalizeLayout(stored: StoredLayout, sharedOuter: ModelParameters['out
       material: members?.[key]?.material ?? legacyMaterials[key] ?? '',
     };
   }
+  for (const [pile, post] of pilePostPairs) {
+    const initial = defaultPileMember(normalizedMembers[post]);
+    if (!members?.[pile]?.section && !legacySections[pile]) {
+      normalizedMembers[pile].section = initial.section;
+    }
+    if (members?.[pile]?.material == null && legacyMaterials[pile] == null) {
+      normalizedMembers[pile].material = initial.material;
+    }
+    defaults.set(normalizedMembers[pile], initial);
+  }
   const normalized = { ...layout, members: normalizedMembers };
-  updateBraceConnector(normalized, sharedOuter);
+  updateBraceConnector(normalized, sharedParameters);
   return normalized;
 }
 
 export class DrawingLayouts {
   private readonly preset: StoredDrawingPreset;
+  private readonly pileDefaults = new WeakMap<LayoutMember, LayoutMember>();
   private tradeTerm!: ProjectInfo['tradeTerm'];
   sharedParameters!: SharedParameters;
   layouts!: DrawingLayout[];
@@ -49,7 +67,7 @@ export class DrawingLayouts {
     this.tradeTerm = this.preset.tradeTerm;
     this.sharedParameters = sharedParameters;
     this.layouts = layouts.map((layout, index) => ({
-      ...normalizeLayout(layout, sharedParameters.outer), id: String(index + 1), label: `排布${index + 1}`,
+      ...normalizeLayout(layout, sharedParameters, this.pileDefaults), id: String(index + 1), label: `排布${index + 1}`,
     }));
     this.activeId = this.layouts[0].id;
     this.nextId = this.layouts.length + 1;
@@ -57,6 +75,18 @@ export class DrawingLayouts {
 
   get active() {
     return this.layouts.find(item => item.id === this.activeId)!;
+  }
+
+  private syncPileDefaults({ members }: LayoutPreset) {
+    for (const [pileKey, postKey] of pilePostPairs) {
+      const pile = members[pileKey];
+      const previous = this.pileDefaults.get(pile);
+      const next = defaultPileMember(members[postKey]);
+      // 截面和材质分别跟随上次默认值，手动指定的字段随排布保留。
+      if (previous && pile.section === previous.section) pile.section = next.section;
+      if (previous && pile.material === previous.material) pile.material = next.material;
+      this.pileDefaults.set(pile, next);
+    }
   }
 
   purlinLength(layout: LayoutPreset) {
@@ -75,13 +105,14 @@ export class DrawingLayouts {
     const maxChanged = this.sharedParameters.maxPurlin !== previousCuts.maxLength;
     this.layouts.forEach((layout, index) => {
       const lengthChanged = Math.abs(this.purlinLength(layout) - previousCuts.lengths[index]) > 1e-6;
-      reconcileLayout(layout, this.sharedParameters.outer, maxChanged || lengthChanged);
+      reconcileLayout(layout, this.sharedParameters, maxChanged || lengthChanged);
     });
   }
 
   // 面板和标注可能在同一帧内编辑后切换排布，先保存当前参数。
   captureParameters(parameters: Partial<ModelParameters>, tradeTerm = this.tradeTerm) {
     const previousCuts = this.getCutSettings();
+    const wasSegmented = hasSegmentedPiles(this.sharedParameters);
     this.tradeTerm = tradeTerm;
     const active = this.active;
     const local = getLayoutParameters(active);
@@ -92,6 +123,9 @@ export class DrawingLayouts {
       }
       else if (Object.hasOwn(local, key)) Object.assign(active, { [key]: value });
       else if (Object.hasOwn(this.sharedParameters, key)) Object.assign(this.sharedParameters, { [key]: value });
+    }
+    if (!wasSegmented && hasSegmentedPiles(this.sharedParameters)) {
+      for (const layout of this.layouts) this.syncPileDefaults(layout);
     }
     this.refreshDerivedValues(previousCuts);
   }
@@ -108,7 +142,9 @@ export class DrawingLayouts {
 
   add() {
     const id = String(this.nextId++);
-    this.layouts.push({ ...structuredClone(this.active), id, label: `排布${this.layouts.length + 1}`, quantity: 1 });
+    const copy = { ...structuredClone(this.active), id, label: `排布${this.layouts.length + 1}`, quantity: 1 };
+    this.syncPileDefaults(copy);
+    this.layouts.push(copy);
     this.activeId = id;
   }
 
@@ -130,10 +166,11 @@ export class DrawingLayouts {
   }
 
   setSection(key: string, name: string) {
-    if (!isMemberKey(key)) return;
+    if (!isMemberKey(key) || !getSectionSpec(name, key)) return;
     const layout = this.active;
     layout.members[key].section = name;
-    updateBraceConnector(layout, this.sharedParameters.outer);
+    if (key === 'postF' || key === 'postR') this.syncPileDefaults(layout);
+    updateBraceConnector(layout, this.sharedParameters);
   }
 
   setMaterialGrade(key: string, value: string) {
@@ -141,6 +178,7 @@ export class DrawingLayouts {
     if (!Object.hasOwn(members, key)) return undefined;
     const member = members[key as MaterialKey];
     if (typeof value === 'string') member.material = value.trim();
+    if (key === 'postF' || key === 'postR') this.syncPileDefaults(this.active);
     return member.material;
   }
 }

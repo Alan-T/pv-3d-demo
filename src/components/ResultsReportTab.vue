@@ -27,6 +27,6 @@ defineProps<{ snapshot: DesignerSnapshot; layoutLabel: string }>();
         </tbody>
       </table>
     </section>
-    <design-notes :module-thickness="snapshot.parameters.modT" :clamp-length="snapshot.parameters.clampL" />
+    <design-notes />
   </div>
 </template>

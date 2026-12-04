@@ -6,11 +6,17 @@ import type { MaterialKey, MemberKey, ParameterKey } from '../domain/design-type
 import type { DrawingLayout } from '../domain/layout-variants.ts';
 import { MATERIAL_GRADE_OPTIONS, SECTION_LABEL } from '../config/catalogs.ts';
 import { findParameterField } from '../domain/parameter-fields.ts';
+import { hasSegmentedPiles } from '../domain/pile-post-splice.ts';
 import { useEditableSelects } from './select-input.ts';
 import ParameterField from './ParameterField.vue';
 import SectionSelect from './SectionSelect.vue';
 
 const props = defineProps<{ snapshot: DesignerSnapshot; layout: DrawingLayout; disabled: boolean }>();
+const visibleMemberKeys = computed(() => (Object.keys(SECTION_LABEL) as MemberKey[]).filter(key => {
+  if (key === 'pileF' || key === 'pileR') return hasSegmentedPiles(props.snapshot.parameters);
+  if (key === 'braceOF' || key === 'braceOR') return !!props.snapshot.parameters.outer;
+  return true;
+}));
 const braceSpec = computed(() => {
   const [prefix, dimensions, suffix] = (props.snapshot.braceConnectorSpec || '—').split(/([\d.]+×[\d.]+×[\d.]+)/);
   return { prefix, dimensions: dimensions?.replaceAll('×', '*'), suffix };
@@ -32,11 +38,11 @@ const materialSelect = useEditableSelects<MaterialKey>('grade', key => props.lay
       <h4>构件截面</h4><span title="可选择或直接输入材质牌号">材质</span>
     </div>
     <div id="sections">
-      <div v-for="(label, key) in SECTION_LABEL" v-show="!['braceOF', 'braceOR'].includes(key) || !!snapshot.parameters.outer" :key="key" class="prow spec-row">
-        <label class="pl" :for="`section-${key}`">{{ label }}</label>
-        <section-select :member="key" :value="layout.members[key].section" :label="label" :disabled="disabled"
+      <div v-for="key in visibleMemberKeys" :key="key" class="prow spec-row">
+        <label class="pl" :for="`section-${key}`">{{ SECTION_LABEL[key] }}</label>
+        <section-select :member="key" :value="layout.members[key].section" :label="SECTION_LABEL[key]" :disabled="disabled"
           @change="$emit('section', key, $event)" />
-        <tiny-select v-bind="materialSelect(key, `${label}材质`, MATERIAL_GRADE_OPTIONS)" :disabled="disabled"
+        <tiny-select v-bind="materialSelect(key, `${SECTION_LABEL[key]}材质`, MATERIAL_GRADE_OPTIONS)" :disabled="disabled"
           :title="layout.members[key].material || '输入材质牌号'" size="mini" tabindex="0" placeholder="未指定"
           filterable allow-create default-first-option clearable placement="bottom-end" />
       </div>

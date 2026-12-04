@@ -2,7 +2,7 @@
 import { computed, nextTick, ref } from 'vue';
 import { TinyOption } from '@opentiny/vue';
 import type { MemberKey } from '../domain/design-types.ts';
-import { findSection, getSectionLibrary, normalizeSection } from '../domain/specs/section-spec.ts';
+import { findSection, getSectionLibrary, getSectionSpec, normalizeSection } from '../domain/specs/section-spec.ts';
 import FieldSelect from './FieldSelect.vue';
 
 const props = defineProps<{ member: MemberKey; value: string; label: string; disabled?: boolean }>();
@@ -13,9 +13,11 @@ const expanded = ref(false);
 const query = ref('');
 const highlighted = ref('');
 const options = computed(() => {
+  const current = getSectionSpec(props.value, props.member);
+  if (searchable.value && !expanded.value) return current ? [current] : [];
   const library = getSectionLibrary(props.member);
   if (!searchable.value) return library;
-  if (!expanded.value) return library.filter(section => section.name === props.value);
+  if (current && !library.some(section => section.name === current.name)) library.unshift(current);
   const filter = normalizeSection(query.value);
   return filter ? library.filter(section => normalizeSection(section.name).includes(filter)) : library;
 });

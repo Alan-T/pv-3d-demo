@@ -2,7 +2,7 @@ import type { DESIGN_METHODS, DESIGN_STANDARDS, PILE_FOUNDATION_TYPES, PRODUCT_T
 
 export type PresetId = 'A' | 'B';
 export type ToggleValue = boolean | 0 | 1;
-export type MemberKey = 'postF' | 'postR' | 'beam' | 'purlin' | 'braceF' | 'braceR'
+export type MemberKey = 'postF' | 'postR' | 'pileF' | 'pileR' | 'beam' | 'purlin' | 'braceF' | 'braceR'
   | 'braceOF' | 'braceOR' | 'postTie' | 'purlinTie';
 export type PurlinAccessory = 'purlinClip' | 'purlinConnector';
 type ClampSpecsByLength = Readonly<Record<number, `${number}-L${number}*Φ${number}`>>;
@@ -45,6 +45,7 @@ export interface SharedParameters extends Record<SurfaceFinishKey, string> {
   modL: number; modW: number; modT: number; modPower: number; modWeight: number;
   hole: number; rows: number; fix: 'bolt' | 'clamp'; serratedWasher: ToggleValue; clampL: number;
   pileFoundationType: (typeof PILE_FOUNDATION_TYPES)[number]['value'];
+  pilePostSegmented: ToggleValue;
   tilt: number; h0: number; span: number; embed: number; slopeNS: number; slopeEW: number;
   alongSlope: ToggleValue;
   maxPurlin: number; outer: ToggleValue;
@@ -79,12 +80,13 @@ type ParameterField<Options, NumericOptions> = FieldBase & (
   | { type: 'size'; keys: ['modL', 'modW', 'modT']; key?: never }
   | { type: 'select'; key: ParameterKey; options: Options; keys?: never }
   | { type: 'select'; key: NumericParameterKey; numericOptions: NumericOptions; keys?: never }
-  | { type: 'bool'; key: 'serratedWasher' | 'outer' | 'alongSlope'; keys?: never }
+  | { type: 'bool'; key: 'serratedWasher' | 'outer' | 'alongSlope' | 'pilePostSegmented'; keys?: never }
   | { type?: 'number'; key: NumericParameterKey; keys?: never }
 );
 type SelectOptionConfig = string | [string, string] | { label: string; value: string };
 export type ParameterFieldConfig = ParameterField<readonly SelectOptionConfig[], 'clampLengths' | readonly number[]> & {
-  whenFix?: ModelParameters['fix'];
+  showWhen?: { key: 'fix'; values: readonly ModelParameters['fix'][] }
+    | { key: 'pileFoundationType'; values: readonly ModelParameters['pileFoundationType'][] };
 };
 export type ParameterDefinition = ParameterField<[string, string][], readonly number[]> & {
   when?: (parameters: ModelParameters) => boolean;

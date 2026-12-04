@@ -21,9 +21,14 @@ export class BracePart {
 
   build({ layout, zw, u, model, bolts }: BuildContext) {
     const b = this.node;
+    // 分段时斜撑下孔贴外桩上的连接板，上孔仍贴斜梁腹板。
+    const axis = new V3(b.T.x - b.Q.x, b.T.y - b.Q.y, -b.lowerWebOffset).normalize();
+    const heightAxis = new V3(-b.ay, b.ax, 0);
+    const widthAxis = axis.clone().cross(heightAxis).negate();
+    const length = axis.clone().multiplyScalar(b.len * MM);
     for (const z of layout.zs) {
-      addMember(model, this.geometry, this.material, V(b.E.x, b.E.y, z + zw),
-        new V3(-b.ay, b.ax, 0), NZ, new V3(b.ax, b.ay, 0).multiplyScalar(b.len * MM));
+      const start = V(b.Q.x, b.Q.y, z + zw + b.lowerWebOffset).addScaledVector(axis, -b.eTop * MM);
+      addMember(model, this.geometry, this.material, start, heightAxis, widthAxis, length);
       bolts.add('btop', V(b.T.x, b.T.y, z + zw - this.section.t), NZ, u, this.section.t);
     }
   }

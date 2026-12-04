@@ -34,9 +34,11 @@ function kgPerM(sec: Section) {
 }
 
 function computeSteelWeightKg(solution: Solution, layout: ReportLayout) {
-  const { sections, outer } = solution;
+  const { sections, outer, postSplices } = solution;
+  const pileSteel = postSplices ? Object.values(postSplices)
+    .reduce((sum, splice) => sum + splice.pileLength * kgPerM(splice.pileSection), 0) : 0;
   const frameSteel =
-    solution.lenF * kgPerM(sections.postF) +
+    pileSteel + solution.lenF * kgPerM(sections.postF) +
     solution.lenR * kgPerM(sections.postR) +
     solution.beamLen * kgPerM(sections.beam) +
     solution.braceF * kgPerM(sections.braceF) +
@@ -58,8 +60,8 @@ function buildPresetChecks(solution: Solution, layout: ReportLayout, benchmark: 
     ['斜梁上端悬挑', benchmark.beamOverhang, solution.ovh],
     ['前柱露出地面', benchmark.frontPostHeight, solution.topF],
     [benchmark.rearPostHeightLabel, benchmark.rearPostHeight, solution.topR],
-    ['前柱总长', benchmark.frontPostLength, solution.lenF],
-    ['后柱总长', benchmark.rearPostLength, solution.lenR],
+    [solution.postSplices ? '前桩底至柱顶' : '前柱总长', benchmark.frontPostLength, solution.postSplices ? solution.topF - solution.botF : solution.lenF],
+    [solution.postSplices ? '后桩底至柱顶' : '后柱总长', benchmark.rearPostLength, solution.postSplices ? solution.topR - solution.botR : solution.lenR],
     ['前斜撑', benchmark.frontBrace, solution.braceF],
     ['后斜撑', benchmark.rearBrace, solution.braceR],
   ];
@@ -110,13 +112,32 @@ function postTieRow(row: PostTieRow): ReportRow {
   return [row.rear ? '后排立柱拉杆' : '前排立柱拉杆', summary || '无'];
 }
 
+function postRows(solution: Solution, frames: number): ReportRow[] {
+  if (solution.postSplices) {
+    const rows: ReportRow[] = [];
+    for (const [side, postSection, splice] of [
+      ['前', solution.sections.postF, solution.postSplices.front],
+      ['后', solution.sections.postR, solution.postSplices.rear],
+    ] as const) {
+      rows.push(
+        [side + '立柱', `${postSection.name} · ${Math.round(splice.postLength)} mm × ${frames}`],
+        [side + '钢桩', `${splice.pileSection.name} · ${Math.round(splice.pileLength)} mm × ${frames}`],
+      );
+    }
+    return rows;
+  }
+  return [
+    ['前柱 总长（露出）', `${Math.round(solution.lenF)}（${Math.round(solution.topF)}）× ${frames}`],
+    ['后柱 总长（顶高）', `${Math.round(solution.lenR)}（${Math.round(solution.topR)}）× ${frames}`],
+  ];
+}
+
 function frameMemberRows(solution: Solution, layout: ReportLayout): ReportRow[] {
   const { outer } = solution;
   const { frames } = layout;
   const rows: ReportRow[] = [
     ['斜梁', `${Math.round(solution.beamLen)} × ${frames}（两端悬挑 ${Math.round(solution.ovh)}）`],
-    ['前柱 总长（露出）', `${Math.round(solution.lenF)}（${Math.round(solution.topF)}）× ${frames}`],
-    ['后柱 总长（顶高）', `${Math.round(solution.lenR)}（${Math.round(solution.topR)}）× ${frames}`],
+    ...postRows(solution, frames),
     ['前 / 后斜撑', `${Math.round(solution.braceF)} / ${Math.round(solution.braceR)} × ${frames}`],
     ...layout.postTies.map(postTieRow),
   ];

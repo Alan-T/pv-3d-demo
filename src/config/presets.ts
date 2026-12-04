@@ -52,6 +52,7 @@ export const PRESETS: Record<PresetId, DrawingPreset> = {
 
     // 安装位置与地形
     pileFoundationType: 'b', // 锤入桩
+    pilePostSegmented: false, // 桩柱是否分段
     tilt: 20, // 组件倾角（°）
     h0: 620, // 组件前沿离地高度
     span: 3000, // 前后立柱水平间距
@@ -84,6 +85,8 @@ export const PRESETS: Record<PresetId, DrawingPreset> = {
         members: {
           postF: { section: 'C90*55*20*3.0', material: 'S420GD' },
           postR: { section: 'C90*55*20*3.0', material: 'S420GD' },
+          pileF: { section: 'C99*49*8*2.3', material: 'S420GD' },
+          pileR: { section: 'C99*49*8*2.3', material: 'S420GD' },
           beam: { section: 'C90*50*15*2.0', material: 'S420GD' },
           purlin: { section: 'C100*55*20*1.8', material: 'S420GD' },
           braceF: { section: 'C59*39*8*1.8', material: 'S420GD' },
@@ -111,6 +114,8 @@ export const PRESETS: Record<PresetId, DrawingPreset> = {
         members: {
           postF: { section: 'C90*55*20*3.0', material: 'S420GD' },
           postR: { section: 'C90*55*20*3.0', material: 'S420GD' },
+          pileF: { section: 'C99*49*8*2.3', material: 'S420GD' },
+          pileR: { section: 'C99*49*8*2.3', material: 'S420GD' },
           beam: { section: 'C90*50*15*2.0', material: 'S420GD' },
           purlin: { section: 'C100*55*20*1.8', material: 'S420GD' },
           braceF: { section: 'C59*39*8*1.8', material: 'S420GD' },
@@ -175,6 +180,7 @@ export const PRESETS: Record<PresetId, DrawingPreset> = {
 
     // 安装位置与地形
     pileFoundationType: 'b', // 锤入桩
+    pilePostSegmented: false, // 桩柱是否分段
     tilt: 14, // 组件倾角（°）
     h0: 700, // 组件前沿离地高度
     span: 3700, // 前后立柱水平间距
@@ -207,6 +213,8 @@ export const PRESETS: Record<PresetId, DrawingPreset> = {
         members: {
           postF: { section: 'C80*40*15*3.0', material: 'S420GD' },
           postR: { section: 'C80*40*15*3.0', material: 'S420GD' },
+          pileF: { section: 'C90*45*15*2.0', material: 'S420GD' },
+          pileR: { section: 'C90*45*15*2.0', material: 'S420GD' },
           beam: { section: 'C80*40*10*2.0', material: 'S420GD' },
           purlin: { section: 'C90*50*15*1.8', material: 'S420GD' },
           braceF: { section: 'C59*39*8*1.8', material: 'S420GD' },
@@ -234,6 +242,8 @@ export const PRESETS: Record<PresetId, DrawingPreset> = {
         members: {
           postF: { section: 'C80*40*15*3.0', material: 'S420GD' },
           postR: { section: 'C80*40*15*3.0', material: 'S420GD' },
+          pileF: { section: 'C90*45*15*2.0', material: 'S420GD' },
+          pileR: { section: 'C90*45*15*2.0', material: 'S420GD' },
           beam: { section: 'C80*40*10*2.0', material: 'S420GD' },
           purlin: { section: 'C90*50*15*1.8', material: 'S420GD' },
           braceF: { section: 'C59*39*8*1.8', material: 'S420GD' },

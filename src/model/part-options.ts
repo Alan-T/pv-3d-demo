@@ -12,6 +12,7 @@ interface PartDependencies {
     | 'purlinTie'
     | 'postTie'
     | 'post'
+    | 'pile'
     | 'buried'
     | 'concrete'
     | 'beam'
@@ -43,7 +44,7 @@ export function createPartOptions({ sections, materials, connections, geometry, 
   const { plates } = connections;
   const { createSectionGeometry, createSectionCapGeometry, modMats } = geometry;
   const post = {
-    material: materials.post, buriedMaterial: materials.buried, concreteMaterial: materials.concrete,
+    material: materials.post, buriedMaterial: materials.buried, pileMaterial: materials.pile, concreteMaterial: materials.concrete,
     createSectionGeometry, track,
   };
   const brace = { material: materials.brace, createSectionGeometry, track };

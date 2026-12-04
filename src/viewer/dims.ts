@@ -108,8 +108,20 @@ function addFrameDimensions(
   // 地下部分
   editable(deep.dim(framePoint(solution.xf, solution.botF), framePoint(solution.xf, 0), offsetXY(230, 0), parameters.embed, 'in'), 'embed');
   editable(deep.dim(framePoint(solution.xr, solution.botR), framePoint(solution.xr, solution.embedLevelR), offsetXY(-260, 0), parameters.embed, 'in'), 'embed');
-  deep.dim(framePoint(solution.xf, solution.botF), framePoint(solution.xf, solution.topF), offsetXY(-470, 0), round(solution.lenF), 'out');
-  deep.dim(framePoint(solution.xr, solution.botR), framePoint(solution.xr, solution.topR), offsetXY(480, 0), round(solution.lenR), 'out');
+  for (const [x, bottom, top, outside, splice] of [
+    [solution.xf, solution.botF, solution.topF, -1, solution.postSplices?.front],
+    [solution.xr, solution.botR, solution.topR, 1, solution.postSplices?.rear],
+  ] as const) {
+    if (splice) {
+      const center = splice.centerY;
+      side.dim(framePoint(x, splice.postBottom), framePoint(x, top), offsetXY(outside * 470, 0), round(splice.postLength), 'out');
+      deep.dim(framePoint(x, bottom), framePoint(x, splice.pileTop), offsetXY(outside * 680, 0), round(splice.pileLength), 'out');
+      side.dim(framePoint(x, center), framePoint(x, splice.pileTop), offsetXY(outside * 110, 0), round(splice.pileTop - center), 'out', 12, 0.4);
+      side.dim(framePoint(x, splice.postBottom), framePoint(x, center), offsetXY(-outside * 110, 0), round(center - splice.postBottom), 'out', 12, 0.4);
+    } else {
+      deep.dim(framePoint(x, bottom), framePoint(x, top), offsetXY(outside < 0 ? -470 : 480, 0), round(top - bottom), 'out');
+    }
+  }
 }
 
 function addEastWestDimensions(parameters: ModelParameters, layout: EWLayout, ew: DimensionSet) {

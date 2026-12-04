@@ -47,7 +47,8 @@ export function calculatePostTies(parameters: ModelParameters, solution: Solutio
   return [false, true].map(rear => {
     const key = rear ? 'R' : 'F';
     const heights = postTieHeights({
-      postLength: Math.round(rear ? solution.lenR : solution.lenF), embed: parameters.embed,
+      // 拉杆按桩底至柱顶的总高度定位，桩柱搭接不改变拉杆的安装标高。
+      postLength: Math.round(rear ? solution.topR - solution.botR : solution.topF - solution.botF), embed: parameters.embed,
       strutHeight: rear ? parameters.braceHR : parameters.braceHF,
       slopeHeight: rear && !parameters.alongSlope ? Math.abs(solution.gR) : 0,
     });

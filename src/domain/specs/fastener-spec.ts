@@ -54,6 +54,7 @@ export const JOINT_FASTENER_RULES = {
   },
   foot: { ...standardM12, slot: braceSlot },
   footBrace: { ...standardM12, slot: braceSlot },
+  pilePostSide: standardM12,
   btop: { ...standardM12, includeBeamWeb: true },
   postTie: standardM12,
   purlinTie: { ...standardM12, group: 'purlinTie' },

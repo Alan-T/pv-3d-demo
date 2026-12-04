@@ -2,6 +2,7 @@ import type { PartOptions, BuildContext } from '../part-types.ts';
 import type { ChannelSection } from '../../domain/design-types.ts';
 import { braceMember, type braceConnection, type FramePoint } from '../../domain/brace-layout.ts';
 import { BRACE_JOINT, getBraceConnectorPlate } from '../../domain/specs/brace-connector-spec.ts';
+import type { PostSplice } from '../../domain/pile-post-splice.ts';
 import { FIX } from '../../config/engineering-rules.ts';
 import { NZ, EY, V, MM } from '../geometry/core.ts';
 import * as THREE from 'three';
@@ -79,7 +80,7 @@ export class BraceConnectorPart {
   }
 
   /** 孔位由求解层提供，模型、长度和标注共用坐标。 */
-  braceJoint(connection: ReturnType<typeof braceConnection>, T: FramePoint, To?: FramePoint | null) {
+  braceJoint(connection: ReturnType<typeof braceConnection>, T: FramePoint, To?: FramePoint | null, splice?: PostSplice) {
     const { side, yc, Q, Qo, plateShift, split } = connection;
     const dbl = !!Qo;
     const postSection = this.getSection('post', side < 0);
@@ -88,17 +89,19 @@ export class BraceConnectorPart {
     const plate = getBraceConnectorPlate(dbl, split, this.plates);
     const hh = plate.height / 2;
     const yTop = yc + hh;
-    const { singleBack, boltPitch } = BRACE_JOINT;
+    const { singleBack } = BRACE_JOINT;
+    const postBoltPitch = splice ? BRACE_JOINT.splicedPostBoltPitch : BRACE_JOINT.boltPitch;
+    const pileWebOffset = splice?.pileWebOffset ?? 0;
     const reach = doublePlate ? plate.width / 2 : plate.width - singleBack;
-    const inner = braceMember(Q, T, FIX.braceEdge);
-    const o = Qo && To ? braceMember(Qo, To, FIX.braceEdge) : null;
+    const inner = braceMember(Q, T, FIX.braceEdge, pileWebOffset);
+    const o = Qo && To ? braceMember(Qo, To, FIX.braceEdge, pileWebOffset) : null;
 
     const shapes: THREE.Shape[] = [];
     const bolts: [number, number][] = [];
     const boltRoles: string[] = [];
     const addPlate = (center: number, direction: number) => {
       shapes.push(createPlateShape(center, direction, yc, hh, reach, doublePlate));
-      bolts.push([center, yc - boltPitch / 2], [center, yc + boltPitch / 2]);
+      bolts.push([center, yc - postBoltPitch / 2], [center, yc + postBoltPitch / 2]);
       boltRoles.push('post', 'post');
     };
 
@@ -133,6 +136,8 @@ export class BraceConnectorPart {
       hh,
       yTop,
       plateT: plate.thickness,
+      pileWebOffset,
+      postBoltPitch,
       slotLength: doublePlate ? BRACE_JOINT.slotLength.double : BRACE_JOINT.slotLength.single,
       plateGeo,
       plateCount: shapes.length,
@@ -149,15 +154,16 @@ export class BraceConnectorPart {
   build(c: BuildContext, J: ReturnType<BraceConnectorPart['braceJoint']>, z0: number) {
     const { zw } = c;
     const plate = new THREE.Mesh(J.plateGeo, this.material);
-    plate.position.z = (z0 + zw) * MM;
+    const plateZ = z0 + zw + J.pileWebOffset;
+    plate.position.z = plateZ * MM;
     plate.castShadow = plate.receiveShadow = true;
     c.hw.add(plate);
 
     // 连接板外侧放螺栓头，螺母及平垫/弹垫在杆件槽内。
     J.bolts.forEach(([x, y], i) => {
       const role = J.boltRoles[i];
-      const thickness = role === 'post' ? J.postSection.t : this.getSection('brace', J.side < 0, role === 'outer').t;
-      c.bolts.add(role === 'post' ? 'foot' : 'footBrace', V(x, y, z0 + zw - thickness), NZ, EY, thickness + J.plateT, J.slotLength);
+      const thickness = role === 'post' ? J.postSection.t + J.pileWebOffset : this.getSection('brace', J.side < 0, role === 'outer').t;
+      c.bolts.add(role === 'post' ? 'foot' : 'footBrace', V(x, y, plateZ - thickness), NZ, EY, thickness + J.plateT, J.slotLength);
     });
   }
 }

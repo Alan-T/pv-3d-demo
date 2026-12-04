@@ -85,7 +85,7 @@ export const PURLIN_CONNECTOR_SPECS = [
 ];
 
 export const SECTION_LABEL = {
-  postF: '前立柱', postR: '后立柱', beam: '斜梁',
+  postF: '前立柱', postR: '后立柱', pileF: '前桩', pileR: '后桩', beam: '斜梁',
   braceF: '前斜撑', braceR: '后斜撑', braceOF: '前外斜撑', braceOR: '后外斜撑',
   purlin: '檩条', postTie: '立柱拉杆', purlinTie: '檩条拉杆',
 } satisfies Record<MemberKey, string>;

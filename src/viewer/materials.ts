@@ -44,8 +44,8 @@ function gridTexture(anisotropy: number) {
 }
 
 const PALETTE = {
-  drawing: { post: 0xb3b7bb, beam: 0xf0a020, brace: 0x96a6a5, postTie: 0x168eae, purlinTie: 0xa34fba, purlin: 0x3d7a50, buried: 0x858c92, bracket: 0x2f8fd8, clip: 0x38b26a, clamp: 0x8a63d2, purlinConnector: 0xff287d },
-  steel:   { post: 0xb8bfc5, beam: 0xb8bfc5, brace: 0xb1b8be, postTie: 0xb8bfc5, purlinTie: 0xb8bfc5, purlin: 0xa9b1b8, buried: 0x7d858c, bracket: 0x98a1a9, clip: 0xa3abb3, clamp: 0xc4cad0, purlinConnector: 0xa9b1b8 },
+  drawing: { post: 0xb3b7bb, pile: 0x8b8f93, beam: 0xf0a020, brace: 0x96a6a5, postTie: 0x168eae, purlinTie: 0xa34fba, purlin: 0x3d7a50, buried: 0x858c92, bracket: 0x2f8fd8, clip: 0x38b26a, clamp: 0x8a63d2, purlinConnector: 0xff287d },
+  steel:   { post: 0xb8bfc5, pile: 0x90979d, beam: 0xb8bfc5, brace: 0xb1b8be, postTie: 0xb8bfc5, purlinTie: 0xb8bfc5, purlin: 0xa9b1b8, buried: 0x7d858c, bracket: 0x98a1a9, clip: 0xa3abb3, clamp: 0xc4cad0, purlinConnector: 0xa9b1b8 },
 };
 
 const steel = () => new THREE.MeshStandardMaterial({ roughness: 0.55, metalness: 0.18 });
@@ -53,7 +53,7 @@ export function createMaterials(context: RuntimeContext, scene: SceneController)
   const M = {
     moduleCap: new THREE.MeshStandardMaterial({ color: 0xc9ced3, roughness: 0.35, metalness: 0.4, side: THREE.DoubleSide }),
     purlinCap: new THREE.MeshStandardMaterial({ roughness: 0.55, metalness: 0.18, side: THREE.DoubleSide }),
-    post: steel(), beam: steel(), brace: steel(), postTie: steel(), purlinTie: steel(), purlin: steel(), buried: steel(), bracket: steel(), clip: steel(),
+    post: steel(), pile: steel(), beam: steel(), brace: steel(), postTie: steel(), purlinTie: steel(), purlin: steel(), buried: steel(), bracket: steel(), clip: steel(),
     clamp: new THREE.MeshStandardMaterial({ roughness: 0.38, metalness: 0.45 }),   // 铝压块
     ground: new THREE.MeshLambertMaterial(),
     concrete: new THREE.MeshStandardMaterial({ color: 0x9b9994, roughness: 0.95, transparent: true, opacity: 0.58, depthWrite: false }),

@@ -9,14 +9,17 @@ export type StoredLayout = LayoutSettings & Partial<Record<PurlinAccessory, stri
   materials?: Partial<Record<MaterialKey | 'braceConnectorF' | 'braceConnectorR', string>>;
   outer?: ModelParameters['outer'];
 };
-export type StoredDrawingPreset<T extends StoredLayout = StoredLayout> = Omit<DrawingPreset, 'layouts'> & { layouts: T[] };
+export type StoredDrawingPreset<T extends StoredLayout = StoredLayout> = Omit<DrawingPreset, 'layouts' | 'pilePostSegmented'> & {
+  layouts: T[];
+  pilePostSegmented?: DrawingPreset['pilePostSegmented'];
+};
 
 // 项目信息表单和三维模型分别读取当前图纸的默认值。
 export function splitDrawingPreset<T extends StoredLayout>(preset: StoredDrawingPreset<T>) {
   const {
     number, version, name, customer, productType, tradeTerm, country, longitude, latitude,
     designStandard, designMethod, terrainCategory, buildingCategory, windSpeed, snowPressure,
-    elevation, airDensity, designLife, corrosivityCategory, layouts, ...sharedParameters
+    elevation, airDensity, designLife, corrosivityCategory, layouts, pilePostSegmented = false, ...sharedParameters
   } = preset;
   const projectInfo: ProjectInfo = {
     number, version, name, customer, productType, tradeTerm, country, longitude, latitude,
@@ -25,7 +28,7 @@ export function splitDrawingPreset<T extends StoredLayout>(preset: StoredDrawing
   };
   return {
     projectInfo,
-    sharedParameters: { ...sharedParameters, maxPurlin: getMaxPurlinLength(tradeTerm, sharedParameters.otherFinish) },
+    sharedParameters: { ...sharedParameters, pilePostSegmented, maxPurlin: getMaxPurlinLength(tradeTerm, sharedParameters.otherFinish) },
     layouts,
   };
 }

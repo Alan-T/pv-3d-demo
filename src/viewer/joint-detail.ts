@@ -31,6 +31,25 @@ function buildFootPlanarJointSpec(sideIndex: number, helpers: JointBuildHelpers)
   const joint = layout.joints[sideIndex];
   const post = sideIndex ? solution.sections.postR : solution.sections.postF;
   const brace = sideIndex ? solution.sections.braceR : solution.sections.braceF;
+  const splice = sideIndex ? solution.postSplices?.rear : solution.postSplices?.front;
+  const [lowerPostBolt, upperPostBolt] = joint.bolts;
+  const boltLabel = splice
+    ? `正面共用 ${fastenerLabel('foot')} ×${joint.boltRoles.filter(role => role === 'post').length}，孔距 ${joint.postBoltPitch} mm`
+    : `${fastenerLabel('foot')} 外六角螺栓及螺母 ×${joint.bolts.length}`;
+
+  function withPileLeaders(spec: PlanarJointSpec): PlanarJointSpec {
+    if (!splice) return spec;
+    const postX = sideIndex ? solution.xr : solution.xf;
+    const flangeX = postX + spec.labelSide * splice.pileSection.d / 2;
+    const postWebZ = layout.zs[layout.zs.length - 1] + solution.sections.postF.f / 2;
+    const labelY = spec.leaders[spec.leaders.length - 1][2] - 50;
+    spec.leaders.push(
+      [flangeX, lowerPostBolt[1], labelY, `侧面 ${fastenerLabel('pilePostSide')}，两侧各 2 颗`, postWebZ - post.f / 2],
+      [flangeX, splice.pileTop, labelY - 50, `钢桩 ${splice.pileSection.name}，搭接 ${Math.round(splice.pileTop - splice.postBottom)} mm`, postWebZ + splice.pileWebOffset],
+    );
+    spec.box[2] = labelY - 80;
+    return spec;
+  }
 
   if (joint.o) {
     // 双面连接板：立柱两侧都有斜撑，文字放到外斜撑一侧、连接板下面
@@ -40,17 +59,17 @@ function buildFootPlanarJointSpec(sideIndex: number, helpers: JointBuildHelpers)
     const anchorX = joint.xc - joint.side * (joint.extent + 60);
     const outerPlateX = outerJoint.Q.x + joint.side * BRACE_JOINT.boltU;
     const labelY = (k: number) => plateBottomY - 50 - 48 * k;
-    return {
+    return withPileLeaders({
       labelSide: -joint.side,
       anchorX,
       leaders: [
         [outerJoint.Q.x + outerJoint.ax * 170, outerJoint.Q.y + outerJoint.ay * 170, labelY(0), `外斜撑 ${outerBrace.name}`],
         [joint.Q.x + joint.ax * 170, joint.Q.y + joint.ay * 170, labelY(1), `斜撑 ${brace.name}`],
         [joint.xc, joint.yTop + 45, labelY(2), `立柱 ${post.name}`],
-        [joint.bolts[1][0], joint.bolts[1][1], labelY(3), `${fastenerLabel('foot')} 外六角螺栓及螺母 ×` + joint.bolts.length],
+        [upperPostBolt[0], upperPostBolt[1], labelY(3), boltLabel],
         [outerPlateX - joint.side * 30, joint.yc - 25, labelY(4), `${joint.split ? '两侧单面斜撑连接板' : '双面斜撑连接板'} ${joint.spec}`],
         [outerJoint.Q.x, outerJoint.Q.y, labelY(5), `斜撑孔，孔心到斜撑端头 ${FIX.braceEdge}`],
-        [joint.xc, joint.yc - BRACE_JOINT.boltPitch / 2, labelY(6), '两面平垫，螺母侧弹垫；长圆孔'],
+        [lowerPostBolt[0], lowerPostBolt[1], labelY(6), '两面平垫，螺母侧弹垫；长圆孔'],
       ],
       lines: [
         [joint.xc, plateBottomY - 70, joint.xc, joint.yTop + 130],
@@ -58,27 +77,27 @@ function buildFootPlanarJointSpec(sideIndex: number, helpers: JointBuildHelpers)
         [outerJoint.E.x - outerJoint.ax * 40, outerJoint.E.y - outerJoint.ay * 40, outerJoint.Q.x + outerJoint.ax * 260, outerJoint.Q.y + outerJoint.ay * 260],
       ],
       box: [joint.xc + joint.side * (joint.extent + 160), anchorX, labelY(6) - 30, joint.yTop + 200],
-    };
+    });
   }
 
   // 单面连接板：文字放在立柱另一侧
-  return {
+  return withPileLeaders({
     labelSide: -joint.side,
     anchorX: joint.xc - joint.side * (post.d / 2 + 50),
     leaders: [
       [joint.Q.x + joint.ax * 170, joint.Q.y + joint.ay * 170, joint.yc + joint.hh + 70, `斜撑 ${brace.name}`],
       [joint.xc, joint.yc + joint.hh + 45, joint.yc + joint.hh + 15, `立柱 ${post.name}`],
-      [joint.xc, joint.yc + BRACE_JOINT.boltPitch / 2, joint.yc + 40, `${fastenerLabel('foot')} 外六角螺栓及螺母 ×3`],
+      [upperPostBolt[0], upperPostBolt[1], joint.yc + 40, boltLabel],
       [joint.xc + joint.side * 45, joint.yc + 10, joint.yc - 20, `斜撑连接板 ${joint.spec}`],
       [joint.Q.x, joint.Q.y, joint.yc - 80, `斜撑孔，孔心到斜撑端头 ${FIX.braceEdge}`],
-      [joint.xc, joint.yc - BRACE_JOINT.boltPitch / 2, joint.yc - 130, '两面平垫，螺母侧弹垫；长圆孔'],
+      [lowerPostBolt[0], lowerPostBolt[1], joint.yc - 130, '两面平垫，螺母侧弹垫；长圆孔'],
     ],
     lines: [
       [joint.xc, joint.yc - joint.hh - 70, joint.xc, joint.yc + joint.hh + 130],
       [joint.E.x - joint.ax * 40, joint.E.y - joint.ay * 40, joint.Q.x + joint.ax * 260, joint.Q.y + joint.ay * 260],
     ],
     box: [joint.xc - joint.side * (post.d / 2 + 110), joint.xc + joint.side * (joint.extent + 170), joint.yc - 160, joint.yc + joint.hh + 150],
-  };
+  });
 }
 
 function buildTopPlanarJointSpec(sideIndex: number, helpers: JointBuildHelpers): PlanarJointSpec {
