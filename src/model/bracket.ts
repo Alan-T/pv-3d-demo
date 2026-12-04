@@ -199,8 +199,15 @@ function buildPurlinsAndModules(
   { purlin, module, clamp }: BracketParts, tieOptions: PartOptions['purlinTie'],
 ) {
   const { P, S, layout, bolts } = c;
-  if (!purlin.splice && layout.cuts.positions.length) {
-    layout.warn.push('请选择有效的檩条连接件规格，接头暂不生成连接件。');
+  if (layout.cuts.positions.length) {
+    const splice = purlin.splice;
+    const section = S.sections.purlin;
+    if (!splice) {
+      layout.warn.push('请选择有效的檩条连接件规格，接头暂不生成连接件。');
+    } else if (splice.innerDepth < section.d) {
+      const overlap = (section.d - splice.innerDepth) / 2;
+      layout.warn.push(`檩条连接件 ${splice.name} 内净高 ${splice.innerDepth} mm，小于檩条 ${section.name} 的截面高度 ${section.d} mm，上下翼缘各干涉 ${overlap} mm。请调整连接件或檩条规格。`);
+    }
   }
   const clip = purlin.build(c);
 

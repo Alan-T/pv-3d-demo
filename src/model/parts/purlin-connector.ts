@@ -28,7 +28,7 @@ export class PurlinConnectorPart {
     const splice = this.splice;
     const purlin = this.purlinSection;
     const flangeOffset = splice.flangeHoleOffset - splice.t;
-    const clearance = (splice.d - 2 * splice.t - purlin.d) / 2;
+    const clearance = (splice.innerDepth - purlin.d) / 2;
     const flangeStack = purlin.t + splice.t + clearance;
     const span = EZ.clone().multiplyScalar(splice.length * MM);
 

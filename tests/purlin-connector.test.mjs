@@ -1,9 +1,21 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
+import { PRESETS } from '../src/config/presets.ts';
+import { getPresetParameters } from '../src/domain/model-parameters.ts';
+import { createReport } from '../src/domain/report.ts';
+import { layoutEW, solve } from '../src/domain/solve.ts';
+import { braceConnectorPlates } from '../src/domain/specs/brace-connector-spec.ts';
 import { getPurlinConnectorSpec } from '../src/domain/specs/purlin-connector-spec.ts';
+import { resolveMemberSections } from '../src/domain/specs/section-spec.ts';
+import { createBracket } from '../src/model/bracket.ts';
 import { createPurlinConnectorGeometry } from '../src/model/geometry/purlin-connector-geometry.ts';
+import { createSectionGeometry, createSectionCapGeometry } from '../src/model/geometry/section-geometry.ts';
+import { createPartOptions } from '../src/model/part-options.ts';
 import { PurlinConnectorPart } from '../src/model/parts/purlin-connector.ts';
+import { createMaterials } from '../src/viewer/materials.ts';
+import { createRuntimeContext } from '../src/viewer/runtime-context.ts';
+import { createSceneController } from '../src/viewer/scene.ts';
 
 test('按用户选择的完整规格读取，未知名称不回退', () => {
   for (const name of ['U128*53*3.0*240', 'U128*45*3.0*240', 'U118*45*3.0*240',
@@ -11,6 +23,47 @@ test('按用户选择的完整规格读取，未知名称不回退', () => {
     assert.equal(getPurlinConnectorSpec(name).name, name);
   }
   assert.equal(getPurlinConnectorSpec('U108*55*3.0*220'), null);
+});
+
+test('结果按实际接头与檩条截面的净空报一次干涉，换成合适的连接件后清除', t => {
+  const context = createRuntimeContext();
+  const { M, modMats, disposeMaterials } = createMaterials(context, createSceneController());
+  t.after(() => {
+    context.disposables.forEach(resource => resource.dispose());
+    disposeMaterials();
+  });
+  const drawing = PRESETS.A;
+  const sections = resolveMemberSections(drawing.layouts[0].members);
+  const partOptions = createPartOptions({
+    sections, materials: M, connections: { plates: braceConnectorPlates },
+    geometry: { createSectionGeometry, createSectionCapGeometry, modMats }, track: context.track,
+  });
+  function connectorWarnings(purlinConnector, cols) {
+    const parameters = { ...getPresetParameters(drawing), purlinConnector, cols };
+    const { solution, layout } = createBracket(parameters, {
+      sections, partOptions, solvers: { solve, layoutEW }, sectionRange: () => [0, 0],
+    });
+    const report = createReport(parameters, solution, layout, 'A');
+    return {
+      joints: layout.cuts.positions.length,
+      warnings: report.warnings.filter(message => message.includes('檩条连接件')),
+    };
+  }
+
+  const small = 'U98*55*3.0*220';
+  const clash = connectorWarnings(small, 26);
+  assert.ok(clash.joints > 1);
+  assert.equal(clash.warnings.length, 1);
+  const [warning] = clash.warnings;
+  assert.ok(warning.includes(small) && warning.includes(sections.purlin.name));
+  assert.match(warning, /净高\s*92\s*mm/);
+  assert.match(warning, /干涉\s*4\s*mm/);
+
+  // 宽 45 的开口翼缘可套住翼缘宽 55 的檩条，内净高 102 大于檩条高度 100。
+  const clear = connectorWarnings('U108*45*3.0*240', 26);
+  assert.equal(clear.joints, clash.joints);
+  assert.deepEqual(clear.warnings, []);
+  assert.deepEqual(connectorWarnings(small, 2), { joints: 0, warnings: [] });
 });
 
 test('220/240详图：孔位、真实长圆孔与8套螺栓一致', () => {

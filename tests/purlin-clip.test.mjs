@@ -26,6 +26,34 @@ test('檩托规格保留四个尺寸，预设可用，未知名称不回退', ()
   assert.equal(getPurlinClipSpec('L80*64*4*50'), null);
 });
 
+test('通长檩条也检查檩托高度，立边超出时每个排布只报一次，等高和较低均通过', t => {
+  const preset = PRESETS.B;
+  const parameters = { ...getPresetParameters(preset), cols: 2, purlinCutMode: 'auto' };
+  const sections = resolveMemberSections(preset.layouts[0].members);
+  const S = solve(parameters, sections);
+  const material = new THREE.MeshBasicMaterial();
+  t.after(() => material.dispose());
+
+  for (const name of PURLIN_CLIP_SPECS) {
+    const layout = layoutEW(parameters, sections);
+    assert.equal(layout.cuts.positions.length, 0);
+    const part = new PurlinClipPart({
+      beamSection: sections.beam, purlinSection: sections.purlin, CLIP: getPurlinClipSpec(name),
+      clipMaterial: material, track: geometry => { t.after(() => geometry.dispose()); return geometry; },
+    });
+    part.build({ S, layout, zw: sections.postF.f / 2, u: new THREE.Vector3(S.c, S.s, 0),
+      n: new THREE.Vector3(-S.s, S.c, 0), hw: new THREE.Group(), bolts: { add() {} } });
+    const warnings = layout.warn.filter(message => message.includes('檩托'));
+    if (name === 'L100*63*6.0*50') {
+      assert.equal(warnings.length, 1);
+      assert.ok(warnings[0].includes(name) && warnings[0].includes(sections.purlin.name));
+      assert.match(warnings[0], /立边高 100 mm.*大边宽度 90 mm.*超出 10 mm/);
+    } else {
+      assert.deepEqual(warnings, []);
+    }
+  }
+});
+
 test('三种檩托实体和安装位置正确，螺栓头下平垫随板厚贴紧檩托', () => {
   const parameters = getPresetParameters(PRESETS.A);
   const sections = resolveMemberSections(PRESETS.A.layouts[0].members);

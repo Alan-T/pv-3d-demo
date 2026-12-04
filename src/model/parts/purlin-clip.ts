@@ -39,6 +39,10 @@ export class PurlinClipPart {
   build(c: BuildContext): number {
     const { S, layout, zw, u, n } = c;
     const { beamSection, purlinSection, clipSpec } = this;
+    if (clipSpec.height > purlinSection.d) {
+      const excess = clipSpec.height - purlinSection.d;
+      layout.warn.push(`檩托 ${clipSpec.name} 立边高 ${clipSpec.height} mm，高于檩条 ${purlinSection.name} 的大边宽度 ${purlinSection.d} mm，超出 ${excess} mm。请调整檩托或檩条规格。`);
+    }
     const zClip = zw + beamSection.f / 2; // 斜梁上翼缘中线，檩托居中
     const clipMats: THREE.Matrix4[] = [];
 

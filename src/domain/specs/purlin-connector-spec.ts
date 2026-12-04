@@ -9,6 +9,7 @@ export function getPurlinConnectorSpec(name: string) {
   const isShort = spec.length === 220;
   return {
     ...spec,
+    innerDepth: spec.d - 2 * spec.t,
     // 两张详图：腹板孔距 30/50/60/50/30 或 35/50/70/50/35。
     webHoles: isShort ? [-80, -30, 30, 80] : [-85, -35, 35, 85],
     flangeHoles: isShort ? [-55, 55] : [-60, 60],
