@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import type { ModelParameters, ParameterKey } from '../domain/design-types.ts';
+import { computed } from 'vue';
+import type { ModelParameters, ParameterKey, ProjectInfo } from '../domain/design-types.ts';
 import { TIE_TYPE_FIELDS } from '../config/parameter-schema.ts';
 import { PARAMS } from '../domain/parameter-fields.ts';
 import ParameterField from './ParameterField.vue';
 
-defineProps<{ parameters: ModelParameters; ready?: boolean }>();
+const props = defineProps<{ parameters: ModelParameters; productType: ProjectInfo['productType']; ready?: boolean }>();
 defineEmits<{
   parameter: [key: ParameterKey, value: string | boolean, input?: HTMLInputElement];
 }>();
@@ -14,6 +15,9 @@ const otherFields = [
   'cols', 'pitchEnd', 'pitch', ...TIE_TYPE_FIELDS.map(field => field.key),
 ];
 const commonFields = PARAMS.filter(item => !item.key || !otherFields.includes(item.key));
+const visibleTieFields = computed(() => TIE_TYPE_FIELDS.filter(
+  field => props.productType !== 112 || field.key !== 'braceTieEnabled',
+));
 </script>
 
 <template>
@@ -25,7 +29,7 @@ const commonFields = PARAMS.filter(item => !item.key || !otherFields.includes(it
       <div class="prow tie-types" role="group" aria-labelledby="tie-types-label">
         <span id="tie-types-label" class="pl">拉杆类型</span>
         <div class="tie-options">
-          <parameter-field v-for="field in TIE_TYPE_FIELDS" :key="field.key" :definition="field"
+          <parameter-field v-for="field in visibleTieFields" :key="field.key" :definition="field"
             :parameters="parameters" :disabled="!ready" @change="(...args) => $emit('parameter', ...args)" />
         </div>
       </div>
