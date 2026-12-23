@@ -1,6 +1,6 @@
 import type { LayoutMember, LayoutPreset, ModelParameters, ProjectInfo, SharedParameters, MaterialKey } from './design-types.ts';
-import { PURLIN_ACCESSORY_KEYS, SECTION_LABEL } from '../config/catalogs.ts';
-import { getLayoutParameters, splitDrawingPreset, type StoredDrawingPreset, type StoredLayout } from './model-parameters.ts';
+import { BEAM_TIE_SECTION_LIB, PURLIN_ACCESSORY_KEYS, SECTION_LABEL } from '../config/catalogs.ts';
+import { getLayoutParameters, splitDrawingPreset, withLayoutDefaults, type StoredDrawingPreset, type StoredLayout } from './model-parameters.ts';
 import { getDefaultPileSection, getSectionSpec, isMemberKey } from './specs/section-spec.ts';
 import { reconcileLayout, updateBraceConnector } from './parameter-rules.ts';
 import { getPurlinDimensions } from './solve.ts';
@@ -42,7 +42,12 @@ function normalizeLayout(stored: StoredLayout, sharedParameters: SharedParameter
     }
     defaults.set(normalizedMembers[pile], initial);
   }
-  const normalized = { ...layout, members: normalizedMembers };
+  // 旧排布的圆钢规格由 Φ10 改名为 M10，保留已选材质。
+  const { beamTie } = normalizedMembers;
+  if (!beamTie.section) beamTie.section = BEAM_TIE_SECTION_LIB[0];
+  else if (beamTie.section === 'Φ10') beamTie.section = 'M10';
+  if (members?.beamTie?.material == null && legacyMaterials.beamTie == null) beamTie.material = 'Q235B';
+  const normalized = { ...withLayoutDefaults(layout), members: normalizedMembers };
   updateBraceConnector(normalized, sharedParameters);
   return normalized;
 }

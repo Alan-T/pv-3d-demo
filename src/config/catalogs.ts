@@ -59,6 +59,8 @@ export const TIE_SECTION_LIB: string[] = [
   'C59*39*8*1.6',
   'C60*40*10*1.6',
 ];
+// 斜梁拉杆为实心圆钢，按螺纹公称直径命名，材质由排布单独保存。
+export const BEAM_TIE_SECTION_LIB: string[] = ['M10'];
 // 檩托：立边高*底边宽*厚度*长度（mm）。
 export const PURLIN_CLIP_SPECS = ['L100*63*6.0*50', 'L90*56*5.0*50', 'L75*50*5.0*50'];
 // 斜撑连接板：单块板的宽*高*厚（mm）。分装时每侧用一块单面板。
@@ -87,7 +89,7 @@ export const PURLIN_CONNECTOR_SPECS = [
 export const SECTION_LABEL = {
   postF: '前立柱', postR: '后立柱', pileF: '前桩', pileR: '后桩', beam: '斜梁',
   braceF: '前斜撑', braceR: '后斜撑', braceOF: '前外斜撑', braceOR: '后外斜撑',
-  purlin: '檩条', postTie: '立柱拉杆', purlinTie: '檩条拉杆',
+  purlin: '檩条', postTie: '立柱拉杆', beamTie: '斜梁拉杆', purlinTie: '檩条拉杆',
 } satisfies Record<MemberKey, string>;
 export const PURLIN_ACCESSORY_KEYS: PurlinAccessory[] = ['purlinClip', 'purlinConnector'];
 export const MATERIAL_GRADE_OPTIONS = ['S350GD', 'S420GD', 'S450GD', 'S550GD', 'Q235B'];

@@ -1,23 +1,38 @@
 import { BRACE_JOINT } from './brace-connector-spec.ts';
 import { MODULE_MOUNTING } from '../../config/engineering-rules.ts';
 
+/** 六角螺母的公称对边和高度（mm），螺栓和圆钢拉杆按公称直径共用。 */
+export const NUT_DIMENSIONS = {
+  8: { acrossFlats: 13, nutHeight: 6.5 },
+  10: { acrossFlats: 17, nutHeight: 8 },
+  12: { acrossFlats: 18, nutHeight: 10.8 },
+  16: { acrossFlats: 24, nutHeight: 14.8 },
+} as const;
+
+export function getNutDimensions(diameter: number) {
+  const size = NUT_DIMENSIONS[diameter as keyof typeof NUT_DIMENSIONS];
+  if (!size) throw new Error(`未配置 M${diameter} 螺母尺寸`);
+  return size;
+}
+
 /** 标准外六角螺栓及配套件的建模尺寸，单位 mm。 */
 export const BOLT_DIMENSIONS = {
   16: {
-    washerRadius: 15, washerThickness: 3, acrossFlats: 24, nutHeight: 14.8, headHeight: 10,
+    ...NUT_DIMENSIONS[16], washerRadius: 15, washerThickness: 3, headHeight: 10,
     spring: { innerRadius: 8.1, outerRadius: 12.2, thickness: 4 },
   },
   12: {
-    washerRadius: 12, washerThickness: 2.5, acrossFlats: 18, nutHeight: 10.8, headHeight: 7.5,
+    ...NUT_DIMENSIONS[12], washerRadius: 12, washerThickness: 2.5, headHeight: 7.5,
     spring: { innerRadius: 6.1, outerRadius: 9.2, thickness: 3.1 },
   },
   8: {
-    washerRadius: 8, washerThickness: 1.6, acrossFlats: 13, nutHeight: 6.5, headHeight: 5.3,
+    ...NUT_DIMENSIONS[8], washerRadius: 8, washerThickness: 1.6, headHeight: 5.3,
     spring: { innerRadius: 4.1, outerRadius: 6.35, thickness: 2 },
   },
 } as const;
 
-export const M8_SOCKET_HEAD = { diameter: 13, height: 8, acrossFlats: 6, recessDepth: 4, chamfer: 0.6 } as const;
+export const FASTENER_CHAMFER = 0.6; // 螺栓头外沿、螺杆末端和螺母两端的倒角（mm）
+export const M8_SOCKET_HEAD = { diameter: 13, height: 8, acrossFlats: 6, recessDepth: 4 } as const;
 export const SERRATED_WASHER = { thickness: 0.6, radialClearance: 0.4 } as const;
 
 export interface FastenerSpec {

@@ -99,6 +99,13 @@ export function createParameterEditor(context: RuntimeContext, { currentDrawing,
     scheduleBuild();
   }
 
+  function changeBeamTieBay(index: number, enabled: boolean) {
+    const selected = getBuiltState().layout.bays.map((_, bay) => parameters.beamTieSpans[bay] ?? 0);
+    selected[index] = Number(enabled);
+    parameters.beamTieSpans = selected;
+    scheduleBuild();
+  }
+
   function changePurlinTieBay(index: number, enabled: boolean) {
     const selected = [...parameters.purlinTieSpans];
     selected[index] = Number(enabled);
@@ -108,6 +115,6 @@ export function createParameterEditor(context: RuntimeContext, { currentDrawing,
 
   return {
     changeParameter, changeSection, changeMaterialGrade, changePurlinCutLengths, resetPurlinCutLengths,
-    changePostTieMode, changePostTieBay, changePurlinTieBay,
+    changePostTieMode, changePostTieBay, changeBeamTieBay, changePurlinTieBay,
   };
 }

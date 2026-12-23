@@ -1,16 +1,18 @@
 import { fastenerLabel } from '../domain/specs/fastener-spec.ts';
+import { BEAM_TIE_GASKET, getBeamTieEnd } from '../domain/specs/beam-tie-spec.ts';
 import { TIE_RULES } from '../config/engineering-rules.ts';
 import type { MemberSections } from '../domain/design-types.ts';
 import type { EWLayout, Solution } from '../domain/solve.ts';
 import type { PostTieRow } from '../domain/post-tie-layout.ts';
+import type { BeamTies } from '../domain/beam-tie-layout.ts';
 import type { PurlinTies } from '../domain/purlin-tie-layout.ts';
 import type { TieJointSpec } from '../model/joint-view-types.ts';
 
-type TieLayout = EWLayout & { postTies: PostTieRow[]; purlinTies: PurlinTies };
-type TieSections = Pick<MemberSections, 'postF' | 'postR' | 'postTie' | 'purlinTie' | 'purlin'>;
+type TieLayout = EWLayout & { postTies: PostTieRow[]; beamTies?: BeamTies; purlinTies: PurlinTies };
+type TieSections = Pick<MemberSections, 'postF' | 'postR' | 'postTie' | 'beam' | 'beamTie' | 'purlinTie' | 'purlin'>;
 
 import { Matrix4, Plane, Vector3 } from 'three';
-import { MM, ewMatrix } from '../model/geometry/core.ts';
+import { MM, V, ewMatrix } from '../model/geometry/core.ts';
 
 const number = (value: number) => String(Math.round(value * 10) / 10);
 const tieBolt = (kind: 'postTie' | 'purlinTie') => `${fastenerLabel(kind)} 外六角（双平垫＋弹垫）`;
@@ -63,6 +65,55 @@ function postTieSpec(row: PostTieRow | undefined, sections: TieSections, rearSid
   };
 }
 
+// 取最西安装跨的西端，从腹板外侧看，避开 C 型钢卷边和相邻跨的另一组杆端。
+function beamTieSpec(solution: Solution, layout: TieLayout, sections: TieSections, high: boolean): TieJointSpec | null {
+  const rods = layout.beamTies?.rods;
+  if (!rods?.length) return null;
+  const bay = Math.min(...rods.map(rod => rod.bay));
+  const rod = rods.find(rod => rod.bay === bay && (rod.start.along > rod.end.along) === high);
+  if (!rod) return null;
+
+  const { beam, beamTie, postF } = sections;
+  const { start, end, height, edge, holeDistance } = rod;
+  const { c, s } = solution;
+  const point = solution.along(start.along);
+  const up = new Vector3(-s, c, 0);
+  const center = V(point.x, point.y, start.z).addScaledVector(up, height * MM);
+  // 局部 +X 指向梁低端，+Z 指向西侧。与杆件共用顺坡变换，腹板偏移保持不变。
+  const frame = new Matrix4().makeBasis(new Vector3(-c, -s, 0), up, new Vector3(0, 0, -1)).setPosition(center);
+  const matrix = ewMatrix(layout.ew).setPosition(0, 0, (postF.f + beam.t) * MM / 2).multiply(frame);
+  const ax = (end.along - start.along) / holeDistance, az = (end.z - start.z) / holeDistance;
+  const labelSide = high ? 1 : -1;
+  const { flatWasher, springWasher } = TIE_RULES.beamTie;
+  const fitting = getBeamTieEnd(beamTie.d);
+  const face = beam.t / (2 * layout.ew.ca * az);
+  const flatCenter = face + fitting.flatStart + flatWasher.thickness / 2;
+  const springCenter = face + fitting.springStart + springWasher.thickness / 2;
+  const nutCenter = face + (fitting.nutStart + fitting.end) / 2;
+  // 扇形垫片指向远离杆端的折边，大平垫指向靠近标注侧的外缘，避开相邻引线。
+  const shoulder = labelSide * BEAM_TIE_GASKET.radius / 2;
+  const flatOffset = labelSide * flatWasher.outerRadius * Math.cos(Math.PI / 8);
+  const springOffset = labelSide * springWasher.outerRadius * Math.cos(Math.PI / 6);
+  const tip = (face + fitting.end + edge) / 2;
+  const endX = edge * ax;
+  const top = beam.d / 2 - height;
+  return {
+    matrix, bay, endAllowance: edge, labelSide, anchorX: labelSide * 95, zl: 12,
+    isoDirection: [high ? -.45 : -.55, .85, 1],
+    arrowLength: 5,
+    leaders: [
+      [labelSide * 42, top - 14, 82, `斜梁 ${beam.name} · 第${bay + 1}跨西端`, beam.t / 2],
+      [face * ax + shoulder, BEAM_TIE_GASKET.height / 2, 49, `扇形垫片 ${BEAM_TIE_GASKET.spec}`, face * az + BEAM_TIE_GASKET.radius / 2],
+      [flatCenter * ax + flatOffset * az, flatWasher.outerRadius * Math.sin(Math.PI / 8), 18, '大平垫', flatCenter * az - flatOffset * ax],
+      [springCenter * ax + springOffset * az, -springWasher.outerRadius / 2, -13, '弹垫', springCenter * az - springOffset * ax],
+      [nutCenter * ax, -fitting.acrossFlats / 2, -44, `M${beamTie.d} 螺母 × ${fitting.nutCount}`, nutCenter * az],
+      [tip * ax, 0, -75, `${beamTie.name} 圆钢拉杆`, tip * az],
+    ],
+    lines: [],
+    clipBox: [Math.min(-95, endX - 10), Math.max(95, endX + 10), -55, Math.max(82, top), -beam.f - 5, edge * az + 10],
+  };
+}
+
 function purlinTieSpec(solution: Solution, layout: TieLayout, sections: TieSections, rear: boolean): TieJointSpec | null {
   const ties = layout.purlinTies;
   if (!ties?.rods.length || !solution.purlins.length) return null;
@@ -102,6 +153,7 @@ export function createTieJointSpecs(solution: Solution, layout: TieLayout, secti
   return {
     // 立柱拉杆两侧统一查看后排：前侧为前翼缘的拉杆，后侧为后翼缘的拉杆。
     postTie: [false, true].map(rearSide => postTieSpec(rearPostTies, sections, rearSide)),
+    beamTie: [false, true].map(high => beamTieSpec(solution, layout, sections, high)),
     purlinTie: [false, true].map(rear => purlinTieSpec(solution, layout, sections, rear)),
   };
 }

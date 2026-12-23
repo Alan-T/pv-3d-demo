@@ -1,11 +1,12 @@
-import type { LayoutPreset, MemberKey, MemberSections, NamedSection } from '../design-types.ts';
-import { SECTION_LABEL, SECTION_LIB, TIE_SECTION_LIB } from '../../config/catalogs.ts';
+import type { LayoutPreset, MemberKey, MemberSections, NamedSection, RoundBarSection } from '../design-types.ts';
+import { BEAM_TIE_SECTION_LIB, SECTION_LABEL, SECTION_LIB, TIE_SECTION_LIB } from '../../config/catalogs.ts';
 
 export function isMemberKey(key: string): key is MemberKey {
   return Object.hasOwn(SECTION_LABEL, key);
 }
 
 type PostSection = MemberSections['postF'];
+type CatalogSection = NamedSection | RoundBarSection;
 
 function parseChannel(name: string): PostSection | null {
   const match = /^C(\d+)\*(\d+)\*(\d+)\*(\d+(?:\.\d+)?)$/.exec(name);
@@ -15,10 +16,12 @@ function parseChannel(name: string): PostSection | null {
   return { type: 'C', name, d, f, l, t };
 }
 
-/** 从截面规格字符串（如 C90*55*20*3.0、L35*35*1.6）解析截面尺寸。 */
-export function parseSectionSpec(name: string): NamedSection {
+/** 从截面规格字符串（如 C90*55*20*3.0、L35*35*1.6、M10）解析截面尺寸。 */
+export function parseSectionSpec(name: string): CatalogSection {
   const channel = parseChannel(name);
   if (channel) return channel;
+  const round = /^M(\d+(?:\.\d+)?)$/.exec(name);
+  if (round && Number(round[1]) > 0) return { type: 'roundBar', name, d: Number(round[1]) };
   const lMatch = /^L(\d+)\*(\d+)\*([\d.]+)$/.exec(name);
   if (lMatch) {
     const [, d, f, t] = lMatch;
@@ -27,9 +30,13 @@ export function parseSectionSpec(name: string): NamedSection {
   throw new Error(`无效的截面规格：${name}`);
 }
 
-const isTie = (key: string) => key === 'postTie' || key === 'purlinTie';
-const postSections = SECTION_LIB.map(parseSectionSpec)
-  .filter((section): section is PostSection => section.type !== 'L');
+function sectionNames(key: string) {
+  if (key === 'beamTie') return BEAM_TIE_SECTION_LIB;
+  if (key === 'postTie' || key === 'purlinTie') return TIE_SECTION_LIB;
+  return SECTION_LIB;
+}
+
+const postSections = SECTION_LIB.map(parseChannel).filter(section => section !== null);
 
 /** 先按腹板选下一档，同档优先能套住立柱且尺寸接近的库存截面。 */
 export function getDefaultPileSection(post: PostSection): PostSection {
@@ -43,25 +50,28 @@ export function getDefaultPileSection(post: PostSection): PostSection {
     || Math.abs(a.l - post.l) - Math.abs(b.l - post.l))[0];
 }
 
-export function getSectionSpec(name: string, key?: string): NamedSection | null {
+export function getSectionSpec(name: string, key: 'beamTie'): RoundBarSection | null;
+export function getSectionSpec(name: string, key: Exclude<MemberKey, 'beamTie'>): NamedSection | null;
+export function getSectionSpec(name: string, key?: string): CatalogSection | null;
+export function getSectionSpec(name: string, key?: string): CatalogSection | null {
   // 早期图纸曾保存库外生成的 C 型钢桩，读取时保留其原始尺寸。
   if (key === 'pileF' || key === 'pileR') return parseChannel(name);
-  const exists = key ? (isTie(key) ? TIE_SECTION_LIB : SECTION_LIB).includes(name)
-    : SECTION_LIB.includes(name) || TIE_SECTION_LIB.includes(name);
+  const exists = key ? sectionNames(key).includes(name)
+    : SECTION_LIB.includes(name) || TIE_SECTION_LIB.includes(name) || BEAM_TIE_SECTION_LIB.includes(name);
   return exists ? parseSectionSpec(name) : null;
 }
 
-export function getSectionLibrary(key: string): NamedSection[] {
-  return (isTie(key) ? TIE_SECTION_LIB : SECTION_LIB).map(parseSectionSpec);
+export function getSectionLibrary(key: string): CatalogSection[] {
+  return sectionNames(key).map(parseSectionSpec);
 }
 
-/** 从本次排布的规格名取得建模尺寸，标准构件用 C 型截面，拉杆也可用 L 型。 */
+/** 按本次排布的构件类型和规格库取得建模尺寸。 */
 export function resolveMemberSections(members: LayoutPreset['members']): MemberSections {
   const keys = Object.keys(SECTION_LABEL) as MemberKey[];
   return Object.fromEntries(keys.map(key => {
     const name = members[key].section;
     const spec = getSectionSpec(name, key);
-    if (!spec || (spec.type === 'L' && !isTie(key))) {
+    if (!spec) {
       throw new Error(`${SECTION_LABEL[key]}截面不存在：${name}`);
     }
     return [key, spec];

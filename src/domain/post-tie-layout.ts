@@ -1,6 +1,9 @@
 import { FIX, TIE_RULES } from '../config/engineering-rules.ts';
 import type { ModelParameters } from './design-types.ts';
 import type { Solution, EWLayout } from './solve.ts';
+import { enabledTieSpans } from './tie-spans.ts';
+
+export { enabledTieSpans as enabledPostTieSpans };
 
 // 立柱拉杆计算，尺寸单位 mm。对应二维 TopView.vue 的 calculateXY / postBraceFL / postBraceBL。
 // 当前支架为直埋 C 型立柱，抱箍孔距为 0。
@@ -21,12 +24,6 @@ export function postTieHeights({ postLength, embed, strutHeight, slopeHeight = 0
   }
   return candidates.reduce((best, next) =>
     Math.abs(next.topOffset - targetTopOffset) < Math.abs(best.topOffset - targetTopOffset) ? next : best);
-}
-
-export function enabledPostTieSpans(mode: string, selected: number[], count: number) {
-  return Array.from({ length: count }, (_, index) =>
-    mode === 'all' || (mode === 'ends' && (index === 0 || index === count - 1)) ||
-    (mode === 'custom' && selected?.[index] === 1));
 }
 
 // 每一排、每一跨单独比较一对拉杆。边界±100mm包含在可共用平地料长的范围内。
@@ -57,7 +54,7 @@ export function calculatePostTies(parameters: ModelParameters, solution: Solutio
     const { minEdgeClearance } = TIE_RULES.postTie;
     const valid = heights.topOffset >= minEdgeClearance && bottom >= (rear ? solution.gR : 0) + minEdgeClearance;
     const mode = parameters.postTieEnabled ? parameters[`postTie${key}`] : 'none';
-    const enabled = enabledPostTieSpans(mode, parameters[`postTieSpans${key}`], frameZPositions.length - 1);
+    const enabled = enabledTieSpans(mode, parameters[`postTieSpans${key}`], frameZPositions.length - 1);
     const rods = [];
     for (let bay = 0; bay < enabled.length; bay++) {
       if (!enabled[bay] || !valid) continue;

@@ -1,5 +1,5 @@
 import type { ModelParameters } from '../domain/design-types.ts';
-import type { ViewName, JointType } from '../model/joint-view-types.ts';
+import { isTieJoint, type ViewName, type JointType } from '../model/joint-view-types.ts';
 import type { DrawingLayout } from '../domain/layout-variants.ts';
 import { createRuntimeContext, type RuntimeContext, type RuntimeState } from '../viewer/runtime-context.ts';
 import { createSceneController, type SceneController } from '../viewer/scene.ts';
@@ -132,7 +132,7 @@ export function createDesigner({ canvas, stage, editor, onUpdate, onReady, onErr
     state.jointType = type;
     state.jointSel = side;
     const next = state.view.startsWith('joint') ? state.view
-      : ['mod', 'side', 'splice', 'postTie', 'purlinTie'].includes(state.jointType) ? 'joint-iso' : 'joint-elev';
+      : isTieJoint(type) || ['mod', 'side', 'splice'].includes(type) ? 'joint-iso' : 'joint-elev';
     selectView(next);
   }
 

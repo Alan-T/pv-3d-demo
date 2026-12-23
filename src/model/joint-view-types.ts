@@ -1,15 +1,18 @@
 import type { Matrix4 } from 'three';
 
 export type ViewName = '3d' | 'side' | 'front' | 'top' | 'normal' | 'joint-elev' | 'joint-iso';
-export type TieJointType = 'postTie' | 'purlinTie';
+export const TIE_JOINT_TYPES = ['postTie', 'beamTie', 'purlinTie'] as const;
+export type TieJointType = typeof TIE_JOINT_TYPES[number];
 type PlanarJointType = 'foot' | 'top' | 'btop' | 'clip' | 'mod' | 'side' | 'splice';
 export type JointType = PlanarJointType | TieJointType;
+export const isTieJoint = (type: JointType): type is TieJointType => TIE_JOINT_TYPES.some(key => key === type);
 
 /** 引线起点和标签标高均以 mm 表示；elevationTip 是正视图专用的三维起点。 */
 type Leader = [x: number, y: number, labelY: number, text: string, z?: number, elevationTip?: [number, number, number]];
 /** 普通节点在榀平面标注，拉杆节点在自身局部 XY 平面标注；坐标和标注偏移均为 mm。 */
 interface JointAnnotations {
   anchorX: number;
+  arrowLength?: number;
   /** 引线文字在左侧取 -1，在右侧取 1。 */
   labelSide: number;
   z?: number;

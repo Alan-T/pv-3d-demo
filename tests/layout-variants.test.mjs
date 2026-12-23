@@ -3,11 +3,12 @@ import { test } from 'node:test';
 import * as THREE from 'three';
 import { PRESETS, SECTION_LABEL } from '../src/config.ts';
 import { getPresetParameters, splitDrawingPreset } from '../src/domain/model-parameters.ts';
-import { resolveMemberSections } from '../src/domain/specs/section-spec.ts';
+import { findSection, getSectionLibrary, getSectionSpec, resolveMemberSections } from '../src/domain/specs/section-spec.ts';
 import { BRACE_JOINT, braceConnectorPlates, parseBraceConnectorSpec } from '../src/domain/specs/brace-connector-spec.ts';
 import { braceConnection } from '../src/domain/brace-layout.ts';
 import { MM } from '../src/model/geometry/core.ts';
 import { DrawingLayouts } from '../src/domain/layout-variants.ts';
+import { createLayoutController } from '../src/app/layout-controller.ts';
 import { BraceConnectorPart } from '../src/model/parts/brace-connector.ts';
 import { BoltsPart } from '../src/model/parts/bolts.ts';
 import { getPurlinClipSpec } from '../src/domain/specs/purlin-clip-spec.ts';
@@ -56,6 +57,70 @@ test('图纸各自保留排布列表；组件尺寸和倾角共享，东西向�
   assert.equal(PRESETS.A.layouts[0].cols, 26);
 });
 
+test('切换到 PHC 双立柱默认启用斜梁拉杆，手动多选后修改交易方式不覆盖选择', () => {
+  const parameters = getPresetParameters(PRESETS.A);
+  const state = { preset: 'A' };
+  const controller = createLayoutController({ parameters, state }, {
+    closeEdit() {}, rebuild() {}, publish() {},
+  });
+  const enabled = () => [parameters.postTieEnabled, parameters.beamTieEnabled];
+  assert.deepEqual(enabled(), [true, false]);
+  controller.applyProjectConditions('DDP', undefined, 113);
+  assert.deepEqual(enabled(), [false, true]);
+  parameters.postTieEnabled = true;
+  controller.applyProjectConditions('FOB');
+  assert.deepEqual(enabled(), [true, true]);
+  controller.applyPreset('B');
+  assert.deepEqual(enabled(), [false, true]);
+  controller.applyProjectConditions('FOB', undefined, 111);
+  assert.deepEqual(enabled(), [false, false]);
+  controller.applyProjectConditions('FOB', undefined, 112);
+  assert.deepEqual(enabled(), [true, false]);
+});
+
+test('斜梁拉杆仅使用 M10 实心圆钢，立柱和檩条拉杆仍使用型钢库', () => {
+  const section = { type: 'roundBar', name: 'M10', d: 10 };
+  assert.deepEqual(getSectionLibrary('beamTie'), [section]);
+  assert.deepEqual(findSection('beamTie', 'm10'), section);
+  assert.equal(getSectionSpec('M12', 'beamTie'), null);
+  for (const key of ['postTie', 'purlinTie']) {
+    assert.equal(getSectionSpec('M10', key), null);
+    assert.equal(getSectionSpec(PRESETS.A.layouts[0].members[key].section, 'beamTie'), null);
+  }
+});
+
+test('旧排布补全圆钢斜梁拉杆，复制后跨位和材质独立保存', () => {
+  const preset = structuredClone(PRESETS.A);
+  const stored = preset.layouts[0];
+  delete stored.beamTies;
+  delete stored.beamTieSpans;
+  delete stored.members.beamTie;
+  preset.layouts[1].members.beamTie = { section: 'Φ10', material: 'S420GD' };
+  const drawing = new DrawingLayouts(preset);
+  assert.deepEqual(drawing.layouts[1].members.beamTie, { section: 'M10', material: 'S420GD' });
+  const first = drawing.active;
+  assert.equal(first.beamTies, 'ends');
+  assert.deepEqual(first.beamTieSpans, []);
+  assert.deepEqual(first.members.beamTie, { section: 'M10', material: 'Q235B' });
+  assert.deepEqual(drawing.getModelParameters(), getPresetParameters(preset));
+  drawing.captureParameters({ beamTieEnabled: true, beamTies: 'custom', beamTieSpans: [1, 0, 1] });
+  drawing.setSection('beamTie', 'L35*35*1.6');
+  drawing.setMaterialGrade('beamTie', 'S450GD');
+  assert.equal(resolveMemberSections(first.members).beamTie.type, 'roundBar');
+  assert.deepEqual(first.members.postTie, stored.members.postTie);
+  drawing.add();
+  assert.deepEqual(drawing.active.beamTieSpans, [1, 0, 1]);
+  drawing.active.beamTieSpans[0] = 0;
+  drawing.setSection('beamTie', 'C60*40*10*1.6');
+  drawing.setMaterialGrade('beamTie', 'S350GD');
+  assert.deepEqual(drawing.active.members.beamTie, { section: 'M10', material: 'S350GD' });
+  drawing.select('1');
+  assert.deepEqual(drawing.getModelParameters().beamTieSpans, [1, 0, 1]);
+  assert.deepEqual(first.members.beamTie, { section: 'M10', material: 'S450GD' });
+  drawing.reset();
+  assert.deepEqual(drawing.getModelParameters(), getPresetParameters(preset));
+});
+
 test('复制排布独立保留自定义段长，重置后恢复各模板排布的分段', () => {
   for (const preset of Object.values(PRESETS)) {
     const drawing = new DrawingLayouts(preset);
@@ -92,7 +157,10 @@ test('所有预设排布按构件保存规格和材质，斜撑连接件保存�
       }
       assert.equal(layout.members.braceConnector.section, spec);
       for (const key of accessoryKeys) assert.equal(layout.members[key].material, 'Q235B');
-      for (const key of Object.keys(SECTION_LABEL)) assert.equal(layout.members[key].material, 'S420GD');
+      assert.equal(layout.members.beamTie.section, 'M10');
+      for (const key of Object.keys(SECTION_LABEL)) {
+        assert.equal(layout.members[key].material, key === 'beamTie' ? 'Q235B' : 'S420GD');
+      }
       assert.ok(!Object.hasOwn(layout, 'purlinClip'));
       assert.ok(!Object.hasOwn(layout, 'purlinConnector'));
     }
@@ -469,6 +537,7 @@ test('重置恢复被删除的模板排布、原始顺序和套数，并选中�
   const expectedFirst = {
     ...emptyAccessories, tilt: 25, maxPurlin: 9000, pilePostSegmented: false, cols: 29, pitch: 2500, offset: 11,
     braceTieEnabled: false, postTieEnabled: true, beamTieEnabled: false,
+    beamTies: 'ends', beamTieSpans: [],
   };
   assert.deepEqual(getPresetParameters(preset), expectedFirst);
   assert.deepEqual(getPresetParameters(preset, drawing.active), expectedFirst);

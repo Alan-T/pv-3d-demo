@@ -15,7 +15,7 @@ defineEmits<{
 
 const displays: [keyof DesignerSnapshot['display'], string, string?][] = [
   ['dims', '尺寸标注'], ['buried', '埋地部分'], ['modules', '光伏组件'],
-  ['postTies', '立柱拉杆'], ['purlinTies', '檩条拉杆'],
+  ['postTies', '立柱拉杆'], ['beamTies', '斜梁拉杆'], ['purlinTies', '檩条拉杆'],
   ['shadows', '显示投影', '显示模型在地面和构件上的投影阴影'],
   ['bolts', '连接件', '螺栓、斜撑连接板、檩托、压块'], ['drawingColors', '按图纸配色'],
 ];

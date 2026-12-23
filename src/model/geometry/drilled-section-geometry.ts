@@ -1,8 +1,10 @@
 import type { Section, ChannelSection } from '../../domain/design-types.ts';
 import { TIE_RULES } from '../../config/engineering-rules.ts';
 import { MM } from './core.ts';
-type Hole = { y: number; z: number };
 import * as THREE from 'three';
+
+type Hole = { y: number; z: number; halfLength?: number };
+export type WebHole = { height: number; along: number; halfLength: number };
 
 const shape = (points: [number, number][]) => new THREE.Shape(points.map(([x,y]) => new THREE.Vector2(x*MM,y*MM)));
 const extrude = (outline: THREE.Shape | THREE.Shape[], depth: number) => new THREE.ExtrudeGeometry(outline,{depth:depth*MM,bevelEnabled:false,curveSegments:24});
@@ -10,8 +12,12 @@ const extrude = (outline: THREE.Shape | THREE.Shape[], depth: number) => new THR
 // 只在安装孔附近细分板面，避免孔边的小圆弧和数米外的端点组成狭长三角形。
 function drilledPlate(y0: number, y1: number, length: number, thickness: number, holes: Hole[], radius: number) {
   const regions: { start: number; end: number; holes: Hole[] }[] = [];
-  for (const hole of [...holes].sort((a, b) => a.z - b.z)) {
-    const start = Math.max(0, hole.z - 2 * radius), end = Math.min(length, hole.z + 2 * radius);
+  // 相邻跨榀距不同时，同一孔位上下两孔的投影长度也不同，按窗口左端合并。
+  const windows = holes.map(hole => {
+    const margin = 2 * (hole.halfLength ?? radius);
+    return { hole, start: Math.max(0, hole.z - margin), end: Math.min(length, hole.z + margin) };
+  }).sort((a, b) => a.start - b.start);
+  for (const { hole, start, end } of windows) {
     const previous = regions.at(-1);
     if (previous && previous.end >= start) {
       previous.end = Math.max(previous.end, end);
@@ -22,10 +28,10 @@ function drilledPlate(y0: number, y1: number, length: number, thickness: number,
   function addStrip(start: number, end: number, openings: Hole[] = []) {
     if (start >= end) return;
     const outline = shape([[y0,start], [y1,start], [y1,end], [y0,end]]);
-    for (const {y, z} of openings) {
-      const circle = new THREE.Path();
-      circle.absarc(y * MM, z * MM, radius * MM, 0, Math.PI * 2, true);
-      outline.holes.push(circle);
+    for (const { y, z, halfLength = radius } of openings) {
+      const hole = new THREE.Path();
+      hole.absellipse(y * MM, z * MM, radius * MM, halfLength * MM, 0, Math.PI * 2, true, 0);
+      outline.holes.push(hole);
     }
     outlines.push(outline);
     if (start > 0) seams.add(Math.fround(start * MM));
@@ -101,11 +107,13 @@ export function createDrilledPurlinGeometry(section: ChannelSection, length: num
   ],length);
 }
 
-// C 型拉杆在腹板中线开孔；输出仍使用标准 C 截面的局部坐标。
-export function createDrilledChannelWebGeometry(section: ChannelSection, length: number, holePositions: number[], radius: number = TIE_RULES.purlinTie.holeRadius) {
+// 数值孔位表示 C 型拉杆的腹板中线圆孔；斜梁孔位另指定高度及沿梁方向的半长。
+export function createDrilledChannelWebGeometry(section: ChannelSection, length: number, holePositions: (number | WebHole)[], radius: number = TIE_RULES.purlinTie.holeRadius) {
   const { d, f, l, t } = section, h = d / 2;
   // 二维轮廓的第二轴对应杆件长度，拉伸方向转到腹板厚度方向 y。
-  const web = drilledPlate(-h, h, length, t, holePositions.map(z => ({ y: 0, z })), radius);
+  const holes = holePositions.map(hole => typeof hole === 'number' ? { y: 0, z: hole }
+    : { y: hole.height, z: hole.along, halfLength: hole.halfLength });
+  const web = drilledPlate(-h, h, length, t, holes, radius);
   web.rotateX(Math.PI / 2).translate(0, t * MM, 0);
   return unitLength([
     web,

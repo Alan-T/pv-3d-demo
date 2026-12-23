@@ -16,6 +16,7 @@ const visibleMemberKeys = computed(() => (Object.keys(SECTION_LABEL) as MemberKe
   if (key === 'pileF' || key === 'pileR') return hasSegmentedPiles(props.snapshot.parameters);
   if (key === 'braceOF' || key === 'braceOR') return !!props.snapshot.parameters.outer;
   if (key === 'postTie') return !!props.snapshot.parameters.postTieEnabled;
+  if (key === 'beamTie') return !!props.snapshot.parameters.beamTieEnabled;
   return true;
 }));
 const braceSpec = computed(() => {
@@ -41,7 +42,8 @@ const materialSelect = useEditableSelects<MaterialKey>('grade', key => props.lay
     <div id="sections">
       <div v-for="key in visibleMemberKeys" :key="key" class="prow spec-row">
         <label class="pl" :for="`section-${key}`">{{ SECTION_LABEL[key] }}</label>
-        <section-select :member="key" :value="layout.members[key].section" :label="SECTION_LABEL[key]" :disabled="disabled"
+        <section-select :member="key" :value="layout.members[key].section" :material="layout.members[key].material"
+          :label="SECTION_LABEL[key]" :disabled="disabled"
           @change="$emit('section', key, $event)" />
         <tiny-select v-bind="materialSelect(key, `${SECTION_LABEL[key]}材质`, MATERIAL_GRADE_OPTIONS)" :disabled="disabled"
           :title="layout.members[key].material || '输入材质牌号'" size="mini" tabindex="0" placeholder="未指定"

@@ -2,7 +2,9 @@ import { getMaxPurlinLength } from './purlin-cut.ts';
 import type { DrawingPreset, LayoutMember, LayoutSettings, MaterialKey, ModelParameters, ProjectInfo, PurlinAccessory, TieTypeKey } from './design-types.ts';
 
 // 加载旧图纸时，同时接受独立的规格、材质表及顶层的檩条附件规格。
-export type StoredLayout = LayoutSettings & Partial<Record<PurlinAccessory, string>> & {
+type OptionalLayoutKeys = 'beamTies' | 'beamTieSpans';
+type StoredLayoutSettings = Omit<LayoutSettings, OptionalLayoutKeys> & Partial<Pick<LayoutSettings, OptionalLayoutKeys>>;
+export type StoredLayout = StoredLayoutSettings & Partial<Record<PurlinAccessory, string>> & {
   quantity: number;
   members?: Partial<Record<MaterialKey, Partial<LayoutMember>>>;
   sections?: Partial<Record<MaterialKey | 'braceConnectorF' | 'braceConnectorR', string>>;
@@ -14,17 +16,18 @@ export type StoredDrawingPreset<T extends StoredLayout = StoredLayout> =
   Omit<DrawingPreset, 'layouts' | OptionalDrawingKeys> & Partial<Pick<DrawingPreset, OptionalDrawingKeys>> & { layouts: T[] };
 
 // 早期模板省略产品类型，沿用原有双立柱的拉杆布置。
-export function defaultPostTieEnabled(productType: ProjectInfo['productType'] = 112) {
-  return productType === 112;
+export function defaultTieTypes(productType: ProjectInfo['productType'] = 112) {
+  return { postTieEnabled: productType === 112, beamTieEnabled: productType === 113 };
 }
 
 // 项目信息表单和三维模型分别读取当前图纸的默认值。
 export function splitDrawingPreset<T extends StoredLayout>(preset: StoredDrawingPreset<T>) {
+  const ties = defaultTieTypes(preset.productType);
   const {
     number, version, name, customer, productType, tradeTerm, country, longitude, latitude,
     designStandard, designMethod, terrainCategory, buildingCategory, windSpeed, snowPressure,
     elevation, airDensity, designLife, corrosivityCategory, layouts, pilePostSegmented = false,
-    braceTieEnabled = false, postTieEnabled = defaultPostTieEnabled(productType), beamTieEnabled = false, ...sharedParameters
+    braceTieEnabled = false, postTieEnabled = ties.postTieEnabled, beamTieEnabled = ties.beamTieEnabled, ...sharedParameters
   } = preset;
   const projectInfo: ProjectInfo = {
     number, version, name, customer, productType, tradeTerm, country, longitude, latitude,
@@ -41,10 +44,14 @@ export function splitDrawingPreset<T extends StoredLayout>(preset: StoredDrawing
   };
 }
 
+export function withLayoutDefaults<T extends StoredLayoutSettings>(settings: T) {
+  return { ...settings, beamTies: settings.beamTies ?? 'ends', beamTieSpans: settings.beamTieSpans ?? [] };
+}
+
 export function getLayoutParameters({ id, label, quantity, members, sections, materials, ...parameters }:
   StoredLayout & { id?: string; label?: string }) {
   return {
-    ...parameters,
+    ...withLayoutDefaults(parameters),
     purlinClip: members?.purlinClip?.section ?? sections?.purlinClip ?? parameters.purlinClip ?? '',
     purlinConnector: members?.purlinConnector?.section ?? sections?.purlinConnector ?? parameters.purlinConnector ?? '',
   };

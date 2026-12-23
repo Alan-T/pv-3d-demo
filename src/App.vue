@@ -140,6 +140,7 @@ async function toggleSheet() {
       @purlin-cut-lengths="(lengths, done) => done(designer.changePurlinCutLengths(lengths))"
       @reset-purlin-cut="done => done(designer.resetPurlinCutLengths())"
       @post-mode="(...args) => designer.changePostTieMode(...args)" @post-bay="(...args) => designer.changePostTieBay(...args)"
+      @beam-bay="(...args) => designer.changeBeamTieBay(...args)"
       @purlin-bay="(...args) => designer.changePurlinTieBay(...args)" @display="(...args) => designer.changeDisplay(...args)"
       @toggle-sheet="toggleSheet" />
     <div class="layout-bar">

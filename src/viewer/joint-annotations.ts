@@ -30,8 +30,8 @@ export function createJointAnnotationRenderer(context: RuntimeContext, graphics:
     });
   }
 
-  function addLeader(segments: DimensionSet, tip: THREE.Vector3, anchor: THREE.Vector3) {
-    const axis = anchor.clone().sub(tip).normalize().multiplyScalar(0.012);
+  function addLeader(segments: DimensionSet, tip: THREE.Vector3, anchor: THREE.Vector3, arrowLength = 12) {
+    const axis = anchor.clone().sub(tip).normalize().multiplyScalar(arrowLength * MM);
     const wing = new V3(-axis.y, axis.x, 0).multiplyScalar(0.4);
     segments.seg(tip, anchor);
     segments.seg(tip, tip.clone().add(axis).add(wing));
@@ -46,13 +46,13 @@ export function createJointAnnotationRenderer(context: RuntimeContext, graphics:
         // 正视和轴测分别指向螺栓头和螺母，两个视角共用一个文字精灵。
         for (const [view, viewTip] of [['joint-elev', V(...elevationTip)], ['joint-iso', tip]] as const) {
           const arrow = new DimSet();
-          addLeader(arrow, viewTip, anchor);
+          addLeader(arrow, viewTip, anchor, spec.arrowLength);
           const group = arrow.finish(dimensionMaterials.line);
           group.userData.jointView = view;
           leaders.group.add(group);
         }
       } else {
-        addLeader(leaders, tip, anchor);
+        addLeader(leaders, tip, anchor, spec.arrowLength);
       }
       leaders.label(text, anchor, 'out', 13).userData.outside = {
         at: anchor,

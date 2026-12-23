@@ -11,6 +11,7 @@ interface PartDependencies {
   materials: Record<
     | 'purlinTie'
     | 'postTie'
+    | 'beamTie'
     | 'post'
     | 'pile'
     | 'buried'
@@ -63,6 +64,14 @@ export function createPartOptions({ sections, materials, connections, geometry, 
       section: sections.postTie,
       material: materials.postTie,
       createSectionGeometry,
+      track,
+    },
+    beamTie: {
+      section: sections.beamTie,
+      material: materials.beamTie,
+      gasketMaterial: materials.boltWasher,
+      springMaterial: materials.boltSpring,
+      nutMaterial: materials.boltNut,
       track,
     },
     frontPost: { ...post, section: sections.postF },

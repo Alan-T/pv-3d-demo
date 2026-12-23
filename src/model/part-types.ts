@@ -5,6 +5,7 @@ import type { getPurlinClipSpec } from '../domain/specs/purlin-clip-spec.ts';
 import type { getPurlinConnectorSpec } from '../domain/specs/purlin-connector-spec.ts';
 import type { calculatePurlinTies } from '../domain/purlin-tie-layout.ts';
 import type { calculatePostTies } from '../domain/post-tie-layout.ts';
+import type { BeamTies } from '../domain/beam-tie-layout.ts';
 import type { createPartOptions } from './part-options.ts';
 import type { BoltsPart } from './parts/bolts.ts';
 
@@ -19,7 +20,7 @@ export type BoltCollector = ReturnType<BoltsPart['collector']>;
 export interface BuildContext {
   P: ModelParameters;
   S: Solution;
-  layout: EWLayout & { purlinTies: PurlinTies };
+  layout: EWLayout & { purlinTies: PurlinTies; beamTies: BeamTies };
   bolts: BoltCollector;
   model: THREE.Group;
   buried: THREE.Group;

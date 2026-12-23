@@ -7,7 +7,7 @@ import { getClampSpec } from '../domain/specs/clamp-spec.ts';
 import FieldSelect from './FieldSelect.vue';
 import type { DesignerSnapshot } from '../app/designer-snapshot.ts';
 import type { PresetId } from '../domain/design-types.ts';
-import type { JointType, ViewName } from '../model/joint-view-types.ts';
+import { isTieJoint, type JointType, type ViewName } from '../model/joint-view-types.ts';
 const props = defineProps<{ snapshot: DesignerSnapshot; ready?: boolean }>();
 const clampSpec = computed(() => getClampSpec(props.snapshot.parameters.modT, props.snapshot.parameters.clampL));
 defineEmits<{ view: [name: ViewName]; joint: [kind: 'side' | 'type', value: JointType | number]; preset: [id: PresetId] }>();
@@ -24,12 +24,15 @@ const joints: [JointType, string, string][] = [
   ['mod', '檩条-组件', `查看相邻组件与檩条的连接。螺栓固定时缝两侧各用 1 颗 ${fastenerLabel('module')}，压块固定时缝上用 1 个中压块和 1 颗内六角螺栓。`],
   ['splice', '檩条-檩条', '预览实际檩条切割接头'],
   ['postTie', '立柱拉杆', `查看后排拉杆与立柱前后翼缘的连接。${fastenerLabel('postTie')} 外六角螺栓，两面平垫，螺母侧加弹垫。`],
+  ['beamTie', '斜梁拉杆', '查看圆钢穿过斜梁腹板后由扇形垫片、大平垫、弹垫和双螺母固定的节点'],
   ['purlinTie', '檩条拉杆', `正视查看檩条槽内的螺栓头，轴测查看拉杆下方的螺母。Ø${TIE_RULES.purlinTie.holeRadius * 2} 通孔，${fastenerLabel('purlinTie')} 外六角螺栓，两面平垫，螺母侧加弹垫。`],
 ];
+const visibleJoints = computed(() => joints.filter(([type]) => type !== 'beamTie' || props.snapshot.parameters.beamTieEnabled));
 
 function unavailableReason(type: JointType) {
   if (type === 'splice' && !props.snapshot.spliceAvailable) return '当前檩条没有切割接头或未选择有效连接件';
-  if (['postTie', 'purlinTie'].includes(type) && !props.snapshot.tieJointAvailable?.[type]?.some(Boolean)) {
+  if (isTieJoint(type) && !props.snapshot.tieJointAvailable?.[type]?.some(Boolean)) {
+    if (type === 'beamTie') return '当前未布置有效的斜梁拉杆';
     return type === 'postTie' ? '当前后排未布置有效的立柱拉杆' : '当前未布置檩条拉杆';
   }
   return '';
@@ -37,17 +40,19 @@ function unavailableReason(type: JointType) {
 
 function sideAvailable(side: number) {
   const type = props.snapshot.jointType;
-  return !['postTie', 'purlinTie'].includes(type) || !!props.snapshot.tieJointAvailable?.[type]?.[side];
+  return !isTieJoint(type) || !!props.snapshot.tieJointAvailable?.[type]?.[side];
 }
 
 /** 按节点类型给前后侧按钮显示不同的短标签，与其他节点的"前侧/后侧"保持一致的位置。 */
 function sideLabel(side: number) {
+  if (props.snapshot.jointType === 'beamTie') return side ? '高端' : '低端';
   if (props.snapshot.jointType === 'postTie') return side ? '后翼缘' : '前翼缘';
   if (props.snapshot.jointType === 'purlinTie') return side ? '高檩条' : '低檩条';
   return side ? '后侧' : '前侧';
 }
 
 function sideTitle(side: number) {
+  if (props.snapshot.jointType === 'beamTie') return `斜梁${side ? '高' : '低'}端的圆钢拉杆连接`;
   if (props.snapshot.jointType === 'postTie') {
     return `后排立柱拉杆${side ? '后翼缘' : '前翼缘'}连接${sideAvailable(side) ? '' : '：当前后排未生成有效拉杆'}`;
   }
@@ -58,12 +63,14 @@ function sideTitle(side: number) {
 }
 
 function elevTitle() {
+  if (props.snapshot.jointType === 'beamTie') return '正对斜梁腹板查看圆钢穿孔位置';
   if (props.snapshot.jointType === 'postTie') return '正对立柱翼缘，查看拉杆连接位置和尺寸';
   if (props.snapshot.jointType === 'purlinTie') return '正视查看檩条槽内的螺栓头';
   return '正对当前节点连接面，查看连接位置和尺寸';
 }
 
 function isoTitle() {
+  if (props.snapshot.jointType === 'beamTie') return '从斜梁腹板外侧上方查看扇形垫片、大平垫、弹垫和双螺母';
   if (props.snapshot.jointType === 'postTie') return '略偏一侧看，查看拉杆贴柱翼缘的螺栓和垫圈';
   if (props.snapshot.jointType === 'purlinTie') return '从下方轴测查看拉杆螺母和杆端';
   return '略偏一侧、偏上看，看得出螺栓和板厚';
@@ -87,9 +94,9 @@ function isoTitle() {
       <button v-for="[value, label, title] in views" :key="value" :data-view="value" :title="title" :disabled="!ready"
         :class="{ on: snapshot.view === value }" @click="$emit('view', value)">{{ label }}</button>
     </nav>
-    <nav class="views vgroup" aria-label="连接节点详图">
+    <nav class="views vgroup" :class="{ compact: snapshot.parameters.beamTieEnabled }" aria-label="连接节点详图">
       <span class="glabel">连接节点</span>
-      <button v-for="[value, label, title] in joints" :key="value" class="chip" :data-jtype="value"
+      <button v-for="[value, label, title] in visibleJoints" :key="value" class="chip" :data-jtype="value"
         :class="{ on: (snapshot.jointType === 'side' ? 'mod' : snapshot.jointType) === value }"
         :disabled="!ready || !!unavailableReason(value)"
         :title="unavailableReason(value) || title"
@@ -115,3 +122,8 @@ function isoTitle() {
     </nav>
   </header>
 </template>
+
+<style scoped>
+.vgroup.compact { column-gap: 3px; }
+.vgroup.compact button { padding-inline: 5px; }
+</style>

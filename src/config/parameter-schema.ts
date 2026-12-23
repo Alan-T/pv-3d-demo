@@ -15,6 +15,8 @@ export const PARAMETER_FIELDS: ParameterFieldConfig[] = [
     hint: '立边高 × 底边宽 × 厚度 × 长度（mm）' },
   { key: 'purlinTies', label: '檩条拉杆布置', type: 'select', options: [['none', '无'], ['all', '全部跨'], ['inner', '剔除首末跨'], ['custom', '自定义']],
     hint: `每跨中间一套，贯通所有檩条，两端各伸出 ${FIX.purlinTieEdge} mm；自定义可逐跨勾选` },
+  { key: 'beamTies', label: '斜梁拉杆', type: 'select', options: [['none', '无'], ['ends', '首末跨'], ['all', '全部跨'], ['custom', '自定义']],
+    hint: `每跨两根圆钢交叉布置，穿过斜梁下部腹板，距梁端各 ${FIX.beamTieInset} mm。每端依次安装扇形垫片、大平垫、弹垫和两颗 M10 螺母。` },
   { key: 'pileFoundationType', label: '桩基础类型', type: 'select', options: PILE_FOUNDATION_TYPES },
   { key: 'pilePostSegmented', label: '桩柱是否分段', type: 'bool',
     showWhen: { key: 'pileFoundationType', values: ['a', 'b'] } },
@@ -56,4 +58,4 @@ export const EXTRA_LIMITS: Record<string, [number, number]> = {
   embed: [800, 3000], modL: [1600, 2600], modW: [900, 1400], hole: [600, 2400],
 };
 
-export const DISPLAY_DEFAULTS = { dims: true, buried: true, modules: true, bolts: true, drawingColors: true, postTies: true, purlinTies: true, shadows: true };
+export const DISPLAY_DEFAULTS = { dims: true, buried: true, modules: true, bolts: true, drawingColors: true, postTies: true, beamTies: true, purlinTies: true, shadows: true };

@@ -2,6 +2,7 @@ import { DEFAULTS, PRESET_BENCHMARKS } from '../config/presets.ts';
 import { DrawingLayouts } from '../domain/layout-variants.ts';
 import type { calculatePostTies } from '../domain/post-tie-layout.ts';
 import { createReport } from '../domain/report.ts';
+import { TIE_JOINT_TYPES } from '../model/joint-view-types.ts';
 import { createRuntimeContext, type RuntimeContext } from '../viewer/runtime-context.ts';
 
 function describePostTieLengths({ rods, enabled }: ReturnType<typeof calculatePostTies>[number]) {
@@ -33,11 +34,14 @@ export function buildSnapshot(context: RuntimeContext, drawing: DrawingLayouts, 
     jointSel: state.jointSel,
     viewLocked,
     spliceAvailable: !!(layout?.cuts.positions.length && layout.purlinConnector),
-    tieJointAvailable: Object.fromEntries((['postTie', 'purlinTie'] as const).map(type =>
+    tieJointAvailable: Object.fromEntries(TIE_JOINT_TYPES.map(type =>
       [type, [0, 1].map(side => !!layout?.jointSpecs?.[type]?.[side])])),
     braceConnectorSpec: layout?.joints[0]?.specLabel ?? '',
     bayCount: layout ? layout.zs.length - 1 : 0,
     frameCount: layout?.frames ?? 0,
+    beamTieLengthDescription: layout?.beamTies.valid
+      ? `首末跨 ${layout.beamTies.endLength} mm · 中间跨 ${layout.beamTies.middleLength} mm`
+      : undefined,
     purlinTieCount: layout?.purlinTies.count ?? 0,
     purlinTieLength: layout?.purlinTies.count ? layout.purlinTies.length : null,
     purlinLength: layout?.purlinLen ?? 0,

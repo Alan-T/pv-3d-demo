@@ -2,6 +2,7 @@ import { createPartOptions } from '../model/part-options.ts';
 import { braceConnectorPlates } from '../domain/specs/brace-connector-spec.ts';
 import { createSectionGeometry, createSectionCapGeometry } from '../model/geometry/section-geometry.ts';
 import { createBracket } from '../model/bracket.ts';
+import { isTieJoint } from '../model/joint-view-types.ts';
 import type { MemberSections } from '../domain/design-types.ts';
 import { MM, ewPlace } from '../model/geometry/core.ts';
 import { solve, layoutEW } from '../domain/solve.ts';
@@ -56,7 +57,7 @@ export function createModel(context: RuntimeContext, scene: SceneController, mat
     state.groups = { ...groups, ground: buildGround(solution, layout) };
     dimensions.build();
     // 拉杆可能被取消布置或因高度不足而消失；只允许取景到实际生成的节点。
-    if (['postTie', 'purlinTie'].includes(state.jointType)) {
+    if (isTieJoint(state.jointType)) {
       const specs = layout.jointSpecs?.[state.jointType];
       if (!specs?.[state.jointSel]) {
         const availableSide = specs?.findIndex(Boolean) ?? -1;

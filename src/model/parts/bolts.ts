@@ -6,7 +6,10 @@ import {
 } from '../../domain/specs/fastener-spec.ts';
 import { CLAMP_PROFILE, getClampBoltSpec } from '../../domain/specs/clamp-spec.ts';
 import { V3, MM, instanced } from '../geometry/core.ts';
+import { createBoltShankGeometry, createHexHeadGeometry, createSocketRimGeometry } from '../geometry/bolt-geometry.ts';
+import { createNutGeometry } from '../geometry/nut-geometry.ts';
 import { createSerratedWasherGeometry } from '../geometry/serrated-washer-geometry.ts';
+import { createWasherGeometry } from '../geometry/washer-geometry.ts';
 import * as THREE from 'three';
 
 type ClampKind = 'clampMid' | 'clampSide';
@@ -35,58 +38,10 @@ function countBoltSets(batches: Record<string, BoltBatch>) {
   return counts;
 }
 
-/** 弹垫：开口在局部 x-y 平面的左上方，轴向起点 z0 和截面尺寸均为 mm。 */
-function createSpringWasherGeometry(sw: { innerRadius: number; outerRadius: number; thickness: number }, z0: number) {
-  const gap = 0.12;
-  const a0 = (3 * Math.PI) / 4 + gap;
-  const a1 = a0 + 2 * Math.PI - 2 * gap;
-  const s = new THREE.Shape();
-  s.absarc(0, 0, sw.outerRadius * MM, a0, a1, false);
-  s.absarc(0, 0, sw.innerRadius * MM, a1, a0, true);
-  const g = new THREE.ExtrudeGeometry(s, { depth: sw.thickness * MM, bevelEnabled: false, curveSegments: 32 });
-  return g.translate(0, 0, z0 * MM);
-}
-
-/** 内六角头的前半段：六角孔对边为 s，负 z 端为螺栓头顶面，外沿倒角 0.6 mm。 */
-function createSocketRimGeometry(diameter: number, s: number, depth: number, z0: number) {
-  const radius = (diameter * MM) / 2;
-  const hexRadius = (s * MM) / Math.sqrt(3);
-  const outline = new THREE.Shape();
-  const recess = new THREE.Path();
-  outline.absarc(0, 0, radius, 0, 2 * Math.PI, false);
-  for (let i = 0; i < 6; i++) {
-    const angle = (-i * Math.PI) / 3;
-    const x = hexRadius * Math.cos(angle);
-    const y = hexRadius * Math.sin(angle);
-    if (i === 0) recess.moveTo(x, y);
-    else recess.lineTo(x, y);
-  }
-  recess.closePath();
-  outline.holes.push(recess);
-
-  const rim = new THREE.ExtrudeGeometry(outline, { depth: depth * MM, steps: 2, curveSegments: 12, bevelEnabled: false });
-  const vertices = rim.getAttribute('position');
-  for (let i = 0; i < vertices.count; i++) {
-    const x = vertices.getX(i);
-    const y = vertices.getY(i);
-    const z = vertices.getZ(i);
-    if (z === 0 && Math.hypot(x, y) > hexRadius + 1e-8) {
-      const scale = (radius - M8_SOCKET_HEAD.chamfer * MM) / radius;
-      vertices.setXY(i, x * scale, y * scale);
-    } else if (Math.abs(z - (depth * MM) / 2) < 1e-8) {
-      vertices.setZ(i, M8_SOCKET_HEAD.chamfer * MM);
-    }
-  }
-  rim.computeVertexNormals();
-  return rim.translate(0, 0, z0 * MM);
-}
-
-/** 生成沿局部 z 的圆柱/棱柱几何体（r1 为 z1 端半径，不传则为等径柱）。 */
-function createCylinderGeometry(r: number, z0: number, z1: number, seg: number, r1?: number) {
-  const g = new THREE.CylinderGeometry((r1 === undefined ? r : r1) * MM, r * MM, (z1 - z0) * MM, seg);
-  g.rotateX(Math.PI / 2);
-  g.translate(0, 0, ((z0 + z1) / 2) * MM);
-  return g;
+/** 平垫和内六角头的圆柱段，范围沿局部 Z 轴。 */
+function createCylinderGeometry(r: number, z0: number, z1: number) {
+  return new THREE.CylinderGeometry(r * MM, r * MM, (z1 - z0) * MM, 24)
+    .rotateX(Math.PI / 2).translate(0, 0, (z0 + z1) * MM / 2);
 }
 
 /** 生成长圆孔二维形状。 */
@@ -113,6 +68,7 @@ export class BoltsPart {
   private readonly materials;
   private readonly track;
   private readonly standardKinds;
+  private readonly nutGeometries = new Map<string, THREE.BufferGeometry>();
   private readonly clampKinds: Record<number, Record<ClampKind, BoltPartPair[]>> = {};
 
   constructor({
@@ -148,29 +104,37 @@ export class BoltsPart {
     };
   }
 
+  // 夹紧厚度只影响螺栓头一侧，相同规格和垫圈叠厚的螺母共用几何体。
+  private nutGeometry(diameter: number, z0: number) {
+    const key = `${diameter}:${z0}`;
+    let geometry = this.nutGeometries.get(key);
+    if (!geometry) {
+      // 保持与外六角螺栓头相同的对边方向。
+      geometry = this.track(createNutGeometry(diameter, z0).rotateZ(-Math.PI / 2));
+      this.nutGeometries.set(key, geometry);
+    }
+    return geometry;
+  }
+
   private boltGeometry(
     spec: FastenerSpec, stack: number,
     { slot, socket, serratedHeadWasher }: { slot?: SlotOptions; socket?: boolean; serratedHeadWasher?: boolean } = {},
   ): BoltPartPair[] {
     const b = BOLT_DIMENSIONS[spec.diameter];
-    const hexR = b.acrossFlats / Math.sqrt(3);
     const shankRadius = spec.diameter / 2;
     const washer = spec.nutWasher ?? { radius: b.washerRadius, thickness: b.washerThickness };
-    const nut = washer.thickness + (spec.spring ? b.spring.thickness : 0);
-    const top = nut + b.nutHeight;
+    const nutStart = washer.thickness + (spec.spring ? b.spring.thickness : 0);
     const headWasherHeight = serratedHeadWasher ? 3 * SERRATED_WASHER.thickness : b.washerThickness;
     const back = -stack - (spec.headWasher ? headWasherHeight : 0);
-    const headHeight = socket ? M8_SOCKET_HEAD.height : b.headHeight;
-    const cyl = (r: number, z0: number, z1: number, seg: number, r1?: number) =>
-      this.track(createCylinderGeometry(r, z0, z1, seg, r1));
+    const cyl = (r: number, z0: number, z1: number) => this.track(createCylinderGeometry(r, z0, z1));
 
     const parts: BoltPartPair[] = [
-      [cyl(washer.radius, 0, washer.thickness, 24), this.materials.washer],
-      [cyl(hexR, nut, top, 6), this.materials.nut],
-      [cyl(shankRadius, socket ? back : back - headHeight, back + spec.length, 16), this.materials.steel],
+      [cyl(washer.radius, 0, washer.thickness), this.materials.washer],
+      [this.nutGeometry(spec.diameter, nutStart), this.materials.nut],
+      [this.track(createBoltShankGeometry(spec, back)), this.materials.steel],
       socket
-        ? [cyl(M8_SOCKET_HEAD.diameter / 2, back - headHeight + M8_SOCKET_HEAD.recessDepth, back, 24), this.materials.steel]
-        : [cyl(hexR, back - headHeight, back, 6), this.materials.steel],
+        ? [cyl(M8_SOCKET_HEAD.diameter / 2, back - M8_SOCKET_HEAD.height + M8_SOCKET_HEAD.recessDepth, back), this.materials.steel]
+        : [this.track(createHexHeadGeometry(spec.diameter, back)), this.materials.steel],
     ];
 
     if (spec.headWasher) {
@@ -183,18 +147,17 @@ export class BoltsPart {
         );
         geometry.translate(0, 0, back * MM);
       } else {
-        geometry = cyl(b.washerRadius, back, -stack, 24);
+        geometry = cyl(b.washerRadius, back, -stack);
       }
       parts.push([geometry, this.materials.washer]);
     }
 
     if (spec.spring) {
-      parts.push([this.track(createSpringWasherGeometry(b.spring, washer.thickness)), this.materials.spring]);
+      parts.push([this.track(createWasherGeometry(b.spring, 'spring', washer.thickness)), this.materials.spring]);
     }
 
     if (socket) {
-      const { diameter, acrossFlats, recessDepth } = M8_SOCKET_HEAD;
-      parts.push([this.track(createSocketRimGeometry(diameter, acrossFlats, recessDepth, back - headHeight)), this.materials.steel]);
+      parts.push([this.track(createSocketRimGeometry(back)), this.materials.steel]);
     }
 
     if (slot) {

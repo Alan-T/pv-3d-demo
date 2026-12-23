@@ -10,7 +10,7 @@ defineEmits<{
 }>();
 
 const otherFields = [
-  'purlinTies', 'purlinClip', 'purlinConnector', 'purlinCutMode', 'slopeEW', 'slopeNS', 'alongSlope',
+  'beamTies', 'purlinTies', 'purlinClip', 'purlinConnector', 'purlinCutMode', 'slopeEW', 'slopeNS', 'alongSlope',
   'cols', 'pitchEnd', 'pitch', ...TIE_TYPE_FIELDS.map(field => field.key),
 ];
 const commonFields = PARAMS.filter(item => !item.key || !otherFields.includes(item.key));

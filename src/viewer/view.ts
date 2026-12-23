@@ -11,7 +11,7 @@ import { tieJointClippingPlanes } from './tie-joint-spec.ts';
 import { projectedFrame, screenAxes, tieJointPose, type CameraPose } from './camera-framing.ts';
 
 import type { SectionRangeLayout } from '../model/bracket.ts';
-import type { PlanarJointSpec, JointType, TieJointType, ViewName } from '../model/joint-view-types.ts';
+import { isTieJoint, type PlanarJointSpec, type JointType, type TieJointType, type ViewName } from '../model/joint-view-types.ts';
 
 type SceneCamera = THREE.OrthographicCamera | THREE.PerspectiveCamera;
 type CameraFrame = { target: THREE.Vector3; distance: number; zoom: number };
@@ -28,7 +28,6 @@ type CameraTransition = {
 // 檩条-组件 / 中压块取组件缝两侧各 100；边压块取阵列东边往西 100 到檩条端头外。
 const LOCKED_VIEWS = new Set(['side', 'front', 'top', 'normal']);
 const FOLLOW_VIEWS = new Set(['normal', 'joint-elev', 'joint-iso']);
-const isTieJoint = (type: JointType): type is TieJointType => type === 'postTie' || type === 'purlinTie';
 const sectionKey = (type: JointType) =>
   type === 'mod' || type === 'side' || type === 'splice' || type === 'clip' ? type : 'frame';
 
@@ -147,7 +146,7 @@ export function createView(context: RuntimeContext, scene: SceneController, mate
     if (type) {
       groups.tieFocus ??= createTieJointFocus(groups, {
         track,
-        supportMaterials: { postTie: [M.post, M.pile, M.buried], purlinTie: [M.purlin] },
+        supportMaterials: { postTie: [M.post, M.pile, M.buried], beamTie: [M.beam], purlinTie: [M.purlin] },
       });
       groups.tieCapCache ??= new Map();
       // 显示开关影响哪些实体会被裁切；尺寸/坡度/截面变化随模型重建清空缓存。
@@ -190,6 +189,8 @@ export function createView(context: RuntimeContext, scene: SceneController, mate
     g.modules.visible = display.modules && !tieJoint;
     g.postTies.visible = inJoint ? state.jointType === 'postTie' : display.postTies && !sideView;
     g.postTieHardware.visible = display.bolts;
+    g.beamTies.visible = inJoint ? state.jointType === 'beamTie' : display.beamTies && !sideView;
+    g.beamTieHardware.visible = display.bolts;
     g.purlinTies.visible = inJoint ? state.jointType === 'purlinTie' : display.purlinTies && !sideView;
     g.purlinTieHardware.visible = display.bolts;
     g.hw.visible = display.bolts;

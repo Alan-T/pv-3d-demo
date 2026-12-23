@@ -20,6 +20,7 @@ defineEmits<{
   'reset-purlin-cut': [done: (result: ReturnType<Designer['resetPurlinCutLengths']>) => void];
   'post-mode': Parameters<Designer['changePostTieMode']>;
   'post-bay': Parameters<Designer['changePostTieBay']>;
+  'beam-bay': Parameters<Designer['changeBeamTieBay']>;
   'purlin-bay': Parameters<Designer['changePurlinTieBay']>;
 }>();
 
@@ -30,6 +31,7 @@ const purlinCutModeField = computed(() => ({
   ...cutMode,
   hint: `当前檩条最大长度为 ${props.snapshot.parameters.maxPurlin} mm。${cutMode.hint}`,
 }));
+const beamTieField = findParameterField('beamTies')!;
 const purlinTieField = { ...findParameterField('purlinTies')!, label: '檩条拉杆' };
 const postTieModes = [['none', '无'], ['ends', '首末跨'], ['all', '全部跨'], ['custom', '自定义']];
 </script>
@@ -82,6 +84,18 @@ const postTieModes = [['none', '无'], ['ends', '首末跨'], ['all', '全部跨
           </label>
         </div>
       </template>
+    </div>
+
+    <div v-if="snapshot.parameters.beamTieEnabled" id="beam-tie-controls">
+      <h5>斜梁拉杆布置</h5>
+      <parameter-field :definition="beamTieField" :parameters="snapshot.parameters" :disabled="!ready"
+        :select-description="snapshot.beamTieLengthDescription" @change="(...args) => $emit('parameter', ...args)" />
+      <div v-if="snapshot.parameters.beamTies === 'custom'" id="beam-tie-spans" class="tie-spans">
+        <label v-for="bay in snapshot.bayCount" :key="bay">
+          <input type="checkbox" :data-beam-tie-bay="bay - 1" :checked="snapshot.parameters.beamTieSpans[bay - 1] === 1"
+            @change="$emit('beam-bay', bay - 1, ($event.currentTarget as HTMLInputElement).checked)">第 {{ bay }} 跨
+        </label>
+      </div>
     </div>
 
     <h5>檩条拉杆布置</h5>

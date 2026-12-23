@@ -5,7 +5,7 @@ import type { TieJointType } from '../model/joint-view-types.ts';
 type Role = TieJointType | 'context';
 type Surface = Material & { color?: Color; emissive?: Color; roughness?: number; metalness?: number; map?: Texture | null };
 type MeshRecord = { mesh: Mesh; material: Mesh['material']; role: Role; castShadow: boolean; receiveShadow: boolean; context: Mesh['material'] | null };
-type FocusGroups = { model: Object3D; postTies: Object3D; purlinTies: Object3D };
+type FocusGroups = { model: Object3D; postTies: Object3D; beamTies: Object3D; purlinTies: Object3D };
 interface FocusOptions {
   track?: (material: Material) => Material;
   supportMaterials?: Partial<Record<TieJointType, Material[]>>;
@@ -23,6 +23,7 @@ export function createTieJointFocus(groups: FocusGroups, { track = resource => r
   function roleOf(mesh: Object3D): Role {
     for (let object: Object3D | null = mesh; object; object = object.parent) {
       if (object === groups.postTies) return 'postTie';
+      if (object === groups.beamTies) return 'beamTie';
       if (object === groups.purlinTies) return 'purlinTie';
     }
     return 'context';
@@ -43,6 +44,8 @@ export function createTieJointFocus(groups: FocusGroups, { track = resource => r
   function syncMaterial(material: Surface, source: Surface, subdued: boolean, cap: boolean) {
     const support = subdued && activeType && supportMaterials[activeType]?.includes(source);
     const muted = subdued && !support;
+    // 圆钢杆端很小，邻近梁柱节点时半透明立柱和螺栓也会遮住螺母。
+    material.visible = source.visible && !(activeType === 'beamTie' && muted);
     if (source.color && material.color) {
       material.color.copy(source.color);
       if (muted) material.color.lerp(CONTEXT_COLOR, 0.9);
@@ -53,7 +56,7 @@ export function createTieJointFocus(groups: FocusGroups, { track = resource => r
     }
     if ('roughness' in source) material.roughness = muted ? 0.9 : source.roughness;
     if ('metalness' in source) material.metalness = muted ? 0.05 : source.metalness;
-    // 固定拉杆的立柱/檩条保留当前配色、不透明度和深度写入，避免半透明排序穿插。
+    // 固定拉杆的立柱、斜梁和檩条保留当前配色、不透明度和深度写入，避免半透明排序穿插。
     material.opacity = muted ? CONTEXT_OPACITY : source.opacity;
     material.depthWrite = muted ? false : source.depthWrite;
     compileProperty(material, 'transparent', muted || source.transparent);
@@ -95,7 +98,7 @@ export function createTieJointFocus(groups: FocusGroups, { track = resource => r
   }
 
   function apply(type: TieJointType | null) {
-    activeType = type === 'postTie' || type === 'purlinTie' ? type : null;
+    activeType = type;
     restore();
     if (activeType) {
       for (const record of records) {

@@ -1,14 +1,17 @@
-import type { ModelParameters, Section, PresetId } from './design-types.ts';
+import type { ModelParameters, Section, RoundBarSection, PresetId } from './design-types.ts';
+import { SURFACE_FINISH_OPTIONS } from '../config/catalogs.ts';
 import { PRESET_BENCHMARKS, type PresetBenchmark } from '../config/presets.ts';
 import { PURLIN_CUT_RULES, TIE_RULES } from '../config/engineering-rules.ts';
 import { fastenerLabel, JOINT_FASTENER_RULES } from './specs/fastener-spec.ts';
 import type { EWLayout, Solution } from './solve.ts';
 import type { PostTieRow } from './post-tie-layout.ts';
+import type { BeamTies } from './beam-tie-layout.ts';
 import type { PurlinTies } from './purlin-tie-layout.ts';
 import { getClampSpec } from './specs/clamp-spec.ts';
 
 type ReportLayout = EWLayout & {
   postTies: PostTieRow[];
+  beamTies: BeamTies;
   purlinTies: PurlinTies;
   joints: { plateCount: number; specLabel: string }[];
   purlinClip: { name: string };
@@ -20,13 +23,15 @@ type ReportLayout = EWLayout & {
     m8: number;
     m8c: number;
     postTieBolts: number;
+    beamTieEnds: number;
     purlinTieBolts: number;
     spliceBolts: number;
     clamps: { mid: number; side: number } | null;
   };
 };
 
-function kgPerM(sec: Section) {
+function kgPerM(sec: Section | RoundBarSection) {
+  if (sec.type === 'roundBar') return Math.PI * (sec.d / 2) ** 2 * 7.85 / 1000;
   const area = sec.type === 'L'
     ? sec.t * (sec.d + sec.f - sec.t)
     : sec.t * (sec.d + 2 * sec.f + 2 * sec.l) - 4 * sec.t * sec.t;
@@ -49,6 +54,7 @@ function computeSteelWeightKg(solution: Solution, layout: ReportLayout) {
     (layout.frames * frameSteel) / 1000 +
     (solution.purlins.length * layout.purlinLen * kgPerM(sections.purlin)) / 1000 +
     layout.postTies.flatMap((row) => row.rods).reduce((sum, rod) => sum + (rod.length * kgPerM(sections.postTie)) / 1000, 0) +
+    layout.beamTies.rods.reduce((sum, rod) => sum + rod.length * kgPerM(sections.beamTie) / 1000, 0) +
     (layout.purlinTies.count * layout.purlinTies.length * kgPerM(sections.purlinTie)) / 1000
   );
 }
@@ -103,13 +109,13 @@ function frameSpacingRows(parameters: ModelParameters, layout: ReportLayout): Re
   return rows;
 }
 
-function postTieRow(row: PostTieRow): ReportRow {
+function tieRow(label: string, rods: { length: number }[]): ReportRow {
   const countsByLength = new Map<number, number>();
-  for (const { length } of row.rods) {
+  for (const { length } of rods) {
     countsByLength.set(length, (countsByLength.get(length) ?? 0) + 1);
   }
   const summary = [...countsByLength].map(([length, count]) => `${length} mm × ${count}`).join('；');
-  return [row.rear ? '后排立柱拉杆' : '前排立柱拉杆', summary || '无'];
+  return [label, summary || '无'];
 }
 
 function postRows(solution: Solution, frames: number): ReportRow[] {
@@ -139,13 +145,16 @@ function frameMemberRows(solution: Solution, layout: ReportLayout): ReportRow[] 
     ['斜梁', `${Math.round(solution.beamLen)} × ${frames}（两端悬挑 ${Math.round(solution.ovh)}）`],
     ...postRows(solution, frames),
     ['前 / 后斜撑', `${Math.round(solution.braceF)} / ${Math.round(solution.braceR)} × ${frames}`],
-    ...layout.postTies.map(postTieRow),
+    ...layout.postTies.map(row => tieRow(row.rear ? '后排立柱拉杆' : '前排立柱拉杆', row.rods)),
   ];
+  if (layout.beamTies.count) {
+    rows.push(tieRow(`斜梁拉杆（${solution.sections.beamTie.name}）`, layout.beamTies.rods));
+  }
   if (outer) rows.push(['前 / 后外斜撑', `${Math.round(outer.braceOF)} / ${Math.round(outer.braceOR)} × ${frames}`]);
   return rows;
 }
 
-function hardwareRows(parameters: ModelParameters, layout: ReportLayout): ReportRow[] {
+function hardwareRows(parameters: ModelParameters, layout: ReportLayout, rodDiameter: number): ReportRow[] {
   const { joints, counts } = layout;
   const plateCount = joints.reduce((sum, joint) => sum + joint.plateCount, 0) * layout.frames;
   const rows: ReportRow[] = [
@@ -156,6 +165,13 @@ function hardwareRows(parameters: ModelParameters, layout: ReportLayout): Report
     [`其中立柱拉杆 ${fastenerLabel('postTie')}`, `${counts.postTieBolts} 套（两面平垫，螺母侧弹垫）`],
     [`其中檩条拉杆 ${fastenerLabel('purlinTie')}`, `${counts.purlinTieBolts} 套（Ø${2 * TIE_RULES.purlinTie.holeRadius}通孔）`],
   ];
+  if (counts.beamTieEnds) {
+    const finish = SURFACE_FINISH_OPTIONS.find(item => item.value === parameters.roundRodFinish);
+    const { sectorGasket, nutCount } = TIE_RULES.beamTie;
+    rows.push(['斜梁拉杆扇形垫片', `${sectorGasket.spec} × ${counts.beamTieEnds} 件`]);
+    rows.push(['斜梁拉杆紧固件', `M${rodDiameter} 大平垫、弹垫各 ${counts.beamTieEnds} 件，螺母 ${counts.beamTieEnds * nutCount} 颗`]);
+    if (finish) rows.push(['圆钢拉杆表面处理', finish.label]);
+  }
   if (counts.clamps) {
     const spec = getClampSpec(parameters.modT, parameters.clampL);
     rows.push(
@@ -185,7 +201,7 @@ export function createReport(parameters: ModelParameters, solution: Solution, la
   const rows: ReportRow[] = [
     ...frameSpacingRows(parameters, layout),
     ...frameMemberRows(solution, layout),
-    ...hardwareRows(parameters, layout),
+    ...hardwareRows(parameters, layout, solution.sections.beamTie.d),
     ...purlinRows(layout, solution.purlins.length),
     ['组件', `${moduleCount} 块（${parameters.rows} × ${layout.cols}）`],
     ['组件总功率', `${(moduleCount * parameters.modPower) / 1000} kWp`],

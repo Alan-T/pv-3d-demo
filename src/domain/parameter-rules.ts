@@ -60,6 +60,7 @@ export function automaticPurlinCutLengths(parameters: ModelParameters, sections:
 
 type TieLayout = {
   bays: readonly number[];
+  beamTies: { enabled: readonly boolean[] };
   postTies: ReturnType<typeof calculatePostTies>;
   purlinTies: ReturnType<typeof calculatePurlinTies>;
 };
@@ -68,6 +69,8 @@ type TieLayout = {
 export function initializeCustomLayout(parameters: ModelParameters, key: keyof ModelParameters, layout: TieLayout, sections: MemberSections) {
   if (key === 'purlinCutMode' && !parameters.purlinCutLengths?.length) {
     parameters.purlinCutLengths = automaticPurlinCutLengths(parameters, sections) ?? [];
+  } else if (key === 'beamTies') {
+    parameters.beamTieSpans = layout.beamTies.enabled.map(Number);
   } else if (key === 'purlinTies') {
     const installed = new Set(layout.purlinTies.rods.map(rod => rod.bay));
     parameters.purlinTieSpans = layout.bays.map((_, index) => Number(installed.has(index)));

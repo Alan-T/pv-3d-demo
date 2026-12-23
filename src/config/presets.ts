@@ -85,6 +85,8 @@ export const PRESETS: Record<PresetId, DrawingPreset> = {
         pitch: 2800, // 中间跨榀距
         postTieF: 'ends', postTieR: 'ends', // none 无 / ends 首末跨 / all 全部跨 / custom 自定义
         postTieSpansF: [], postTieSpansR: [], // 自定义时逐跨设置，0 不安装、1 安装
+        beamTies: 'ends', // 斜梁拉杆：none 无 / ends 首末跨 / all 全部跨 / custom 自定义
+        beamTieSpans: [], // 自定义时逐跨设置，0 不安装、1 安装一对交叉拉杆
         purlinTies: 'all', // none 无 / all 全部跨 / inner 剔除首末跨 / custom 自定义
         purlinTieSpans: [],
         members: {
@@ -99,6 +101,7 @@ export const PRESETS: Record<PresetId, DrawingPreset> = {
           braceOF: { section: 'C80*40*15*2.0', material: 'S420GD' },
           braceOR: { section: 'C80*40*15*2.0', material: 'S420GD' },
           postTie: { section: 'C59*39*8*1.6', material: 'S420GD' },
+          beamTie: { section: 'M10', material: 'Q235B' },
           purlinTie: { section: 'L35*35*1.6', material: 'S420GD' },
           purlinClip: { section: 'L100*63*6.0*50', material: 'Q235B' },
           purlinConnector: { section: 'U108*55*3.0*240', material: 'Q235B' },
@@ -114,6 +117,8 @@ export const PRESETS: Record<PresetId, DrawingPreset> = {
         pitch: 2800,
         postTieF: 'ends', postTieR: 'ends',
         postTieSpansF: [], postTieSpansR: [],
+        beamTies: 'ends',
+        beamTieSpans: [],
         purlinTies: 'all',
         purlinTieSpans: [],
         members: {
@@ -128,6 +133,7 @@ export const PRESETS: Record<PresetId, DrawingPreset> = {
           braceOF: { section: 'C80*40*15*2.0', material: 'S420GD' },
           braceOR: { section: 'C80*40*15*2.0', material: 'S420GD' },
           postTie: { section: 'C59*39*8*1.6', material: 'S420GD' },
+          beamTie: { section: 'M10', material: 'Q235B' },
           purlinTie: { section: 'L35*35*1.6', material: 'S420GD' },
           purlinClip: { section: 'L100*63*6.0*50', material: 'Q235B' },
           purlinConnector: { section: 'U108*55*3.0*240', material: 'Q235B' },
@@ -218,6 +224,8 @@ export const PRESETS: Record<PresetId, DrawingPreset> = {
         pitch: 3300,
         postTieF: 'ends', postTieR: 'ends',
         postTieSpansF: [], postTieSpansR: [],
+        beamTies: 'ends',
+        beamTieSpans: [],
         purlinTies: 'none',
         purlinTieSpans: [],
         members: {
@@ -232,6 +240,7 @@ export const PRESETS: Record<PresetId, DrawingPreset> = {
           braceOF: { section: 'C59*39*8*1.8', material: 'S420GD' },
           braceOR: { section: 'C59*39*8*1.8', material: 'S420GD' },
           postTie: { section: 'C59*39*8*1.6', material: 'S420GD' },
+          beamTie: { section: 'M10', material: 'Q235B' },
           purlinTie: { section: 'L35*35*1.6', material: 'S420GD' },
           purlinClip: { section: 'L90*56*5.0*50', material: 'Q235B' },
           purlinConnector: { section: 'U98*55*3.0*220', material: 'Q235B' },
@@ -247,6 +256,8 @@ export const PRESETS: Record<PresetId, DrawingPreset> = {
         pitch: 3300,
         postTieF: 'ends', postTieR: 'ends',
         postTieSpansF: [], postTieSpansR: [],
+        beamTies: 'ends',
+        beamTieSpans: [],
         purlinTies: 'none',
         purlinTieSpans: [],
         members: {
@@ -261,6 +272,7 @@ export const PRESETS: Record<PresetId, DrawingPreset> = {
           braceOF: { section: 'C59*39*8*1.8', material: 'S420GD' },
           braceOR: { section: 'C59*39*8*1.8', material: 'S420GD' },
           postTie: { section: 'C59*39*8*1.6', material: 'S420GD' },
+          beamTie: { section: 'M10', material: 'Q235B' },
           purlinTie: { section: 'L35*35*1.6', material: 'S420GD' },
           purlinClip: { section: 'L90*56*5.0*50', material: 'Q235B' },
           purlinConnector: { section: 'U98*55*3.0*220', material: 'Q235B' },

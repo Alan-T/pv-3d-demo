@@ -68,6 +68,7 @@ CREATE TABLE dbo.FT_Project (
     braceTopR int NOT NULL,
     braceOutF int NOT NULL,
     braceOutR int NOT NULL,
+    beamTieEnabled bit NOT NULL, -- 当前图纸是否启用斜梁拉杆，各排布共用
 
     updatedAt datetime2(3) NOT NULL DEFAULT SYSUTCDATETIME(),
     rowVer rowversion NOT NULL,
@@ -86,19 +87,23 @@ CREATE TABLE dbo.FT_Layout (
     purlinCutMode varchar(10) NOT NULL CHECK (purlinCutMode IN ('auto','custom')),
     postTieF varchar(10) NOT NULL CHECK (postTieF IN ('none','ends','all','custom')),
     postTieR varchar(10) NOT NULL CHECK (postTieR IN ('none','ends','all','custom')),
+    beamTies varchar(10) NOT NULL DEFAULT 'ends' CHECK (beamTies IN ('none','ends','all','custom')),
     purlinTies varchar(10) NOT NULL CHECK (purlinTies IN ('none','all','inner','custom')),
 
     -- 从西到东的各段檩条净长（mm），例如 [5650,3950]。接口写入时校验每项为正数。
     purlinCutLengths nvarchar(max) NOT NULL DEFAULT N'[]'
         CHECK (ISJSON(purlinCutLengths) = 1 AND LEFT(LTRIM(purlinCutLengths), 1) = N'['),
 
-    -- 三种拉杆各存一组逐跨安装标记，第 1 项对应第 1 跨。接口校验每项为 0 或 1。
+    -- 各组拉杆分别保存逐跨安装标记，第 1 项对应第 1 跨。接口校验每项为 0 或 1。
     -- 前排立柱拉杆，例如 [1,0,1]。保留每个数组自身的长度和末尾的 0。
     postTieSpansF nvarchar(max) NOT NULL DEFAULT N'[]'
         CHECK (ISJSON(postTieSpansF) = 1 AND LEFT(LTRIM(postTieSpansF), 1) = N'['),
     -- 后排立柱拉杆
     postTieSpansR nvarchar(max) NOT NULL DEFAULT N'[]'
         CHECK (ISJSON(postTieSpansR) = 1 AND LEFT(LTRIM(postTieSpansR), 1) = N'['),
+    -- 斜梁拉杆，1 表示该跨安装一对交叉拉杆
+    beamTieSpans nvarchar(max) NOT NULL DEFAULT N'[]'
+        CHECK (ISJSON(beamTieSpans) = 1 AND LEFT(LTRIM(beamTieSpans), 1) = N'['),
     -- 檩条拉杆
     purlinTieSpans nvarchar(max) NOT NULL DEFAULT N'[]'
         CHECK (ISJSON(purlinTieSpans) = 1 AND LEFT(LTRIM(purlinTieSpans), 1) = N'['),
@@ -107,6 +112,7 @@ CREATE TABLE dbo.FT_Layout (
 
 -- 每行对应排布中的 members[memberKey]，保存截面和材质。
 -- 前桩、后桩分别使用 pileF、pileR，与 postF、postR 独立保存。
+-- 斜梁拉杆使用 beamTie，与立柱拉杆 postTie 独立保存。
 -- 导入图纸时遍历每个排布的 members（含未启用分段时的桩规格）。
 -- 导出时按 layoutId 取全部构件行，还原为 members[memberKey] = { section, material }。
 CREATE TABLE dbo.FT_Member (

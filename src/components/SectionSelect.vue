@@ -5,9 +5,10 @@ import type { MemberKey } from '../domain/design-types.ts';
 import { findSection, getSectionLibrary, getSectionSpec, normalizeSection } from '../domain/specs/section-spec.ts';
 import FieldSelect from './FieldSelect.vue';
 
-const props = defineProps<{ member: MemberKey; value: string; label: string; disabled?: boolean }>();
+const props = defineProps<{ member: MemberKey; value: string; material: string; label: string; disabled?: boolean }>();
 const emit = defineEmits<{ change: [value: string] }>();
-const searchable = computed(() => props.member !== 'postTie' && props.member !== 'purlinTie');
+const searchable = computed(() => !['postTie', 'beamTie', 'purlinTie'].includes(props.member));
+const gradeSuffix = computed(() => props.member === 'beamTie' && props.material ? `-${props.material}` : '');
 const select = ref<InstanceType<typeof FieldSelect> | null>(null);
 const expanded = ref(false);
 const query = ref('');
@@ -70,10 +71,12 @@ function onKeydown(event: KeyboardEvent) {
   <field-select ref="select" :id="`section-${member}`" :value="value" :label="`${label}截面`" :disabled="disabled"
     :filterable="searchable" :filter-method="(text: string) => query = text"
     :active-option-id="highlighted ? optionId(highlighted) : undefined"
-    :title="searchable ? '可输入型号筛选，支持 *、x、× 分隔' : undefined"
+    :title="searchable ? '可输入型号筛选，支持 *、x、× 分隔' : gradeSuffix ? value + gradeSuffix : undefined"
     no-match-text="没有匹配的截面" no-data-text="没有匹配的截面"
     @input.capture="onInput" @keydown.capture="onKeydown" @visible-change="onVisibleChange" @change="choose">
     <tiny-option v-for="section in options" :id="optionId(section.name)" :key="section.name"
-      :class="{ hover: highlighted === section.name }" :value="section.name" :label="section.name" />
+      :class="{ hover: highlighted === section.name }" :value="section.name" :label="section.name">
+      {{ section.name }}{{ gradeSuffix }}
+    </tiny-option>
   </field-select>
 </template>

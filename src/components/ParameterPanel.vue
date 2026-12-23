@@ -22,6 +22,7 @@ defineEmits<{
   'reset-purlin-cut': [done: (result: ReturnType<Designer['resetPurlinCutLengths']>) => void];
   'post-mode': Parameters<Designer['changePostTieMode']>;
   'post-bay': Parameters<Designer['changePostTieBay']>;
+  'beam-bay': Parameters<Designer['changeBeamTieBay']>;
   'purlin-bay': Parameters<Designer['changePurlinTieBay']>;
   display: Parameters<Designer['changeDisplay']>;
   'toggle-sheet': [];
@@ -60,6 +61,7 @@ const currentLayout = computed(() => props.snapshot.layouts.find(layout => layou
             @reset-purlin-cut="(...args) => $emit('reset-purlin-cut', ...args)"
             @post-mode="(...args) => $emit('post-mode', ...args)"
             @post-bay="(...args) => $emit('post-bay', ...args)"
+            @beam-bay="(...args) => $emit('beam-bay', ...args)"
             @purlin-bay="(...args) => $emit('purlin-bay', ...args)" />
         </design-parameters-tab>
       </div>

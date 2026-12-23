@@ -6,6 +6,7 @@ export const FIX = {
   },
   beamEndOffsets: { low: 135, high: 85 }, // 首末孔到梁端的基础距离（沿梁）；长度取整余量再平分两端
   braceEdge: 35, // 沿斜撑轴线，首末孔中心到各自端头的距离（mm）
+  beamTieInset: 400, // 沿斜梁量取，斜梁拉杆安装孔距各自梁端（mm）
   postTieEdge: 135, // 立柱拉杆端孔中心到杆端的基础距离（mm），前后排共用
   purlinTieEdge: 85, // 檩条拉杆首末孔中心到各自杆端的基础距离（mm）
   postTopHole: 50, // 前后立柱与斜梁连接的安装孔中心到柱顶的竖向距离（mm）
@@ -41,6 +42,16 @@ export const PURLIN_CUT_RULES = {
 };
 
 export const TIE_RULES = {
+  beamTie: {
+    lengthStep: 100, minAllowance: 300, maxAllowance: 500, targetAllowance: 400, // 两端合计余量（mm）
+    // 以下为圆钢穿过斜梁下部腹板的示意安装尺寸（mm），孔位避开 C 型钢卷边。
+    minAxisHeight: 18, axisSpacing: 21, lipClearance: 1, holeRadius: 6,
+    sectorGasket: { spec: '50*20*3.0*25', boreRadius: 5.5, notchRadius: 8 }, // 宽 * 高 * 板厚 * 扇形半径
+    // 每个杆端从扇形垫片向外依次安装大平垫、弹垫和双螺母。
+    flatWasher: { innerRadius: 5.5, outerRadius: 15, thickness: 2.5 },
+    springWasher: { innerRadius: 5.1, outerRadius: 8, thickness: 2.5 },
+    nutCount: 2,
+  },
   postTie: {
     strutClearance: 200, // 斜撑节点至拉杆可用区间的预留高度（mm）
     minTopOffset: 150, maxTopOffset: 300, targetTopOffset: 225,

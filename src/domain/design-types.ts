@@ -3,8 +3,9 @@ import type { DESIGN_METHODS, DESIGN_STANDARDS, PILE_FOUNDATION_TYPES, PRODUCT_T
 export type PresetId = 'A' | 'B';
 export type ToggleValue = boolean | 0 | 1;
 export type TieTypeKey = 'braceTieEnabled' | 'postTieEnabled' | 'beamTieEnabled';
+type ProfileTieKey = 'postTie' | 'purlinTie';
 export type MemberKey = 'postF' | 'postR' | 'pileF' | 'pileR' | 'beam' | 'purlin' | 'braceF' | 'braceR'
-  | 'braceOF' | 'braceOR' | 'postTie' | 'purlinTie';
+  | 'braceOF' | 'braceOR' | ProfileTieKey | 'beamTie';
 export type PurlinAccessory = 'purlinClip' | 'purlinConnector';
 type ClampSpecsByLength = Readonly<Record<number, `${number}-L${number}*Φ${number}`>>;
 export interface ClampCatalog {
@@ -16,9 +17,9 @@ export type ChannelSection = { type?: 'C'; d: number; f: number; l: number; t: n
 export type AngleSection = { type: 'L'; d: number; f: number; t: number; l?: never };
 export type Section = ChannelSection | AngleSection;
 export type NamedSection = Section & { name: string };
-type TieKey = 'postTie' | 'purlinTie';
-export type MemberSections = Record<Exclude<MemberKey, TieKey>, ChannelSection & { name: string }>
-  & Record<TieKey, NamedSection>;
+export type RoundBarSection = { type: 'roundBar'; d: number; name: string };
+export type MemberSections = Record<Exclude<MemberKey, ProfileTieKey | 'beamTie'>, ChannelSection & { name: string }>
+  & Record<ProfileTieKey, NamedSection> & { beamTie: RoundBarSection };
 
 export type CorrosivityCategory = 'C1' | 'C2' | 'C3' | 'C4' | 'C5';
 
@@ -58,6 +59,7 @@ export interface LayoutSettings {
   cols: number; pitchEnd: number; pitch: number;
   purlinCutMode: 'auto' | 'custom'; purlinCutLengths: number[];
   postTieF: string; postTieR: string; postTieSpansF: number[]; postTieSpansR: number[];
+  beamTies: string; beamTieSpans: number[];
   purlinTies: string; purlinTieSpans: number[];
 }
 export interface LayoutMember {

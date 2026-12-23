@@ -10,6 +10,9 @@ import { PurlinTiePart } from './parts/purlin-tie.ts';
 import { calculatePurlinTies } from '../domain/purlin-tie-layout.ts';
 import { PostTiePart } from './parts/post-tie.ts';
 import { calculatePostTies } from '../domain/post-tie-layout.ts';
+import { beamTieMountConflicts, calculateBeamTies } from '../domain/beam-tie-layout.ts';
+import { FIX } from '../config/engineering-rules.ts';
+import { BeamTiePart } from './parts/beam-tie.ts';
 import { BeamPart } from './parts/beam.ts';
 import { BracePart } from './parts/brace.ts';
 import { PurlinPart } from './parts/purlin.ts';
@@ -78,12 +81,16 @@ function createBracketGroups(ew: EWLayout['ew']) {
     purlinTies: new THREE.Group(),
     purlinTieHardware: new THREE.Group(),
     postTieHardware: new THREE.Group(),
+    beamTies: new THREE.Group(),
+    beamTieHardware: new THREE.Group(),
     caps: [] as THREE.Group[],
     slope: new THREE.Group(), // 顺坡的檩条及其剖切封口
     hwSlope: new THREE.Group(), // 顺坡的连接件：压块、组件螺栓
     postTies: new THREE.Group(), // 已按实际榀位计算的跨间拉杆，不再变换
   };
-  g.model.add(g.buried, g.modules, g.hw, g.slope, g.postTies);
+  g.model.add(g.buried, g.modules, g.hw, g.slope, g.postTies, g.beamTies);
+  g.beamTies.add(g.beamTieHardware);
+  g.beamTies.userData.slope = true;
   g.postTies.userData.slope = true;
   g.hw.add(g.hwSlope);
   // 东西坡度：各构件先按沿坡坐标搭，再换到坡上（见 ewPlace）
@@ -186,8 +193,11 @@ function createMemberLayout(
     connector.braceJoint(S.connections[0], S.tFp, outer?.toFp, S.postSplices?.front),
     connector.braceJoint(S.connections[1], S.tRp, outer?.toRp, S.postSplices?.rear),
   ];
+  const beamTies = calculateBeamTies(P, S, frameLayout);
+  const conflicts = beamTieMountConflicts(beamTies, S, joints);
+  if (conflicts.length) frameLayout.warn.push(`斜梁拉杆距梁端 ${FIX.beamTieInset} mm 的孔位与${conflicts.join('、')}重叠，请核对安装位置。`);
   return Object.assign(frameLayout, {
-    joints,
+    joints, beamTies,
     purlinTies: calculatePurlinTies({ mode: P.purlinTies, selected: P.purlinTieSpans, purlins: S.purlins, framePositions: frameLayout.zs }),
     purlinConnector: purlin.splice,
     purlinClip: clipSpec,
@@ -280,9 +290,11 @@ export function createBracket(parameters: ModelParameters, { sections, partOptio
 
   const { postTies, frontPostTie, rearPostTie, postTieBolts } =
     buildPostTies(context, groups, parts.boltPart, partOptions.postTie, sections);
-  const counts = { clip, clamps, postTieBolts, ...bolts, m12: bolts.m12 + postTieBolts };
+  const beamTie = new BeamTiePart(partOptions.beamTie);
+  const beamTieEnds = beamTie.build(context, groups.beamTies, groups.beamTieHardware);
+  const counts = { clip, clamps, postTieBolts, beamTieEnds, ...bolts, m12: bolts.m12 + postTieBolts };
   const builtLayout: typeof layout & { counts: typeof counts; postTies: typeof postTies; jointSpecs?: JointSpecs } =
     Object.assign(layout, { counts, postTies });
-  const instances = { ...frameParts, purlinTie, frontPostTie, rearPostTie };
+  const instances = { ...frameParts, purlinTie, frontPostTie, rearPostTie, beamTie };
   return { model: groups.model, groups, solution: S, layout: builtLayout, instances };
 }

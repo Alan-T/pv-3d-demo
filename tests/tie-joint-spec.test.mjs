@@ -6,6 +6,7 @@ import { getPresetParameters } from '../src/domain/model-parameters.ts';
 import { getSectionLibrary, resolveMemberSections } from '../src/domain/specs/section-spec.ts';
 import { solve, layoutEW } from '../src/domain/solve.ts';
 import { calculatePostTies } from '../src/domain/post-tie-layout.ts';
+import { calculateBeamTies } from '../src/domain/beam-tie-layout.ts';
 import { calculatePurlinTies } from '../src/domain/purlin-tie-layout.ts';
 import { createTieJointSpecs, tieJointClippingPlanes } from '../src/viewer/tie-joint-spec.ts';
 import { PostTiePart } from '../src/model/parts/post-tie.ts';
@@ -23,14 +24,15 @@ function fixture(overrides = {}, sectionNames = {}) {
   const parameters = { ...getPresetParameters(PRESETS.A), ...overrides };
   const solution = solve(parameters, sections), layout = layoutEW(parameters, sections);
   layout.postTies = calculatePostTies(parameters, solution, layout);
+  layout.beamTies = calculateBeamTies(parameters, solution, layout);
   layout.purlinTies = calculatePurlinTies({ mode: parameters.purlinTies, selected: parameters.purlinTieSpans,
     purlins: solution.purlins, framePositions: layout.zs });
   return { solution, layout };
 }
 
-test('两类拉杆节点沿安装面深度剖切，平面内的杆件保持连续', () => {
+test('三类拉杆节点沿安装面深度剖切，平面内的杆件保持连续', () => {
   for (const slopeEW of [-10, 0, 10]) {
-    const { solution, layout } = fixture({ slopeEW, purlinTies: 'all' });
+    const { solution, layout } = fixture({ slopeEW, purlinTies: 'all', beamTieEnabled: true });
     const specs = createTieJointSpecs(solution, layout, solution.sections);
     for (const sides of Object.values(specs)) for (const spec of sides) {
       const planes = tieJointClippingPlanes(spec);
@@ -51,7 +53,9 @@ test('两类拉杆节点沿安装面深度剖切，平面内的杆件保持连�
 
 test('立柱拉杆两侧只取后排真实启用跨；后排无构件时不借用前排', () => {
   let { solution, layout } = fixture({ postTieF: 'none', postTieR: 'none', purlinTies: 'none' });
-  assert.deepEqual(createTieJointSpecs(solution, layout, solution.sections), { postTie: [null, null], purlinTie: [null, null] });
+  assert.deepEqual(createTieJointSpecs(solution, layout, solution.sections), {
+    postTie: [null, null], beamTie: [null, null], purlinTie: [null, null],
+  });
   ({ solution, layout } = fixture({ postTieF: 'custom', postTieSpansF: [1, 0, 1], postTieR: 'none',
     purlinTies: 'custom', purlinTieSpans: [0, 1] }));
   let specs = createTieJointSpecs(solution, layout, solution.sections);
