@@ -1,6 +1,6 @@
 import type { MemberSections, ModelParameters } from './design-types.ts';
 import { BRACE_JOINT, needsSplitBraceConnector } from './specs/brace-connector-spec.ts';
-import { braceConnection, braceMember } from './brace-layout.ts';
+import { braceConnection, braceMember, type FramePoint } from './brace-layout.ts';
 import { cutPurlin } from './purlin-cut.ts';
 import { FIX, SOLVE_RULES } from '../config/engineering-rules.ts';
 import { solvePostSplices } from './pile-post-splice.ts';
@@ -84,11 +84,11 @@ function solveBraces(parameters: ModelParameters, sections: MemberSections, fram
       warnings.push(`${front ? '前' : '后'}立柱截面宽 ${width} mm，共用斜撑连接板分装时 Ø${BRACE_JOINT.slotW} 安装孔超出柱边，请调整立柱截面`);
     }
   }
-  const frontBase = connections[0].Q, rearBase = connections[1].Q;
-  const frontTop = along(frontTopOffset), rearTop = along(rearTopOffset);
+  const brace = (base: FramePoint, station: number, section: MemberSections['braceF'], offset?: number) =>
+    braceMember(base, { ...along(station), along: station }, section, sections.beam.t, offset);
   const braceMembers = [
-    braceMember(frontBase, frontTop, FIX.braceEdge, postSplices?.front.pileWebOffset),
-    braceMember(rearBase, rearTop, FIX.braceEdge, postSplices?.rear.pileWebOffset),
+    brace(connections[0].Q, frontTopOffset, sections.braceF, postSplices?.front.pileWebOffset),
+    brace(connections[1].Q, rearTopOffset, sections.braceR, postSplices?.rear.pileWebOffset),
   ];
 
   // 外斜撑在立柱外侧与内斜撑共用连接板，上端连接到悬挑段。
@@ -101,16 +101,18 @@ function solveBraces(parameters: ModelParameters, sections: MemberSections, fram
     if (parameters.braceOutF > maxEndOffset || parameters.braceOutR > maxEndOffset) {
       warnings.push('外斜撑上节点要落在立柱外侧的斜梁悬挑段上，已临时压回悬挑段');
     }
-    const frontOuterTop = along(frontOffset), rearOuterTop = along(rearOffset);
+    const members = [
+      brace(frontOuterBase, frontOffset, sections.braceOF, postSplices?.front.pileWebOffset),
+      brace(rearOuterBase, rearOffset, sections.braceOR, postSplices?.rear.pileWebOffset),
+    ];
     outer = {
-      oF: frontOuterBase, oR: rearOuterBase, toF: frontOffset, toR: rearOffset, toFp: frontOuterTop, toRp: rearOuterTop,
-      braceOF: braceMember(frontOuterBase, frontOuterTop, FIX.braceEdge, postSplices?.front.pileWebOffset).len,
-      braceOR: braceMember(rearOuterBase, rearOuterTop, FIX.braceEdge, postSplices?.rear.pileWebOffset).len,
+      toF: frontOffset, toR: rearOffset,
+      members, braceOF: members[0].len, braceOR: members[1].len,
     };
   }
 
   return {
-    tF: frontTopOffset, tR: rearTopOffset, bF: frontBase, bR: rearBase, tFp: frontTop, tRp: rearTop,
+    tF: frontTopOffset, tR: rearTopOffset,
     braceF: braceMembers[0].len, braceR: braceMembers[1].len, outer, connections, braceMembers,
   };
 }
@@ -138,7 +140,9 @@ export function solve(parameters: ModelParameters, sections: MemberSections) {
   if (clearBraceR < SOLVE_RULES.warnings.minRearBraceGroundClearance) warnings.push(`后斜撑下端离地只有 ${Math.round(clearBraceR)}`);
   if (clearEdge < SOLVE_RULES.warnings.minModuleEdgeGroundClearance) warnings.push(`组件前沿实际离地只有 ${Math.round(clearEdge)}`);
 
-  return { sections, ...frame, ...braces, postSplices, lenF, lenR, modStarts, purlins, clearEdge, clearBraceR, warn: warnings };
+  const postWebZ = sections.postF.f / 2;
+  const concretePile = parameters.pileFoundationType === 'a';
+  return { sections, ...frame, ...braces, postWebZ, postSplices, concretePile, lenF, lenR, modStarts, purlins, clearEdge, clearBraceR, warn: warnings };
 }
 
 export function getPurlinDimensions({ cols, modW, fix }: Pick<ModelParameters, 'cols' | 'modW' | 'fix'>) {

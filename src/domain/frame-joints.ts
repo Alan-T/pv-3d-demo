@@ -1,0 +1,177 @@
+import { FIX, MOUNT_HOLE_RADIUS } from '../config/engineering-rules.ts';
+import type { BeamTies } from './beam-tie-layout.ts';
+import type { braceConnection, FramePoint } from './brace-layout.ts';
+import type { ChannelSection, MemberHole, MemberSections } from './design-types.ts';
+import type { PostSplice } from './pile-post-splice.ts';
+import type { PostTieRow } from './post-tie-layout.ts';
+import type { Solution } from './solve.ts';
+import { BRACE_JOINT, braceConnectorPlates, getBraceConnectorPlate } from './specs/brace-connector-spec.ts';
+
+type Brace = Solution['braceMembers'][number];
+type MountRole = 'post' | 'inner' | 'outer';
+type Mount = FramePoint & { role: MountRole; plate: number; dz: number; stack: number };
+
+/** 榀面内的安装点直接使用图纸 x、y 坐标。分装的两块板各自只取落在该板上的孔。 */
+export function calculateBraceJoint(
+  connection: ReturnType<typeof braceConnection>, inner: Brace, outer: Brace | null,
+  postSection: MemberSections['postF'], plates = braceConnectorPlates, splice?: PostSplice,
+) {
+  const { side, yc, plateShift, split } = connection;
+  const { singleBack, singleBot, doubleBottomHalf, chamferY, slotW } = BRACE_JOINT;
+  const doublePlate = !!outer && !split;
+  const plate = getBraceConnectorPlate(!!outer, split, plates);
+  const postBoltPitch = splice ? BRACE_JOINT.splicedPostBoltPitch : BRACE_JOINT.boltPitch;
+  const slotLength = doublePlate ? BRACE_JOINT.slotLength.double : BRACE_JOINT.slotLength.single;
+  const reach = doublePlate ? plate.width / 2 : plate.width - singleBack;
+  const hh = plate.height / 2, yTop = yc + hh;
+  const xc = connection.xc + (outer ? 0 : side * plateShift);
+  const pileWebOffset = splice?.pileWebOffset ?? 0;
+  const mounts: Mount[] = [];
+  // dz 从柱腹板量至螺母侧承压面，螺栓贯穿相接的腹板及连接板。
+  function addMount({ x, y }: FramePoint, role: MountRole, index: number, web: number) {
+    mounts.push({ x, y, role, plate: index, dz: pileWebOffset - web, stack: web + plate.thickness });
+  }
+  const outlines = (split ? [side, -side] : [side]).map((direction, index): [number, number][] => {
+    const center = split ? connection.xc + direction * plateShift : xc;
+    const x = (delta: number) => center + direction * delta;
+    for (const sign of [-1, 1]) {
+      addMount({ x: center, y: yc + sign * postBoltPitch / 2 }, 'post', index, postSection.t + pileWebOffset);
+    }
+    return doublePlate
+      ? [[x(-reach), yTop], [x(reach), yTop], [x(reach), yc + chamferY],
+        [x(doubleBottomHalf), yc - hh], [x(-doubleBottomHalf), yc - hh], [x(-reach), yc + chamferY]]
+      : [[x(-singleBack), yc - hh], [x(singleBot), yc - hh], [x(reach), yc + chamferY],
+        [x(reach), yTop], [x(-singleBack), yTop]];
+  });
+  addMount(inner.Q, 'inner', 0, inner.section.t);
+  if (outer) addMount(outer.Q, 'outer', split ? 1 : 0, outer.section.t);
+
+  const segments = outlines.map((outline, index) => ({
+    outline, thickness: plate.thickness,
+    holes: mounts.filter(mount => mount.plate === index).map(({ x, y }) => ({ x, y, radius: slotW / 2, slotLength })),
+  }));
+  const dimensions = plate.name.replaceAll('*', '×');
+  return {
+    ...inner, side, postSection, xc, yc, hh, yTop, split, o: outer, pileWebOffset,
+    postBoltPitch, slotLength, plateCount: segments.length, segments, mounts,
+    spec: dimensions + (split ? '（两块）' : ''),
+    specLabel: (doublePlate ? '双面 ' : '单面 ') + dimensions + (split ? '（每柱两块）' : ''),
+    extent: reach + (split ? Math.abs(plateShift) : 0),
+  };
+}
+
+export type BraceJoint = ReturnType<typeof calculateBraceJoint>;
+
+/** 立柱和钢桩共用正面螺栓。侧栓以柱翼缘中心为基准，另计桩柱间隙。 */
+function postMounts(s: Solution, joint: BraceJoint, splice: PostSplice | undefined, rear: boolean) {
+  const post = joint.postSection;
+  const { t: beamT } = s.sections.beam;
+  const x = rear ? s.xr : s.xf, y = rear ? s.holeR : s.holeF;
+  const along = rear ? s.beamLen - s.ovh : s.ovh;
+  const top = { x, y, along, dz: beamT, stack: post.t + beamT };
+  const web: MemberHole[] = joint.mounts.filter(m => m.role === 'post').map(m => ({
+    face: 'web', along: m.y, offset: m.x - x, radius: MOUNT_HOLE_RADIUS[12],
+  }));
+  const postHoles: MemberHole[] = [
+    { face: 'web', along: top.y, radius: FIX.postTopSlot.width / 2, slotLength: FIX.postTopSlot.length },
+    ...web,
+  ];
+  const pileHoles: MemberHole[] = [];
+  const sideMounts = [];
+  if (splice) {
+    pileHoles.push(...web);
+    const pile = splice.pileSection;
+    const stack = splice.sideStack;
+    for (const side of [-1, 1]) {
+      const face = side < 0 ? 'flangeBottom' : 'flangeTop';
+      const headX = x + side * pile.d / 2;
+      for (const level of [-1, 1]) {
+        const boltY = splice.centerY + level * joint.postBoltPitch / 2;
+        const dz = -post.f / 2;
+        sideMounts.push({ side, x: headX - side * stack, headX, y: boltY, dz, stack });
+        postHoles.push({ face, along: boltY, radius: MOUNT_HOLE_RADIUS[12] });
+        pileHoles.push({ face, along: boltY, offset: splice.pileWebOffset - dz - pile.f / 2, radius: MOUNT_HOLE_RADIUS[12] });
+      }
+    }
+  }
+  return { top, postHoles, pileHoles, sideMounts };
+}
+
+/** 立柱按榀内标高开孔，拉杆按同一个安装点的世界坐标放置。 */
+function postTieHoles(row: PostTieRow, zs: number[], webZ: number, post: ChannelSection) {
+  const byFrame = zs.map((): MemberHole[] => []);
+  for (const rod of row.rods) {
+    const face = rod.direction > 0 ? 'flangeTop' : 'flangeBottom';
+    for (const point of [rod.start, rod.end]) {
+      byFrame[point.frame].push({
+        face, along: point.elevation, offset: webZ - post.f / 2, radius: rod.holes[0].radius,
+      });
+    }
+  }
+  return byFrame;
+}
+
+/** 地面只分隔显示材质。柱、桩和拉杆安装孔统一从榀内标高换算到每段的下端。 */
+function postLayout(s: Solution, joint: BraceJoint, splice: PostSplice | undefined, ties: PostTieRow, zs: number[]) {
+  const { rear } = ties;
+  const { top, postHoles, pileHoles, sideMounts } = postMounts(s, joint, splice, rear);
+  const tieHoles = postTieHoles(ties, zs, s.postWebZ, joint.postSection);
+  const ground = rear ? s.gR : s.gy(s.xf);
+  const bottom = rear ? s.botR : s.botF;
+  const postTop = rear ? s.topR : s.topF;
+  const pileGrade = rear ? s.pileGradeR : ground;
+  const segments = [{ pile: false, bottom: splice?.postBottom ?? bottom, top: postTop, holes: postHoles, webOffset: 0 }];
+  if (splice) segments.push({ pile: true, bottom, top: splice.pileTop, holes: pileHoles, webOffset: splice.pileWebOffset });
+  const pieces = segments.flatMap(segment => {
+    const cut = Math.min(Math.max(ground, segment.bottom), segment.top);
+    const { pile, webOffset } = segment;
+    return [{ bottom: cut, end: segment.top, buried: false }, { bottom: segment.bottom, end: cut, buried: true }]
+      .filter(piece => piece.end - piece.bottom > 1)
+      .map(({ bottom, end, buried }) => {
+        const local = (holes: MemberHole[]) => holes.filter(h => h.along >= bottom && h.along < end)
+          .map(h => ({ ...h, along: h.along - bottom }));
+        const base = local(segment.holes);
+        const holesByFrame = tieHoles.map(holes => pile || !holes.length ? base : base.concat(local(holes)));
+        return { pile, webOffset, bottom, length: end - bottom, buried, holesByFrame };
+      });
+  });
+  const steel = splice?.pileSection ?? joint.postSection;
+  const { diameterAllowance, endAllowance } = FIX.concretePile;
+  const concretePile = s.concretePile ? {
+    radius: (Math.max(steel.d, steel.f) + diameterAllowance) / 2,
+    height: pileGrade - bottom + 2 * endAllowance,
+    centerY: (bottom + pileGrade) / 2,
+    centerZ: joint.pileWebOffset - steel.f / 2,
+  } : null;
+  return { top, postTop, sideMounts, pieces, splice, concretePile };
+}
+
+export function calculateFrameJoints(
+  s: Solution, zs: number[], postTies: PostTieRow[], beamTies: BeamTies,
+  beamFlangeHoles: MemberHole[], plates = braceConnectorPlates,
+) {
+  const { sections } = s;
+  const joints = s.connections.map((connection, i) => {
+    const post = i ? sections.postR : sections.postF;
+    const splice = i ? s.postSplices?.rear : s.postSplices?.front;
+    const joint = calculateBraceJoint(connection, s.braceMembers[i], s.outer?.members[i] ?? null, post, plates, splice);
+    return { ...joint, ...postLayout(s, joint, splice, postTies[i], zs) };
+  });
+  const common: MemberHole[] = [...beamFlangeHoles];
+  for (const joint of joints) {
+    common.push({ face: 'web', along: joint.top.along, radius: MOUNT_HOLE_RADIUS[16] });
+    for (const brace of [joint, joint.o]) {
+      if (!brace) continue;
+      common.push({ face: 'web', along: brace.T.along, radius: brace.holes[1].radius });
+    }
+  }
+  const beamHoles = zs.map(() => [...common]);
+  for (const { bay, start, end, height, radius, slotLength } of beamTies.rods) {
+    for (const [i, point] of [start, end].entries()) {
+      beamHoles[bay + i].push({ face: 'web', along: point.along, offset: height, radius, slotLength });
+    }
+  }
+  return { joints, beamHoles };
+}
+
+export type FrameJoints = ReturnType<typeof calculateFrameJoints>;

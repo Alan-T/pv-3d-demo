@@ -1,4 +1,3 @@
-import { BRACE_JOINT } from './brace-connector-spec.ts';
 import { MODULE_MOUNTING } from '../../config/engineering-rules.ts';
 
 /** 六角螺母的公称对边和高度（mm），螺栓和圆钢拉杆按公称直径共用。 */
@@ -13,6 +12,15 @@ export function getNutDimensions(diameter: number) {
   const size = NUT_DIMENSIONS[diameter as keyof typeof NUT_DIMENSIONS];
   if (!size) throw new Error(`未配置 M${diameter} 螺母尺寸`);
   return size;
+}
+
+/** 从平垫承压面开始，沿紧固件轴向依次叠加平垫、弹垫与螺母，单位 mm。 */
+export function getNutStack(diameter: number, flatThickness: number, springThickness: number, nutCount = 1, flatStart = 0) {
+  if (nutCount !== 1 && nutCount !== 2) throw new RangeError('紧固件支持单螺母或双螺母');
+  const { acrossFlats, nutHeight } = getNutDimensions(diameter);
+  const springStart = flatStart + flatThickness;
+  const nutStart = springStart + springThickness;
+  return { flatStart, springStart, nutStart, acrossFlats, nutHeight, nutCount, end: nutStart + nutCount * nutHeight };
 }
 
 /** 标准外六角螺栓及配套件的建模尺寸，单位 mm。 */
@@ -44,16 +52,13 @@ export interface FastenerSpec {
 }
 
 interface JointFastenerRule extends FastenerSpec {
-  slot: { length: number; width: number; doubleSided: boolean } | null;
-  includeBeamWeb: boolean;
   group: 'frame' | 'slope' | 'purlinTie';
 }
 
 const standardM12 = {
   diameter: 12, length: 35, headWasher: true, spring: true,
-  slot: null, includeBeamWeb: false, group: 'frame',
+  group: 'frame',
 } as const;
-const braceSlot = { length: BRACE_JOINT.slotLength.single, width: BRACE_JOINT.slotW, doubleSided: false };
 // 组件安装螺栓和压块螺栓使用相同的垫圈组合。
 const moduleWashers = {
   headWasher: true, spring: true, nutWasher: { radius: 12, thickness: 2 },
@@ -61,16 +66,15 @@ const moduleWashers = {
 /** 压块螺栓公称长度由组件厚度对应的压块规格提供。 */
 export const CLAMP_FASTENER = { ...moduleWashers, diameter: 8 } as const;
 
-/** 连接位置决定紧固件规格和长圆孔。夹紧厚度由被连接构件的实际板厚决定。 */
+/** 连接位置决定紧固件规格，孔形由各自的安装面定义。 */
 export const JOINT_FASTENER_RULES = {
   top: {
-    ...standardM12, diameter: 16, length: 40, includeBeamWeb: true,
-    slot: { length: 40, width: 18, doubleSided: true },
+    ...standardM12, diameter: 16, length: 40,
   },
-  foot: { ...standardM12, slot: braceSlot },
-  footBrace: { ...standardM12, slot: braceSlot },
+  foot: standardM12,
+  footBrace: standardM12,
   pilePostSide: standardM12,
-  btop: { ...standardM12, includeBeamWeb: true },
+  btop: standardM12,
   postTie: standardM12,
   purlinTie: { ...standardM12, group: 'purlinTie' },
   splice: { ...standardM12, group: 'slope' },
@@ -79,7 +83,7 @@ export const JOINT_FASTENER_RULES = {
   purlinBeam: standardM12,
   module: {
     ...moduleWashers, ...MODULE_MOUNTING.installationBolt,
-    slot: null, includeBeamWeb: false, group: 'slope',
+    group: 'slope',
   },
 } as const satisfies Record<string, JointFastenerRule>;
 

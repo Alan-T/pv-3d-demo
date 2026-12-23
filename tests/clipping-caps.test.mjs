@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
-import { createClippingCaps } from '../src/viewer/clipping-caps.ts';
+import { createClippingCaps } from '../src/model/geometry/clipping-caps.ts';
 import { createSectionGeometry } from '../src/model/geometry/section-geometry.ts';
 
 const material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
@@ -27,7 +27,7 @@ function release(group) { for (const mesh of group.children) mesh.geometry.dispo
 
 test('截面封边保留 C/L 钢的开口，只补实际钢板厚度', () => {
   for (const [section, expected, solid, empty] of [
-    [{ d: 100, f: 55, l: 20, t: 1.8 }, 437.04e-6, [0, .0009], [0, .03]],
+    [{ type: 'C', d: 100, f: 55, l: 20, t: 1.8 }, 437.04e-6, [0, .0009], [0, .03]],
     [{ type: 'L', d: 35, f: 35, t: 1.6 }, 109.44e-6, [.02, .0008], [.02, .02]],
   ]) {
     const geometry = createSectionGeometry(section), mesh = new THREE.Mesh(geometry, material);

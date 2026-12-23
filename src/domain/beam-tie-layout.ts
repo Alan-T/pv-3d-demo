@@ -1,7 +1,7 @@
 import { FIX, TIE_RULES } from '../config/engineering-rules.ts';
 import type { ModelParameters } from './design-types.ts';
 import type { EWLayout, Solution } from './solve.ts';
-import { BEAM_TIE_GASKET } from './specs/beam-tie-spec.ts';
+import { BEAM_TIE_GASKET, getBeamTieEnd } from './specs/beam-tie-spec.ts';
 import { enabledTieSpans } from './tie-spans.ts';
 
 // 对应 deal3_vite 的 TopView.girderBraceLs。按展开面的孔心距取整百料长，
@@ -18,8 +18,8 @@ export function beamTieSize(beamLength: number, span: number) {
   return { length, holeDistance, edge: (length - holeDistance) / 2 };
 }
 
-export function calculateBeamTies(parameters: ModelParameters, { beamLen, sections }: Pick<Solution, 'beamLen' | 'sections'>,
-  { bays, zs }: Pick<EWLayout, 'bays' | 'zs'>) {
+export function calculateBeamTies(parameters: ModelParameters, { beamLen, sections, postWebZ }: Pick<Solution, 'beamLen' | 'sections' | 'postWebZ'>,
+  { bays, zs, ew }: Pick<EWLayout, 'bays' | 'zs'> & Partial<Pick<EWLayout, 'ew'>>) {
   const mode = parameters.beamTieEnabled ? parameters.beamTies : 'none';
   const enabled = enabledTieSpans(mode, parameters.beamTieSpans, bays.length);
   const low = FIX.beamTieInset, high = beamLen - low;
@@ -37,16 +37,24 @@ export function calculateBeamTies(parameters: ModelParameters, { beamLen, sectio
   const rods = [];
   for (const [bay, installed] of enabled.entries()) {
     if (!installed || !valid) continue;
-    const size = bay === 0 || bay === bays.length - 1 ? end : middle;
+    const size = beamTieSize(beamLen, bays[bay]);
+    const az = (zs[bay + 1] - zs[bay]) / size.holeDistance;
+    const rise = (high - low) / size.holeDistance;
+    // 杆端从腹板中面沿杆轴量至外表面。长圆孔总长包含圆钢斜穿和腹板厚度的投影。
+    const toFace = beam.t / (2 * (ew?.ca ?? 1) * az);
+    const radius = TIE_RULES.beamTie.holeRadius;
+    const slotLength = (2 * radius + beam.t * rise) / az;
     for (const direction of [1, -1]) {
+      const ax = direction * rise;
       rods.push({
-        bay, direction, ...size, height: direction === 1 ? height : height + axisSpacing,
+        bay, direction, ...size, ax, az, angle: Math.atan2(ax, az), toFace, radius, slotLength,
+        height: direction === 1 ? height : height + axisSpacing,
         start: { along: direction === 1 ? low : high, z: zs[bay] },
         end: { along: direction === 1 ? high : low, z: zs[bay + 1] },
       });
     }
   }
-  return { enabled, valid, warning: enabled.some(Boolean) ? warning : '',
+  return { enabled, valid, webZ: postWebZ + beam.t / 2, warning: enabled.some(Boolean) ? warning : '', fitting: getBeamTieEnd(beamTie.d),
     endLength: end.length, middleLength: middle.length, rods, count: rods.length };
 }
 

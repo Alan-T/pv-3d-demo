@@ -1,5 +1,5 @@
 import { fastenerLabel } from '../domain/specs/fastener-spec.ts';
-import { BEAM_TIE_GASKET, getBeamTieEnd } from '../domain/specs/beam-tie-spec.ts';
+import { BEAM_TIE_GASKET } from '../domain/specs/beam-tie-spec.ts';
 import { TIE_RULES } from '../config/engineering-rules.ts';
 import type { MemberSections } from '../domain/design-types.ts';
 import type { EWLayout, Solution } from '../domain/solve.ts';
@@ -34,12 +34,10 @@ function postTieSpec(row: PostTieRow | undefined, sections: TieSections, rearSid
   const rod = rods.find(item => item.direction === desiredSide) ?? rods[0];
   const side = rod.direction, post = row.rear ? sections.postR : sections.postF;
   const tie = sections.postTie;
-  const origin = new Vector3(row.x + side * post.d / 2, rod.end.y, rod.end.z).multiplyScalar(MM);
+  const origin = V(rod.end.x, rod.end.y, rod.end.z);
   const right = new Vector3(0, 0, -side), up = new Vector3(0, 1, 0), outward = new Vector3(side, 0, 0);
   const matrix = new Matrix4().makeBasis(right, up, outward).setPosition(origin);
-  const holeLength = Math.hypot(rod.end.y - rod.start.y, rod.end.z - rod.start.z);
-  // 与 PostTiePart 相同，按选定料长和实际孔距平分两端余量。
-  const allowance = (rod.length - holeLength) / 2;
+  const { holeDistance: holeLength, edge: allowance } = rod;
   const ax = -side * (rod.end.z - rod.start.z) / holeLength;
   const ay = (rod.end.y - rod.start.y) / holeLength;
   const endX = ax * allowance, endY = ay * allowance;
@@ -67,26 +65,23 @@ function postTieSpec(row: PostTieRow | undefined, sections: TieSections, rearSid
 
 // 取最西安装跨的西端，从腹板外侧看，避开 C 型钢卷边和相邻跨的另一组杆端。
 function beamTieSpec(solution: Solution, layout: TieLayout, sections: TieSections, high: boolean): TieJointSpec | null {
-  const rods = layout.beamTies?.rods;
-  if (!rods?.length) return null;
+  if (!layout.beamTies?.rods.length) return null;
+  const { rods, fitting, webZ } = layout.beamTies;
   const bay = Math.min(...rods.map(rod => rod.bay));
   const rod = rods.find(rod => rod.bay === bay && (rod.start.along > rod.end.along) === high);
   if (!rod) return null;
 
-  const { beam, beamTie, postF } = sections;
-  const { start, end, height, edge, holeDistance } = rod;
+  const { beam, beamTie } = sections;
+  const { start, height, edge, ax, az, toFace: face } = rod;
   const { c, s } = solution;
   const point = solution.along(start.along);
   const up = new Vector3(-s, c, 0);
   const center = V(point.x, point.y, start.z).addScaledVector(up, height * MM);
   // 局部 +X 指向梁低端，+Z 指向西侧。与杆件共用顺坡变换，腹板偏移保持不变。
   const frame = new Matrix4().makeBasis(new Vector3(-c, -s, 0), up, new Vector3(0, 0, -1)).setPosition(center);
-  const matrix = ewMatrix(layout.ew).setPosition(0, 0, (postF.f + beam.t) * MM / 2).multiply(frame);
-  const ax = (end.along - start.along) / holeDistance, az = (end.z - start.z) / holeDistance;
+  const matrix = ewMatrix(layout.ew).setPosition(0, 0, webZ * MM).multiply(frame);
   const labelSide = high ? 1 : -1;
   const { flatWasher, springWasher } = TIE_RULES.beamTie;
-  const fitting = getBeamTieEnd(beamTie.d);
-  const face = beam.t / (2 * layout.ew.ca * az);
   const flatCenter = face + fitting.flatStart + flatWasher.thickness / 2;
   const springCenter = face + fitting.springStart + springWasher.thickness / 2;
   const nutCenter = face + (fitting.nutStart + fitting.end) / 2;
@@ -116,15 +111,15 @@ function beamTieSpec(solution: Solution, layout: TieLayout, sections: TieSection
 
 function purlinTieSpec(solution: Solution, layout: TieLayout, sections: TieSections, rear: boolean): TieJointSpec | null {
   const ties = layout.purlinTies;
-  if (!ties?.rods.length || !solution.purlins.length) return null;
+  if (!ties?.rods.length || !ties.mounts.length) return null;
   const rod = ties.rods.reduce((east, next) => next.z > east.z ? next : east);
-  const t = rear ? solution.purlins[solution.purlins.length - 1] : solution.purlins[0];
+  const { station: t, radius } = ties.mounts[rear ? ties.mounts.length - 1 : 0];
   const p = solution.along(t), tie = sections.purlinTie, purlin = sections.purlin;
   const u = new Vector3(solution.c, solution.s, 0), n = new Vector3(-solution.s, solution.c, 0);
   const origin = new Vector3(p.x, p.y, rod.z).multiplyScalar(MM).addScaledVector(n, solution.hBeamTop * MM);
   // 檩条和拉杆都沿东西坡度剪切；此矩阵同时用于标注、取景与裁切，避免施加坡度两次。
   const matrix = ewMatrix(layout.ew).multiply(new Matrix4().makeBasis(u, n, new Vector3(0, 0, 1)).setPosition(origin));
-  const endX = rear ? ties.start + ties.length - t : ties.start - t;
+  const endX = rear ? ties.edge : -ties.edge;
   const allowance = Math.abs(endX), depth = tie.type === 'L' ? tie.d : tie.f;
   const flangeZ = (tie.type === 'L' ? tie.f : tie.d) / 2 - tie.t / 2;
   const labelSide = rear ? 1 : -1, anchorX = labelSide * (allowance + 65);
@@ -136,7 +131,7 @@ function purlinTieSpec(solution: Solution, layout: TieLayout, sections: TieSecti
       [-purlin.f / 2, purlin.d * .65, purlin.d + 32, `檩条 ${purlin.name} · 第${rod.bay + 1}跨`, 55],
       // 正视时螺母被槽边挡住，引线指向檩条上方的头部；从下方轴测时则指向螺母。
       [0, -tie.t - 10, purlin.d * .28, tieBolt('purlinTie'), 0, [0, purlin.t + 6, 0]],
-      [endX * .55, -depth + tie.t, -depth - 20, `檩条拉杆 ${tie.name}，Ø${TIE_RULES.purlinTie.holeRadius * 2} 通孔`, 0],
+      [endX * .55, -depth + tie.t, -depth - 20, `檩条拉杆 ${tie.name}，Ø${radius * 2} 通孔`, 0],
     ],
     lines: [[0, -depth - 12, 0, purlin.d + 8, 0], [rear ? -145 : endX - 10, 0, rear ? endX + 10 : 145, 0, 0]],
     dims: [[0, 0, endX, 0, 0, -depth - 38, number(allowance)]],

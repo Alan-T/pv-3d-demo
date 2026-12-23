@@ -44,3 +44,5 @@ export function getClampSpec(moduleThickness: number, length: number) {
     bolt: getClampBoltSpec(moduleThickness),
   };
 }
+
+export type ClampSpec = ReturnType<typeof getClampSpec>;

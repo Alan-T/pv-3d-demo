@@ -12,24 +12,25 @@ export interface PostSplice {
   pileLength: number;
   pileSection: PostSection;
   pileWebOffset: number;
+  sideStack: number;
 }
 
 export function hasSegmentedPiles(parameters: Pick<SharedParameters, 'pilePostSegmented' | 'pileFoundationType'>) {
   return Boolean(parameters.pilePostSegmented && ['a', 'b'].includes(parameters.pileFoundationType));
 }
 
-function postSplice(centerY: number, top: number, bottom: number, pileSection: PostSection): PostSplice {
+function postSplice(centerY: number, top: number, bottom: number, post: PostSection, pileSection: PostSection): PostSplice {
   const { endOffset } = FIX.pilePostSplice;
   const postBottom = centerY - endOffset, pileTop = centerY + endOffset;
   return { centerY, postBottom, pileTop, postLength: top - postBottom, pileLength: pileTop - bottom,
-    pileSection, pileWebOffset: pileSection.t };
+    pileSection, pileWebOffset: pileSection.t, sideStack: (pileSection.d - post.d) / 2 + post.t };
 }
 
 export function solvePostSplices(parameters: ModelParameters, sections: Pick<MemberSections, 'postF' | 'postR' | 'pileF' | 'pileR'>,
   frame: { topF: number; topR: number; botF: number; botR: number }, warnings: string[]) {
   if (!hasSegmentedPiles(parameters)) return null;
-  const front = postSplice(parameters.braceHF, frame.topF, frame.botF, sections.pileF);
-  const rear = postSplice(parameters.braceHR, frame.topR, frame.botR, sections.pileR);
+  const front = postSplice(parameters.braceHF, frame.topF, frame.botF, sections.postF, sections.pileF);
+  const rear = postSplice(parameters.braceHR, frame.topR, frame.botR, sections.postR, sections.pileR);
   let canSplice = true;
   const fitWarnings: string[] = [];
   for (const [side, splice, top, bottom, post] of [
@@ -53,7 +54,7 @@ export function solvePostSplices(parameters: ModelParameters, sections: Pick<Mem
       fitWarnings.push(`${side}桩 ${pile.name} 的卷边与${side}立柱 ${post.name} 的翼缘在搭接段内有干涉，请复核截面。`);
     }
     // 两翼各有侧栓，夹持厚度须计入外桩翼缘到内柱翼缘之间的间隙。
-    const stack = (pile.d - post.d) / 2 + post.t;
+    const stack = splice.sideStack;
     const bolt = JOINT_FASTENER_RULES.pilePostSide;
     const { nutHeight, washerThickness, spring } = BOLT_DIMENSIONS[bolt.diameter];
     const maxGrip = bolt.length - 2 * washerThickness - spring.thickness - nutHeight;

@@ -10,6 +10,7 @@ export const FIX = {
   postTieEdge: 135, // 立柱拉杆端孔中心到杆端的基础距离（mm），前后排共用
   purlinTieEdge: 85, // 檩条拉杆首末孔中心到各自杆端的基础距离（mm）
   postTopHole: 50, // 前后立柱与斜梁连接的安装孔中心到柱顶的竖向距离（mm）
+  postTopSlot: { width: 18, length: 40 }, // 柱顶竖向长圆孔
   modGap: 20, modGapEW: 20,   // 组件间隙固定 20（沿坡、东西向）
   // 檩条伸出组件阵列边：螺栓固定两端各 50（檩条图：32392 = 28 列组件 32292 + 2×50），压块固定各 100（放边压块）
   purlinExt: { bolt: 50, clamp: 100 },
@@ -41,6 +42,9 @@ export const PURLIN_CUT_RULES = {
   maxRecalcAttempts: 5,
 };
 
+/** 未单独指定孔径时使用的建模半径（mm），按螺栓公称直径索引。 */
+export const MOUNT_HOLE_RADIUS = { 8: 4.5, 12: 7, 16: 9 } as const;
+
 export const TIE_RULES = {
   beamTie: {
     lengthStep: 100, minAllowance: 300, maxAllowance: 500, targetAllowance: 400, // 两端合计余量（mm）
@@ -59,7 +63,7 @@ export const TIE_RULES = {
     minEdgeClearance: 50, // 孔到柱顶及地面的最小距离（mm）
     lengthStep: 10, levelLengthTolerance: 100, // 下料取整模数、共用平地料长的容差（mm）
   },
-  purlinTie: { holeRadius: 7 }, // Ø14 通孔（mm）
+  purlinTie: { holeRadius: MOUNT_HOLE_RADIUS[12] }, // Ø14 通孔（mm）
 };
 
 export const MODULE_MOUNTING = {

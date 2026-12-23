@@ -7,9 +7,10 @@ import type { EWLayout, Solution } from './solve.ts';
 import type { PostTieRow } from './post-tie-layout.ts';
 import type { BeamTies } from './beam-tie-layout.ts';
 import type { PurlinTies } from './purlin-tie-layout.ts';
-import { getClampSpec } from './specs/clamp-spec.ts';
+import type { ClampSpec } from './specs/clamp-spec.ts';
 
 type ReportLayout = EWLayout & {
+  clampSpec: ClampSpec | null;
   postTies: PostTieRow[];
   beamTies: BeamTies;
   purlinTies: PurlinTies;
@@ -172,8 +173,8 @@ function hardwareRows(parameters: ModelParameters, layout: ReportLayout, rodDiam
     rows.push(['斜梁拉杆紧固件', `M${rodDiameter} 大平垫、弹垫各 ${counts.beamTieEnds} 件，螺母 ${counts.beamTieEnds * nutCount} 颗`]);
     if (finish) rows.push(['圆钢拉杆表面处理', finish.label]);
   }
-  if (counts.clamps) {
-    const spec = getClampSpec(parameters.modT, parameters.clampL);
+  if (counts.clamps && layout.clampSpec) {
+    const spec = layout.clampSpec;
     rows.push(
       ['中压块', `${spec.mid.name} × ${counts.clamps.mid} 个`],
       ['边压块', `${spec.edge.name} × ${counts.clamps.side} 个`],

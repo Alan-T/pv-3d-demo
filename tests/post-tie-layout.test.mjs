@@ -1,14 +1,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
-import { postTieHeights, calculatePostTies, enabledPostTieSpans, postTieLengths } from '../src/domain/post-tie-layout.ts';
+import { enabledTieSpans } from '../src/domain/tie-spans.ts';
+import { postTieHeights, calculatePostTies, postTieLengths } from '../src/domain/post-tie-layout.ts';
 import { PRESETS, TIE_SECTION_LIB } from '../src/config.ts';
 import { getPresetParameters } from '../src/domain/model-parameters.ts';
 import { DrawingLayouts } from '../src/domain/layout-variants.ts';
 import { resolveMemberSections } from '../src/domain/specs/section-spec.ts';
 import { solve, layoutEW } from '../src/domain/solve.ts';
 import { PostTiePart } from '../src/model/parts/post-tie.ts';
-import { createSectionGeometry, createSectionShape } from '../src/model/geometry/section-geometry.ts';
+import { createSectionShape } from '../src/model/geometry/section-geometry.ts';
 
 test('双立柱默认只启用立柱拉杆，关闭后跨位保留，重新勾选恢复原布置', () => {
   const preset = structuredClone(PRESETS.A);
@@ -70,10 +71,10 @@ test('南北坡向和顺坡选项决定后柱底标高与后排立柱拉杆孔�
 });
 
 test('安装状态：无、首末跨、全部、自定义；单跨不重复', () => {
-  assert.deepEqual(enabledPostTieSpans('ends', [], 1), [true]);
-  assert.deepEqual(enabledPostTieSpans('none', [], 3), [false,false,false]);
-  assert.deepEqual(enabledPostTieSpans('all', [], 3), [true,true,true]);
-  assert.deepEqual(enabledPostTieSpans('custom', [0,1,0,1], 3), [false,true,false]);
+  assert.deepEqual(enabledTieSpans('ends', [], 1), [true]);
+  assert.deepEqual(enabledTieSpans('none', [], 3), [false,false,false]);
+  assert.deepEqual(enabledTieSpans('all', [], 3), [true,true,true]);
+  assert.deepEqual(enabledTieSpans('custom', [0,1,0,1], 3), [false,true,false]);
 });
 
 test('±100mm含边界，整对选用平地长度；超出时使用两根实际长度', () => {
@@ -98,8 +99,9 @@ test('两方案及正负东西坡度：选用下料长度、真实安装孔、�
       assert.equal(row.rods.length,4);
       const parent=new THREE.Group(), resources=[];
       const post = row.rear ? sections.postR : sections.postF;
-      const part=new PostTiePart({section:sections.postTie,postSection:post,
-        material:new THREE.MeshBasicMaterial(),createSectionGeometry,track:g=>(resources.push(g),g)});
+      const material = new THREE.MeshBasicMaterial();
+      const part=new PostTiePart({section:sections.postTie,
+        material, track:g=>(resources.push(g),g)});
       const boltCalls=[];
       part.build({row,parent,bolts:{add:(kind,point,axis,up,thickness)=>
         boltCalls.push({kind,point,axis:axis.clone(),up:up.clone(),thickness})}});
@@ -130,7 +132,7 @@ test('两方案及正负东西坡度：选用下料长度、真实安装孔、�
           assert.ok(Math.abs(bolt.axis.dot(bolt.up))<1e-8);
         }
       });
-      resources.forEach(g=>g.dispose()); part.material.dispose();
+      resources.forEach(g=>g.dispose()); material.dispose();
     }
   }
 });
@@ -162,7 +164,7 @@ test('两类拉杆 C/L 往返切换及预设恢复：截面形状正确，各排
   assert.deepEqual(TIE_SECTION_LIB, libraryBefore);
 });
 
-test('三种立柱拉杆截面：安装肢居中，前后排及正负坡度下螺栓轴线穿过实际板厚', () => {
+test('三种立柱拉杆截面：安装肢居中，正负坡度下螺栓轴线穿过真实通孔', () => {
   for (const name of TIE_SECTION_LIB) for (const slopeEW of [-10, 0, 10]) {
     const members = structuredClone(PRESETS.A.layouts[0].members);
     members.postTie.section = name;
@@ -174,12 +176,13 @@ test('三种立柱拉杆截面：安装肢居中，前后排及正负坡度下�
       const parent = new THREE.Group();
       const postSection = row.rear ? sections.postR : sections.postF;
       const material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
-      const part = new PostTiePart({ section, postSection, material, createSectionGeometry, track: geometry => geometry });
+      const part = new PostTiePart({ section, material, track: geometry => geometry });
       try {
         const bolts = [];
         part.build({ row, parent, bolts: { add: (kind, point, axis, up, thickness) => bolts.push({ point, thickness }) } });
-        part.geometry.computeBoundingBox();
-        const box = part.geometry.boundingBox;
+        const { geometry } = parent.children[0];
+        geometry.computeBoundingBox();
+        const box = geometry.boundingBox;
         assert.ok(Math.abs(box.min.x + section.d / 2 * .001) < 1e-7);
         assert.ok(Math.abs(box.max.x - section.d / 2 * .001) < 1e-7);
         parent.updateMatrixWorld(true);
@@ -190,14 +193,19 @@ test('三种立柱拉杆截面：安装肢居中，前后排及正负坡度下�
             assert.equal(bolt.thickness, postSection.t + section.t);
             const surface = bolt.point.clone().addScaledVector(outward, postSection.t * .001);
             const ray = new THREE.Raycaster(surface.addScaledVector(outward, -.01), outward);
+            assert.equal(ray.intersectObject(mesh, false).length, 0, '螺栓轴线处贯通');
+            const across = new THREE.Vector3().setFromMatrixColumn(mesh.matrix, 0);
+            ray.ray.origin.addScaledVector(across, .0068);
+            assert.equal(ray.intersectObject(mesh, false).length, 0, '孔边内侧贯通');
+            ray.ray.origin.addScaledVector(across, .0004);
             const hits = ray.intersectObject(mesh, false);
-            assert.ok(hits.length >= 2, `${section.name}: 螺栓轴线必须穿过安装肢`);
+            assert.ok(hits.length >= 2, `${section.name}: Ø14 孔外保留安装肢`);
             assert.ok(Math.abs(hits[0].distance - .01) < 1e-7);
             assert.ok(Math.abs(hits.at(-1).distance - (.01 + section.t * .001)) < 1e-7);
           }
         });
       } finally {
-        part.geometry.dispose();
+        new Set(parent.children.map(mesh => mesh.geometry)).forEach(g => g.dispose());
         material.dispose();
       }
     }

@@ -11,7 +11,6 @@ import { calculatePurlinTies } from '../src/domain/purlin-tie-layout.ts';
 import { createTieJointSpecs, tieJointClippingPlanes } from '../src/viewer/tie-joint-spec.ts';
 import { PostTiePart } from '../src/model/parts/post-tie.ts';
 import { PurlinTiePart } from '../src/model/parts/purlin-tie.ts';
-import { createSectionGeometry } from '../src/model/geometry/section-geometry.ts';
 import { ewMatrix } from '../src/model/geometry/core.ts';
 
 const mm = (x, y, z = 0) => new THREE.Vector3(x, y, z).multiplyScalar(.001);
@@ -25,7 +24,7 @@ function fixture(overrides = {}, sectionNames = {}) {
   const solution = solve(parameters, sections), layout = layoutEW(parameters, sections);
   layout.postTies = calculatePostTies(parameters, solution, layout);
   layout.beamTies = calculateBeamTies(parameters, solution, layout);
-  layout.purlinTies = calculatePurlinTies({ mode: parameters.purlinTies, selected: parameters.purlinTieSpans,
+  layout.purlinTies = calculatePurlinTies({ sections, mode: parameters.purlinTies, selected: parameters.purlinTieSpans,
     purlins: solution.purlins, framePositions: layout.zs });
   return { solution, layout };
 }
@@ -86,8 +85,8 @@ test('立柱拉杆两侧对齐后立柱前后翼缘的真实孔心和杆端，�
       const post = solution.sections.postR;
       const parent = new THREE.Group(), bolts = [];
       const material = new THREE.MeshBasicMaterial();
-      const part = new PostTiePart({ section: tie, postSection: post, material,
-        createSectionGeometry, track: geometry => geometry });
+      const part = new PostTiePart({ section: tie, material,
+        track: geometry => geometry });
       try {
         part.build({ row, parent, bolts: { add: (kind, point) => bolts.push(point.clone()) } });
         const mesh = parent.children[rodIndex];
@@ -101,7 +100,7 @@ test('立柱拉杆两侧对齐后立柱前后翼缘的真实孔心和杆端，�
         assert.ok(sp.leaders.some(leader => leader[3].includes(tie.name)));
         assert.ok(sp.matrix.determinant() > 0);
       } finally {
-        part.geometry.dispose();
+        new Set(parent.children.map(mesh => mesh.geometry)).forEach(g => g.dispose());
         material.dispose();
       }
     }
@@ -126,8 +125,8 @@ test('檩条拉杆节点与实体安装孔及两端对齐，坡度只施加一�
     const { solution, layout } = fixture({ slopeEW, purlinTies: 'custom', purlinTieSpans: [1, 0, 1] }, { purlinTie: tie.name });
     const specs = createTieJointSpecs(solution, layout, solution.sections);
     const parent = new THREE.Group(), material = new THREE.MeshBasicMaterial(), bolts = [];
-    const part = new PurlinTiePart({ section: tie, purlinSection: solution.sections.purlin, material,
-      createSectionGeometry, track: geometry => geometry });
+    const part = new PurlinTiePart({ section: tie, material,
+      track: geometry => geometry });
     const u = new THREE.Vector3(solution.c, solution.s, 0), n = new THREE.Vector3(-solution.s, solution.c, 0);
     const transform = ewMatrix(layout.ew);
     try {
@@ -148,7 +147,7 @@ test('檩条拉杆节点与实体安装孔及两端对齐，坡度只施加一�
         assert.equal(sp.bay, 2);
       }
     } finally {
-      part.geometry.dispose();
+      new Set(parent.children.map(mesh => mesh.geometry)).forEach(g => g.dispose());
       material.dispose();
     }
   }

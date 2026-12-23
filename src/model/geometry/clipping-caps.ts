@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-// All tolerances and coordinates are metres. Offset only the cap, not the cut.
+// 剖切和连接件截面共用，坐标和公差均为 m。仅封口沿法线偏移。
 const EPS = 1e-7, INSET = 0.00002;
 
 type MeshMaterials = THREE.Material | THREE.Material[];

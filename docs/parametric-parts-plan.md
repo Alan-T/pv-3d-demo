@@ -4,7 +4,27 @@
 
 ---
 
-## 一、 现状盘点与核心问题
+## 当前实现
+
+- [排布计算](../src/domain/member-layout.ts) 汇总桩柱、斜撑、斜梁、檩条、组件和拉杆的安装数据。开孔、紧固件和节点标注读取同一组孔位与夹持厚度。
+- 型材统一通过 [createMemberGeometry](../src/model/geometry/drilled-section-geometry.ts) 开圆孔或长圆孔。剖切封口直接使用 [clipping-caps.ts](../src/model/geometry/clipping-caps.ts)。下文列出的三个旧开孔函数已删除。
+- 压块、扇形垫片和斜撑连接板共用 [PlatePart](../src/model/parts/plate-part.ts)。各零件描述板片轮廓、孔位和局部变换，统一生成实体、缓存和装配。
+- [构件缓存](../src/model/parts/structural-member.ts) 按截面、长度、孔位和朝向复用几何，重建后释放未使用的资源。组件采用实例化绘制，取景范围覆盖全部实例。
+
+### 大排布性能对比
+
+在项目根目录运行 `node --import tsx scripts/benchmark-bracket.mjs` 可测量当前版本。用图纸二的 3 排 × 60 列、22 榀，启用桩柱分段和三类全跨拉杆，交替切换两档倾角。每种固定方式预热 4 次，记录随后 12 次求解、装配和世界矩阵更新的耗时中位数。
+
+| 固定方式 | 本轮改动前 | 改动后 | 主场景预计绘制批次 | 螺栓数（前后一致） |
+| --- | ---: | ---: | ---: | ---: |
+| 压块 | 43.58 ms | 31.13 ms | 2202 → 1128 | 2128 |
+| 螺栓 | 43.16 ms | 29.33 ms | 2192 → 1118 | 2482 |
+
+表中为同一台机器的本地测量。批次按全部入镜时的网格和材质分组估算，排除阴影、标注及剖切封口。脚本不启动 WebGL，未测量浏览器帧率。
+
+---
+
+## 一、 改造前的情况与核心问题
 
 当前代码已完成领域计算与 3D 建模目录分层（`domain/`、`config/`、`model/`、`viewer/`、`app/`），并在底层具备一定通用能力，但在**参数化复用**上仍有四处关键耦合：
 
@@ -13,7 +33,7 @@
 - **开孔入口碎片化**：[drilled-section-geometry.ts](file:///d:/github/pv-3d-demo/src/model/geometry/drilled-section-geometry.ts) 针对不同部位写了三个独立函数：
   - `createDrilledAngleGeometry`（仅角钢一肢开圆孔）
   - `createDrilledPurlinGeometry`（仅 C 型钢下翼缘开圆孔）
-  - `createDrilledChannelWebGeometry`（仅 C 型钢腹板开圆/椭圆孔）
+  - `createDrilledChannelWebGeometry`（仅 C 型钢腹板开圆孔或长圆孔）
   - 立柱（柱顶长圆孔、柱脚连接孔、钢桩拼接孔）、斜撑（两端连接孔）、斜梁（柱顶/斜撑孔）尚未接入统一的开孔建模。
 - **长圆孔绘制重复**：`drilled-section-geometry.ts`（`absellipse`）、[purlin-connector-geometry.ts](file:///d:/github/pv-3d-demo/src/model/geometry/purlin-connector-geometry.ts)（`absarc` + 直线）与 [bolts.ts](file:///d:/github/pv-3d-demo/src/model/parts/bolts.ts)（`createSlotShape`）各自维护了一套长圆孔轮廓生成逻辑。
 
@@ -108,7 +128,7 @@ export interface MemberGeometryParams {
    - 遍历各子板：若 `holes` 中存在属于该 `face` 的孔，调用统一的 `drilledPlate` 生成带局部细分窗口的板件；否则直接 `ExtrudeGeometry` 整段拉伸。
    - **保留关键不变量**：合并子板时必须保留 `geometry.userData.solidRanges` 与 `unitLength`（沿局部 $z$ 缩放到 $[0, 1]$），确保：
      1. 兼容 [core.ts](file:///d:/github/pv-3d-demo/src/model/geometry/core.ts#L15-L22) 的 `addMember` 矩阵放置；
-     2. 兼容 [clipping-caps.ts](file:///d:/github/pv-3d-demo/src/viewer/clipping-caps.ts) 的剖切封口算法（避免共面子板内缝被误焊为单轮廓）。
+     2. 兼容 [clipping-caps.ts](../src/model/geometry/clipping-caps.ts) 的剖切封口算法（避免共面子板内缝被误焊为单轮廓）。
 3. **封闭截面（圆管 / 方矩管）处理策略**：
    - 无孔时直接走 `createSectionGeometry`（已有 `roundTubeShape`）。
    - 若未来圆管/方管需要开孔：方矩管四面仍为平板，可直接复用四面拆板 + `drilledPlate`；圆管曲面不宜走 `drilledPlate`，建议采用“贯穿圆孔标记贴片”或“端头连接耳板（由连接件承担开孔）”。
@@ -250,7 +270,7 @@ export interface MemberPlacement {
 ## 四、 与现有系统的兼容约束
 
 1. **单位长度与矩阵放置约定**：`createMemberGeometry` 必须保持局部 $z \in [0, 1]$（即 `unitLength` 归一化），或明确由 `StructuralMemberPart` 统一处理缩放，不可破坏 [core.ts](file:///d:/github/pv-3d-demo/src/model/geometry/core.ts) `addMember` 与 [bracket.ts](file:///d:/github/pv-3d-demo/src/model/bracket.ts#L41-L72) `liftFrames` 的 `Matrix4` 假设。
-2. **剖切封口完整性**：有孔型材由多个子板拼接而成，必须继续写入 `geometry.userData.solidRanges`，避免 [clipping-caps.ts](file:///d:/github/pv-3d-demo/src/viewer/clipping-caps.ts) 切开型材时将共面子板内缝错误闭合。
+2. **剖切封口完整性**：有孔型材由多个子板拼接而成，必须继续写入 `geometry.userData.solidRanges`，避免 [clipping-caps.ts](../src/model/geometry/clipping-caps.ts) 切开型材时将共面子板内缝错误闭合。
 3. **东西坡度变换**：沿用当前分组约定——随榀平移动的杆件（立柱、斜梁、斜撑）放入 `model` 参与 `liftFrames`；顺坡连续杆件（檩条、组件）放入 `slope`/`hwSlope` 参与 `ewPlace`。
 4. **WebGL 资源释放**：所有新生成的 `BufferGeometry` 与 `InstancedMesh` 必须经过传入的 `track()` 注册，防止参数频繁拖拽时显存泄漏。
 

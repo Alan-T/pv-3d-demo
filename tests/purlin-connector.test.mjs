@@ -3,6 +3,8 @@ import { test } from 'node:test';
 import * as THREE from 'three';
 import { PRESETS } from '../src/config/presets.ts';
 import { getPresetParameters } from '../src/domain/model-parameters.ts';
+import { calculateSpliceMounts } from '../src/domain/purlin-joints.ts';
+import { createMemberLayout } from '../src/domain/member-layout.ts';
 import { createReport } from '../src/domain/report.ts';
 import { layoutEW, solve } from '../src/domain/solve.ts';
 import { braceConnectorPlates } from '../src/domain/specs/brace-connector-spec.ts';
@@ -10,8 +12,8 @@ import { getPurlinConnectorSpec } from '../src/domain/specs/purlin-connector-spe
 import { resolveMemberSections } from '../src/domain/specs/section-spec.ts';
 import { createBracket } from '../src/model/bracket.ts';
 import { createPurlinConnectorGeometry } from '../src/model/geometry/purlin-connector-geometry.ts';
-import { createSectionGeometry, createSectionCapGeometry } from '../src/model/geometry/section-geometry.ts';
 import { createPartOptions } from '../src/model/part-options.ts';
+import { PurlinPart } from '../src/model/parts/purlin.ts';
 import { PurlinConnectorPart } from '../src/model/parts/purlin-connector.ts';
 import { createMaterials } from '../src/viewer/materials.ts';
 import { createRuntimeContext } from '../src/viewer/runtime-context.ts';
@@ -36,7 +38,7 @@ test('结果按实际接头与檩条截面的净空报一次干涉，换成合�
   const sections = resolveMemberSections(drawing.layouts[0].members);
   const partOptions = createPartOptions({
     sections, materials: M, connections: { plates: braceConnectorPlates },
-    geometry: { createSectionGeometry, createSectionCapGeometry, modMats }, track: context.track,
+    geometry: { modMats }, track: context.track,
   });
   function connectorWarnings(purlinConnector, cols) {
     const parameters = { ...getPresetParameters(drawing), purlinConnector, cols };
@@ -66,13 +68,54 @@ test('结果按实际接头与檩条截面的净空报一次干涉，换成合�
   assert.deepEqual(connectorWarnings(small, 2), { joints: 0, warnings: [] });
 });
 
+test('接缝两侧的檩条与连接件共用八条螺栓轴线，组件和拉杆安装孔随切段保留', t => {
+  const track = resource => { t.after(() => resource.dispose()); return resource; };
+  const material = track(new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+  for (const preset of [PRESETS.A, PRESETS.B]) {
+    const parameters = getPresetParameters(preset);
+    const sections = resolveMemberSections(preset.layouts[0].members);
+    const S = solve(parameters, sections);
+    const layout = createMemberLayout(parameters, S, layoutEW(parameters, sections));
+    const mounts = [];
+    const { purlin: purlinSection } = sections;
+    const part = new PurlinPart({
+      purlinSection, purlinMaterial: material, purlinCapMaterial: material, track,
+      purlinClip: { CLIP: layout.purlinClip, clipMaterial: material, track },
+      purlinConnector: { connectorSpec: layout.purlinConnector, purlinConnectorMaterial: material, track },
+    });
+    const slope = new THREE.Group(), hwSlope = new THREE.Group();
+    const context = {
+      S, layout, slope, hwSlope, hw: new THREE.Group(),
+      u: new THREE.Vector3(S.c, S.s, 0), n: new THREE.Vector3(-S.s, S.c, 0),
+      bolts: { add: (kind, point, axis) => { if (kind === 'splice') mounts.push({ point, axis }); } },
+    };
+    part.build(context);
+    assert.ok(layout.cuts.positions.length > 0);
+    assert.equal(mounts.length, S.purlins.length * layout.cuts.positions.length * 8);
+    const segments = layout.purlinJoints.segments;
+    assert.equal(segments.reduce((n, segment) => n + segment.holes.length, 0),
+      8 * layout.cuts.positions.length + 2 * layout.frames + layout.moduleMounts.length + layout.purlinTies.count);
+    slope.updateMatrixWorld(true);
+    hwSlope.updateMatrixWorld(true);
+    for (const { point, axis } of mounts.slice(0, 8)) {
+      const ray = new THREE.Raycaster(point.clone().addScaledVector(axis, .005), axis.clone().negate(), 0, .02);
+      const targets = [slope.children[0], slope.children[1], hwSlope.children[0]];
+      assert.equal(ray.intersectObjects(targets).length, 0, '螺栓应同时穿过檩条圆孔和连接件长圆孔');
+      ray.ray.origin.z += .01;
+      const hits = ray.intersectObjects(targets);
+      assert.equal(new Set(hits.map(hit => hit.object)).size, 2, '孔旁应同时保留檩条和连接件的板材');
+    }
+  }
+});
+
 test('220/240详图：孔位、真实长圆孔与8套螺栓一致', () => {
   for (const [d,f,web,flange,offset] of [[90,55,[-80,-30,30,80],[-55,55],30], [100,45,[-85,-35,35,85],[-60,60],23]]) {
     const purlin = {d,f,t:1.8}, spec = getPurlinConnectorSpec(d === 90 ? 'U98*55*3.0*220' : 'U108*45*3.0*240');
     assert.deepEqual(spec.webHoles, web);
     assert.deepEqual(spec.flangeHoles, flange);
     assert.equal(spec.flangeHoleOffset, offset);
-    const geometry = createPurlinConnectorGeometry(spec);
+    const splice = calculateSpliceMounts(purlin, spec);
+    const geometry = createPurlinConnectorGeometry(spec, splice);
     const material = new THREE.MeshBasicMaterial({side:THREE.DoubleSide});
     const mesh = new THREE.Mesh(geometry, material); mesh.updateMatrixWorld();
     for (const z of web) {
@@ -86,8 +129,8 @@ test('220/240详图：孔位、真实长圆孔与8套螺栓一致', () => {
       assert.equal(ray.intersectObject(mesh).length,0,'翼板孔心应贯通');
     }
     const calls=[], tracked=[];
-    const part = new PurlinConnectorPart({purlinSection:purlin,connectorSpec:spec,purlinConnectorMaterial:material,track:g=>(tracked.push(g),g)});
-    part.build({layout:{cuts:{positions:[0]}},n:new THREE.Vector3(1,0,0),u:new THREE.Vector3(0,1,0),hwSlope:new THREE.Group(),bolts:{add:(...args)=>calls.push(args)}},z=>new THREE.Vector3(0,0,z*.001));
+    const part = new PurlinConnectorPart({connectorSpec:spec,purlinConnectorMaterial:material,track:g=>(tracked.push(g),g)});
+    part.build({layout:{cuts:{positions:[0]},purlinJoints:{splice}},n:new THREE.Vector3(1,0,0),u:new THREE.Vector3(0,1,0),hwSlope:new THREE.Group(),bolts:{add:(...args)=>calls.push(args)}},z=>new THREE.Vector3(0,0,z*.001));
     assert.equal(calls.length,8);
     assert.equal(calls[0][4],purlin.t+spec.t+1,'翼板夹紧距离应包含1mm装配间隙');
     assert.ok(Math.abs(calls[0][1].x-(d/2-purlin.t)*.001)<1e-8);

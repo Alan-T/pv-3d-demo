@@ -1,48 +1,28 @@
+import type { BufferGeometry, Vector3 } from 'three';
 import type { PartOptions, BuildContext, ConnectorSpec } from '../part-types.ts';
-import type { Vector3 } from 'three';
 import { addMember, EZ, MM } from '../geometry/core.ts';
 import { createPurlinConnectorGeometry } from '../geometry/purlin-connector-geometry.ts';
 
-/** 檩条拼接连接件及两侧螺栓。 */
+/** 各道檩条共用一个 U 形连接件几何，安装轴线同时决定孔位、螺栓和夹持厚度。 */
 export class PurlinConnectorPart {
-  readonly splice: ConnectorSpec | null;
-  private readonly purlinSection;
-  private readonly material;
-  private readonly geometry;
+  private geometry?: BufferGeometry;
 
-  constructor({
-    purlinSection,
-    connectorSpec,
-    purlinConnectorMaterial,
-    track,
-  }: PartOptions['purlin']['purlinConnector'] & { connectorSpec: ConnectorSpec | null }) {
-    this.splice = connectorSpec;
-    this.purlinSection = purlinSection;
-    this.material = purlinConnectorMaterial;
-    this.geometry = connectorSpec ? track(createPurlinConnectorGeometry(connectorSpec)) : null;
-  }
+  constructor(private readonly options: PartOptions['purlin']['purlinConnector'] & { connectorSpec: ConnectorSpec | null }) {}
 
   build(c: BuildContext, origin: (z: number) => Vector3) {
-    if (!this.splice || !this.geometry) return;
     const { layout, n, u } = c;
-    const splice = this.splice;
-    const purlin = this.purlinSection;
-    const flangeOffset = splice.flangeHoleOffset - splice.t;
-    const clearance = (splice.innerDepth - purlin.d) / 2;
-    const flangeStack = purlin.t + splice.t + clearance;
-    const span = EZ.clone().multiplyScalar(splice.length * MM);
-
+    const { track, purlinConnectorMaterial } = this.options;
+    const spec = this.options.connectorSpec;
+    if (!spec || !layout.cuts.positions.length) return;
+    const mounts = layout.purlinJoints.splice;
+    this.geometry ??= track(createPurlinConnectorGeometry(spec, mounts));
+    const span = EZ.clone().multiplyScalar(spec.length * MM);
+    const axes = { flangeTop: n.clone().negate(), flangeBottom: n, web: u };
     for (const z of layout.cuts.positions) {
-      addMember(c.hwSlope, this.geometry, this.material, origin(z - splice.length / 2), n, u, span);
-      const at = (du: number, dn: number, dz: number) =>
-        origin(z + dz).addScaledVector(u, du * MM).addScaledVector(n, dn * MM);
-
-      for (const dz of splice.flangeHoles) {
-        c.bolts.add('splice', at(flangeOffset, purlin.d / 2 - purlin.t, dz), n.clone().negate(), u, flangeStack);
-        c.bolts.add('splice', at(flangeOffset, -purlin.d / 2 + purlin.t, dz), n, u, flangeStack);
-      }
-      for (const dz of splice.webHoles) {
-        c.bolts.add('splice', at(purlin.t, 0, dz), u, n, purlin.t + splice.t);
+      addMember(c.hwSlope, this.geometry, purlinConnectorMaterial, origin(z - spec.length / 2), n, u, span);
+      for (const { face, du, dn, dz, stack } of mounts) {
+        const nut = origin(z + dz).addScaledVector(u, du * MM).addScaledVector(n, dn * MM);
+        c.bolts.add('splice', nut, axes[face], face === 'web' ? n : u, stack);
       }
     }
   }

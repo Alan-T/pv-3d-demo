@@ -5,7 +5,7 @@ import { JOINT_VIEW_CONFIG } from '../config/engineering-rules.ts';
 import { V, V3, MM, DEG, ewMatrix } from '../model/geometry/core.ts';
 import * as THREE from 'three';
 import { setFlatFrameDisplay } from '../model/geometry/frame-projection.ts';
-import { createClippingCaps } from './clipping-caps.ts';
+import { createClippingCaps } from '../model/geometry/clipping-caps.ts';
 import { createTieJointFocus } from './tie-joint-focus.ts';
 import { tieJointClippingPlanes } from './tie-joint-spec.ts';
 import { projectedFrame, screenAxes, tieJointPose, type CameraPose } from './camera-framing.ts';
@@ -291,7 +291,7 @@ export function createView(context: RuntimeContext, scene: SceneController, mate
 
     const zLast = layout.zs[layout.zs.length - 1];
     const frame = ['frame', 'clip'].includes(sectionKey(state.jointType));
-    const z = sp.z === undefined ? zLast + S.sections.postF.f / 2 : sp.z;
+    const z = sp.z === undefined ? zLast + S.postWebZ : sp.z;
     const W = ewMatrix(layout.ew, frame ? zLast : undefined); // 东西坡度：沿坡坐标 -> 世界
     const cw = canvas.clientWidth || 1;
     const ch = canvas.clientHeight || 1;
@@ -322,12 +322,21 @@ export function createView(context: RuntimeContext, scene: SceneController, mate
     const box = new THREE.Box3();
     const tmp = new THREE.Box3();
     const m = new THREE.Matrix4();
+    const instance = new THREE.Matrix4();
     const visit = (o: THREE.Object3D) => {
       if (!o.visible || o instanceof THREE.Sprite || o.userData.noBox) return;
       if (o instanceof THREE.Mesh || o instanceof THREE.Line || o instanceof THREE.Points) {
         if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
-        tmp.copy(o.geometry.boundingBox!).applyMatrix4(pre ? m.multiplyMatrices(pre, o.matrixWorld) : o.matrixWorld);
-        box.union(tmp);
+        const world = pre ? m.multiplyMatrices(pre, o.matrixWorld) : o.matrixWorld;
+        if (o instanceof THREE.InstancedMesh) {
+          // 组件实例的几何包围盒只覆盖一块板，取景和阴影应包含整个阵列。
+          for (let i = 0; i < o.count; i++) {
+            o.getMatrixAt(i, instance);
+            box.union(tmp.copy(o.geometry.boundingBox!).applyMatrix4(instance.premultiply(world)));
+          }
+        } else {
+          box.union(tmp.copy(o.geometry.boundingBox!).applyMatrix4(world));
+        }
       }
       for (const ch of o.children) visit(ch);
     };

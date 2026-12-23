@@ -36,7 +36,7 @@ export function ewPlace<T extends THREE.Object3D>(obj: T, ew: { sa: number; ca: 
   return obj;
 }
 
-// 连接件数量多（每榀几十个零件），全部用实例化网格
+// 重复零件共用几何和材质。小型连接件默认不参与整机取景。
 export function instanced(
   parent: THREE.Object3D,
   geometry: THREE.BufferGeometry,
@@ -53,4 +53,5 @@ export function instanced(
   mesh.userData.noBox = true;
   parent.add(mesh);
   track(mesh);
+  return mesh;
 }

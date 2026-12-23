@@ -63,10 +63,6 @@ export function createMaterials(context: RuntimeContext, scene: SceneController)
     boltWasher: new THREE.MeshStandardMaterial({ color: 0xd4d4d4, roughness: 0.48, metalness: 0.5 }),
     boltSpring: new THREE.MeshStandardMaterial({ color: 0x727272, roughness: 0.45, metalness: 0.5 }),
     purlinConnector: new THREE.MeshStandardMaterial({ color: 0xff287d, roughness: 0.5, metalness: 0.12 }),
-    slot: new THREE.MeshStandardMaterial({
-      color: 0x15202b, roughness: 0.9, side: THREE.DoubleSide,
-      polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4,
-    }),
   };
   // 剖切面封口（轴测节点图里被切开的檩条、组件补画的截面）：双面，转到背面看也在
   function applyPalette() {

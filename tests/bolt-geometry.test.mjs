@@ -23,16 +23,16 @@ test('M8、M12、M16 外六角头和杆端倒角保留支承面、标称长度�
   t.after(() => resources.forEach(item => item.dispose()));
   const steel = track(new MeshBasicMaterial()), nut = track(new MeshBasicMaterial()), other = track(new MeshBasicMaterial());
   const bolts = new BoltsPart({
-    beamSection: { t: 2 }, purlinSection: { t: 1.8 }, CLIP: { t: 6 }, track,
-    boltSteelMaterial: steel, nutMaterial: nut, washerMaterial: other, springMaterial: other, slotMaterial: other,
+    track,
+    boltSteelMaterial: steel, nutMaterial: nut, washerMaterial: other, springMaterial: other,
   });
-  for (const [kind, diameter, flats, height, length, seat, nutStart] of [
-    ['module', 8, 13, 5.3, 22, -5.4, 4],
-    ['clip', 12, 18, 7.5, 35, -10.5, 5.6],
-    ['top', 16, 24, 10, 40, -8, 7],
+  for (const [kind, diameter, flats, height, length, stack, seat, nutStart] of [
+    ['module', 8, 13, 5.3, 22, 3.8, -5.4, 4],
+    ['clip', 12, 18, 7.5, 35, 8, -10.5, 5.6],
+    ['top', 16, 24, 10, 40, 5, -8, 7],
   ]) {
-    const group = new Group(), batch = bolts.collector(33);
-    batch.add(kind, new Vector3(), new Vector3(0, 0, 1), new Vector3(0, 1, 0), kind === 'top' ? 3 : undefined);
+    const group = new Group(), batch = bolts.collector();
+    batch.add(kind, new Vector3(), new Vector3(0, 0, 1), new Vector3(0, 1, 0), stack);
     assert.equal(batch.flush(group, group)[`m${diameter}`], 1);
     const geometries = material => group.children.filter(m => m.material === material).map(m => {
       m.geometry.computeBoundingBox();

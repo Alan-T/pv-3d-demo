@@ -3,11 +3,10 @@ import { test } from 'node:test';
 import * as THREE from 'three';
 import { calculatePurlinTies } from '../src/domain/purlin-tie-layout.ts';
 import { PurlinTiePart } from '../src/model/parts/purlin-tie.ts';
-import { createSectionGeometry, createSectionShape } from '../src/model/geometry/section-geometry.ts';
+import { createSectionShape } from '../src/model/geometry/section-geometry.ts';
 import { PRESETS } from '../src/config.ts';
 import { getPresetParameters } from '../src/domain/model-parameters.ts';
 import { getSectionLibrary, resolveMemberSections } from '../src/domain/specs/section-spec.ts';
-import { createDrilledAngleGeometry, createDrilledChannelWebGeometry } from '../src/model/geometry/drilled-section-geometry.ts';
 import { solve, layoutEW } from '../src/domain/solve.ts';
 import { ewMatrix } from '../src/model/geometry/core.ts';
 
@@ -15,7 +14,7 @@ test('图纸一：3974mm、12套，去掉首末跨为10套', () => {
   const sections = resolveMemberSections(PRESETS.A.layouts[0].members);
   const parameters = getPresetParameters(PRESETS.A);
   const s = solve(parameters, sections), l = layoutEW(parameters, sections);
-  const input={purlins:s.purlins,framePositions:l.zs};
+  const input={sections,purlins:s.purlins,framePositions:l.zs};
   const all=calculatePurlinTies({...input,mode:'all'});
   assert.equal(all.length,3974); assert.equal(all.count,12);
   assert.equal(all.start,s.purlins[0]-85);
@@ -26,7 +25,7 @@ test('图纸一：3974mm、12套，去掉首末跨为10套', () => {
   assert.deepEqual(calculatePurlinTies({...input,mode:'custom',selected}).rods.map(r=>r.bay),[0,2,11]);
   assert.equal(calculatePurlinTies({...input,mode:'custom',selected:[]}).count,0);
   assert.deepEqual(calculatePurlinTies({...input,framePositions:l.zs.slice(0,4),mode:'custom',selected}).rods.map(r=>r.bay),[0,2]);
-  assert.equal(calculatePurlinTies({purlins:s.purlins,framePositions:[0,2500],mode:'inner'}).count,0);
+  assert.equal(calculatePurlinTies({sections,purlins:s.purlins,framePositions:[0,2500],mode:'inner'}).count,0);
 });
 
 test('角钢实体：截面积、右手坐标、长度、正负东西坡度位置', () => {
@@ -36,9 +35,9 @@ test('角钢实体：截面积、右手坐标、长度、正负东西坡度位�
   for (const slopeEW of [-10,0,10]) {
     const p = { ...getPresetParameters(PRESETS.A), slopeEW };
     const s = solve(p, sections), l = layoutEW(p, sections);
-    const ties=calculatePurlinTies({mode:'all',purlins:s.purlins,framePositions:l.zs});
+    const ties=calculatePurlinTies({mode:'all',sections,purlins:s.purlins,framePositions:l.zs});
     const parent=new THREE.Group(), material=new THREE.MeshBasicMaterial();
-    const part=new PurlinTiePart({section,material,createSectionGeometry,track:g=>g});
+    const part=new PurlinTiePart({section,material,track:g=>g});
     const u=new THREE.Vector3(s.c,s.s,0), n=new THREE.Vector3(-s.s,s.c,0);
     part.build({solution:s,ties,parent,u,n});
     assert.equal(parent.children.length,12);
@@ -51,7 +50,7 @@ test('角钢实体：截面积、右手坐标、长度、正负东西坡度位�
       assert.ok(Math.abs(a.distanceTo(b)*1000-3974)<1e-6);
       assert.ok(Math.abs(a.z-ties.rods[index].z*l.ew.ca*.001)<1e-8);
     });
-    part.geometry.dispose(); material.dispose();
+    new Set(parent.children.map(mesh => mesh.geometry)).forEach(g => g.dispose()); material.dispose();
   }
 });
 
@@ -62,11 +61,10 @@ test('三种檩条拉杆：安装面贴檩条，螺栓对应真实通孔，孔�
     const sections = resolveMemberSections(members);
     const parameters = { ...getPresetParameters(PRESETS.A), slopeEW };
     const solution = solve(parameters, sections), layout = layoutEW(parameters, sections);
-    const ties = calculatePurlinTies({ mode: 'all', purlins: solution.purlins, framePositions: layout.zs });
+    const ties = calculatePurlinTies({ mode: 'all', sections, purlins: solution.purlins, framePositions: layout.zs });
     const parent = new THREE.Group(), resources = [];
     const material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
-    const part = new PurlinTiePart({ section, purlinSection: sections.purlin, material, createSectionGeometry,
-      createDrilledAngleGeometry, createDrilledChannelWebGeometry, track: geometry => (resources.push(geometry), geometry) });
+    const part = new PurlinTiePart({ section, material, track: geometry => (resources.push(geometry), geometry) });
     try {
       const u = new THREE.Vector3(solution.c, solution.s, 0), n = new THREE.Vector3(-solution.s, solution.c, 0);
       const bolts = [];

@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
 import { getClampSpec } from '../src/domain/specs/clamp-spec.ts';
-import { CLAMP_SPECS, FIX, PRESETS } from '../src/config.ts';
-import { getPurlinClipSpec } from '../src/domain/specs/purlin-clip-spec.ts';
+import { CLAMP_SPECS, PRESETS } from '../src/config.ts';
+import { calculateModuleMounts } from '../src/domain/module-mounts.ts';
 import { resolveMemberSections } from '../src/domain/specs/section-spec.ts';
 import { ClampPart } from '../src/model/parts/clamp.ts';
 import { BoltsPart } from '../src/model/parts/bolts.ts';
@@ -39,17 +39,25 @@ test('压块实体的长度、高度和通孔与螺栓轴线匹配，M8 螺杆�
   const track = geometry => (resources.push(geometry), geometry);
   const material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
   t.after(() => { resources.forEach(g => g.dispose()); material.dispose(); });
-  const layout = PRESETS.A.layouts[0];
-  const { beam, purlin } = resolveMemberSections(layout.members);
-  const clamp = new ClampPart({ modGapEWSection: FIX.modGapEW, purlinSection: purlin, clampMaterial: material, track });
-  const bolts = new BoltsPart({ beamSection: beam, purlinSection: purlin, boltSteelMaterial: material, slotMaterial: material,
-    CLIP: getPurlinClipSpec(layout.members.purlinClip.section), track });
+  const { purlin } = resolveMemberSections(PRESETS.A.layouts[0].members);
+  const clamp = new ClampPart({ purlinSection: purlin, clampMaterial: material, track });
+  const bolts = new BoltsPart({ boltSteelMaterial: material, nutMaterial: material,
+    washerMaterial: material, springMaterial: material, track });
   const u = new THREE.Vector3(1, 0, 0), n = new THREE.Vector3(0, 1, 0);
+  const frame = { cols: 2, arrW: 2020, pitchEW: 1020 };
+  function mounting(modT, clampL) {
+    const clampSpec = getClampSpec(modT, clampL);
+    const P = { modT, clampL, modW: 1000, fix: 'clamp' };
+    const moduleMounts = calculateModuleMounts(P, frame, purlin.t, clampSpec);
+    return { P, layout: { ...frame, clampSpec, moduleMounts } };
+  }
 
   for (const { modT, edgeHeight, boltLength } of thicknessRows) {
+    const { layout } = mounting(modT, 50);
     for (const kind of ['clampMid', 'clampSide']) {
-      const collector = bolts.collector(modT), group = new THREE.Group();
-      collector.add(kind, new THREE.Vector3(), new THREE.Vector3(0, 0, 1), n);
+      const collector = bolts.collector(layout.clampSpec), group = new THREE.Group();
+      const { stack } = layout.moduleMounts.find(mount => mount.kind === kind);
+      collector.add(kind, new THREE.Vector3(), new THREE.Vector3(0, 0, 1), n, stack);
       assert.equal(collector.flush(group, group).m8c, 1);
       const shank = group.children.find(mesh => mesh.geometry.parameters?.radiusTop === 0.004);
       assert.ok(shank, 'M8 螺杆半径为 4 mm');
@@ -64,11 +72,12 @@ test('压块实体的长度、高度和通孔与螺栓轴线匹配，M8 螺杆�
     for (const clampL of lengths) {
       const calls = [], hwSlope = new THREE.Group();
       const counts = clamp.build({
-        P: { modT, clampL }, S: { purlins: [0], along: () => ({ x: 0, y: 0 }), hModBot: 0 },
-        layout: { cols: 2, arrW: 2020, pitchEW: 1020 }, u, n, hwSlope,
-        bolts: { add: (kind, point, axis) => calls.push({ kind, point, axis }) },
+        ...mounting(modT, clampL), S: { purlins: [0], along: () => ({ x: 0, y: 0 }), hModBot: 0 },
+        u, n, hwSlope,
+        bolts: { add: (kind, point, axis, up, stack) => calls.push({ kind, point, axis, stack }) },
       });
       assert.deepEqual(counts, { mid: 1, side: 2 });
+      assert.deepEqual(hwSlope.children.map(mesh => mesh.count), [1, 2]);
       const meshes = hwSlope.children.flatMap(instances => Array.from({ length: instances.count }, (_, i) => {
         const mesh = new THREE.Mesh(instances.geometry, material);
         instances.getMatrixAt(i, mesh.matrix);
@@ -77,7 +86,9 @@ test('压块实体的长度、高度和通孔与螺栓轴线匹配，M8 螺杆�
         return mesh;
       }));
       assert.equal(calls.length, 3);
-      for (const { kind, point, axis } of calls) {
+      for (const { kind, point, axis, stack } of calls) {
+        const seat = point.clone().addScaledVector(axis, -stack / 1000);
+        assert.ok(meshes.some(mesh => new THREE.Vector3().setFromMatrixPosition(mesh.matrix).distanceTo(seat) < 1e-7));
         const bounds = new THREE.Box3();
         for (const mesh of meshes) {
           const box = new THREE.Box3().setFromObject(mesh);

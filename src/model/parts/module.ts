@@ -1,6 +1,5 @@
 import type { PartOptions, BuildContext } from '../part-types.ts';
-import { MODULE_MOUNTING } from '../../config/engineering-rules.ts';
-import { EZ, V, MM } from '../geometry/core.ts';
+import { EZ, V, MM, instanced } from '../geometry/core.ts';
 import * as THREE from 'three';
 
 /**
@@ -35,31 +34,32 @@ export class ModulePart {
   build(c: BuildContext) {
     const { P, S, layout, u, n } = c;
     const modGeo = this.track(new THREE.BoxGeometry(P.modL * MM, P.modT * MM, P.modW * MM));
+    const orientation = new THREE.Matrix4().makeBasis(u, n, EZ);
+    const matrices: THREE.Matrix4[] = [];
     S.modStarts.forEach((_, r) => {
+      const center = this.center(c, r, 0);
       for (let j = 0; j < layout.cols; j++) {
         const z = -layout.arrW / 2 + j * layout.pitchEW + P.modW / 2;
-        const mesh = new THREE.Mesh(modGeo, this.materials);
-        mesh.matrixAutoUpdate = false;
-        mesh.matrix.makeBasis(u, n, EZ).setPosition(this.center(c, r, z));
-        mesh.castShadow = mesh.receiveShadow = true;
-        c.modules.add(mesh);
-
-        if (P.fix === 'clamp') continue;
-        for (const rail of [0, 1]) {
-          const q = S.along(S.purlins[2 * r + rail]);
-          for (const side of [-1, 1]) {
-            // 从组件正面看，右上角位于本排高檩条与组件东侧边框的交点。
-            const serrated = P.serratedWasher && rail === 1 && side === 1;
-            c.bolts.add(
-              serrated ? 'moduleSerrated' : 'module',
-              V(q.x, q.y, z + side * (P.modW / 2 - MODULE_MOUNTING.boltEdgeInset)).addScaledVector(n, (S.hModBot - this.purlinSection.t) * MM),
-              n.clone().negate(),
-              u,
-            );
-          }
-        }
+        matrices.push(orientation.clone().setPosition(center.x, center.y, z * MM));
       }
     });
+    const modules = instanced(c.modules, modGeo, this.materials, matrices, this.track);
+    if (modules) {
+      modules.receiveShadow = true;
+      modules.userData.noBox = false;
+    }
+
+    if (layout.clampSpec) return;
+    const down = n.clone().negate();
+    for (const [rail, along] of S.purlins.entries()) {
+      const q = S.along(along);
+      for (const { z, side, stack } of layout.moduleMounts) {
+        // 从组件正面看，右上角位于本排高檩条与组件东侧边框的交点。
+        const serrated = P.serratedWasher && rail % 2 === 1 && side === 1;
+        const nutFace = V(q.x, q.y, z).addScaledVector(n, (S.hModBot - this.purlinSection.t) * MM);
+        c.bolts.add(serrated ? 'moduleSerrated' : 'module', nutFace, down, u, stack);
+      }
+    }
   }
 
   /** 剖切面封口：东西向 z 处切到的那一列组件，每排补一块 组件长 × 厚 的截面；z 落在组件缝里时不补。 */

@@ -13,9 +13,21 @@ export interface ClampCatalog {
   byThickness: Readonly<Record<number, { edge: ClampSpecsByLength; bolt: `M8*${number}` }>>;
 }
 export type MaterialKey = MemberKey | PurlinAccessory | 'braceConnector';
-export type ChannelSection = { type?: 'C'; d: number; f: number; l: number; t: number };
+export type ChannelSection = { type: 'C'; d: number; f: number; l: number; t: number };
 export type AngleSection = { type: 'L'; d: number; f: number; t: number; l?: never };
 export type Section = ChannelSection | AngleSection;
+export type MemberFace = 'web' | 'flangeTop' | 'flangeBottom' | 'legX' | 'legY';
+
+/** 单位 mm。along 从杆件起点量取，offset 从完整截面对应面的中线量取。 */
+export interface MemberHole {
+  face: MemberFace;
+  along: number;
+  offset?: number;
+  radius: number;
+  /** 长圆孔含两端半圆的总长。省略时开圆孔。 */
+  slotLength?: number;
+  slotAxis?: 'along' | 'across';
+}
 export type NamedSection = Section & { name: string };
 export type RoundBarSection = { type: 'roundBar'; d: number; name: string };
 export type MemberSections = Record<Exclude<MemberKey, ProfileTieKey | 'beamTie'>, ChannelSection & { name: string }>

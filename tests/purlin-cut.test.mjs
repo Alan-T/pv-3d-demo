@@ -4,6 +4,7 @@ import { Group, MeshBasicMaterial, Vector3 } from 'three';
 import { PRESETS } from '../src/config.ts';
 import { getPresetParameters } from '../src/domain/model-parameters.ts';
 import { resolveMemberSections } from '../src/domain/specs/section-spec.ts';
+import { calculateSpliceMounts } from '../src/domain/purlin-joints.ts';
 import { PurlinConnectorPart } from '../src/model/parts/purlin-connector.ts';
 import { getPurlinConnectorSpec } from '../src/domain/specs/purlin-connector-spec.ts';
 import { cutPurlin, getMaxPurlinLength, PURLIN_CUT_GAP } from '../src/domain/purlin-cut.ts';
@@ -42,8 +43,10 @@ test('自定义八段净长从西到东布置，每个接缝中心放置连接�
 
   const material = new MeshBasicMaterial();
   t.after(() => material.dispose());
+  const connectorSpec = getPurlinConnectorSpec(drawing.purlinConnector);
+  layout.purlinJoints = { splice: calculateSpliceMounts(sections.purlin, connectorSpec) };
   const connector = new PurlinConnectorPart({
-    purlinSection: sections.purlin, connectorSpec: getPurlinConnectorSpec(drawing.purlinConnector),
+    connectorSpec,
     purlinConnectorMaterial: material, track(geometry) { t.after(() => geometry.dispose()); return geometry; },
   });
   const hardware = new Group();

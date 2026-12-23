@@ -1,9 +1,7 @@
-import { FIX, TIE_RULES } from '../config/engineering-rules.ts';
-import type { ModelParameters } from './design-types.ts';
+import { FIX, MOUNT_HOLE_RADIUS, TIE_RULES } from '../config/engineering-rules.ts';
+import type { MemberHole, ModelParameters } from './design-types.ts';
 import type { Solution, EWLayout } from './solve.ts';
 import { enabledTieSpans } from './tie-spans.ts';
-
-export { enabledTieSpans as enabledPostTieSpans };
 
 // 立柱拉杆计算，尺寸单位 mm。对应二维 TopView.vue 的 calculateXY / postBraceFL / postBraceBL。
 // 当前支架为直埋 C 型立柱，抱箍孔距为 0。
@@ -43,6 +41,13 @@ export function calculatePostTies(parameters: ModelParameters, solution: Solutio
   const { zs: frameZPositions, ew } = layout;
   return [false, true].map(rear => {
     const key = rear ? 'R' : 'F';
+    const x = rear ? solution.xr : solution.xf;
+    const post = rear ? solution.sections.postR : solution.sections.postF;
+    const tie = solution.sections.postTie;
+    const mount = (frame: number, elevation: number, side: number) => ({
+      frame, elevation, x: x + side * post.d / 2, nutX: x + side * (post.d / 2 - post.t),
+      y: elevation + frameZPositions[frame] * ew.sa, z: frameZPositions[frame] * ew.ca,
+    });
     const heights = postTieHeights({
       // 拉杆按桩底至柱顶的总高度定位，桩柱搭接不改变拉杆的安装标高。
       postLength: Math.round(rear ? solution.topR - solution.botR : solution.topF - solution.botF), embed: parameters.embed,
@@ -67,15 +72,20 @@ export function calculatePostTies(parameters: ModelParameters, solution: Solutio
         const y2 = direction === 1 ? top : bottom;
         const index = direction === 1 ? 0 : 1;
         const length = selectedLengths.lengths[index];
-        rods.push({ bay, direction, length,
+        const start = mount(bay, y1, direction), end = mount(bay + 1, y2, direction);
+        // 直接用跨距求差，避免离原点越远，同规格拉杆的孔距尾数越不一致。
+        const holeDistance = Math.hypot(y2 - y1 + span * ew.sa, span * ew.ca);
+        const edge = (length - holeDistance) / 2;
+        const holes: MemberHole[] = [edge, length - edge].map(along => ({
+          face: tie.type === 'L' ? 'legX' : 'web', along, radius: MOUNT_HOLE_RADIUS[12],
+        }));
+        rods.push({ bay, direction, length, start, end, holeDistance, edge, holes,
           actualLength: selectedLengths.actualLengths[index], levelLength: selectedLengths.levelLength,
           useLevelLength: selectedLengths.useLevelLength,
-          start: { y: y1 + frameZPositions[bay] * ew.sa, z: frameZPositions[bay] * ew.ca },
-          end: { y: y2 + frameZPositions[bay + 1] * ew.sa, z: frameZPositions[bay + 1] * ew.ca },
         });
       }
     }
-    return { rear, x: rear ? solution.xr : solution.xf, ...heights, top, bottom, valid, enabled, rods };
+    return { rear, x, ...heights, top, bottom, valid, enabled, rods, stack: post.t + tie.t };
   });
 }
 

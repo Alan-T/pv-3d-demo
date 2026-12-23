@@ -4,7 +4,7 @@ import { MM } from './core.ts';
 type WasherSize = { innerRadius: number; outerRadius: number; thickness: number };
 
 /** 局部 +Z 指向螺母。平垫保留中心通孔，弹垫在左上方留开口。 */
-export function createWasherGeometry(size: WasherSize, type: 'flat' | 'spring', z0 = 0) {
+export function createWasherGeometry(size: WasherSize, type: 'flat' | 'spring', z0 = 0, curveSegments = 32) {
   const shape = new THREE.Shape();
   if (type === 'spring') {
     const gap = 0.12;
@@ -20,7 +20,7 @@ export function createWasherGeometry(size: WasherSize, type: 'flat' | 'spring', 
     shape.holes.push(bore);
   }
   const geometry = new THREE.ExtrudeGeometry(shape, {
-    depth: size.thickness * MM, bevelEnabled: false, curveSegments: 32,
+    depth: size.thickness * MM, bevelEnabled: false, curveSegments,
   });
   return geometry.translate(0, 0, z0 * MM);
 }

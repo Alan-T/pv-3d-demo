@@ -27,7 +27,7 @@ function cylinder(radius: number, height: number, sides: number) {
 }
 
 /** 承压面为 seat，螺杆由此向 +Z 延伸，倒角包含在公称长度内。 */
-export function createBoltShankGeometry(spec: FastenerSpec, seat: number) {
+export function createBoltShankGeometry(spec: Pick<FastenerSpec, 'diameter' | 'length'>, seat: number) {
   const radius = spec.diameter / 2;
   const shank = cylinder(radius, spec.length, 16);
   return chamferEnd(shank, radius, spec.length, 'tip').translate(0, 0, seat * MM);

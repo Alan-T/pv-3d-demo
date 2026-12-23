@@ -1,8 +1,9 @@
-import type { Section, ChannelSection } from '../../domain/design-types.ts';
-import { MM } from './core.ts';
-type RoundTube = { type: 'roundTube'; d: number; t: number };
-type Profile = Section | RoundTube;
 import * as THREE from 'three';
+import type { Section, ChannelSection, RoundBarSection } from '../../domain/design-types.ts';
+import { MM } from './core.ts';
+
+type RoundTube = { type: 'roundTube'; d: number; t: number };
+export type SectionProfile = Section | RoundTube | Pick<RoundBarSection, 'type' | 'd'>;
 
 // 截面参数单位 mm。局部 x 沿截面高度，y 沿宽度，z 沿杆件长度。
 // C 型钢腹板外表面在 y=0；圆管也以外包络 y=0 为基准，中心在 y=d/2。
@@ -26,10 +27,8 @@ function roundTubeShape({ d, t }: RoundTube) {
   return shape;
 }
 
-/** 旧的 {d,f,l,t} 参数默认 C 型；新类型通过 type 显式选择。 */
-export function createSectionShape(section: Profile) {
+export function createSectionShape(section: SectionProfile) {
   switch (section.type) {
-    case undefined:
     case 'C': return cChannelShape(section);
     case 'L': {
       const { d, f, t } = section;
@@ -38,16 +37,22 @@ export function createSectionShape(section: Profile) {
         .map(([x,y]) => new THREE.Vector2(x * MM, y * MM)));
     }
     case 'roundTube': return roundTubeShape(section);
+    case 'roundBar': {
+      if (!Number.isFinite(section.d) || section.d <= 0) throw new RangeError('圆钢直径必须大于 0');
+      const shape = new THREE.Shape();
+      shape.absarc(0, 0, section.d * MM / 2, 0, Math.PI * 2, false);
+      return shape;
+    }
     default: throw new RangeError(`不支持的截面类型：${(section as { type: string }).type}`);
   }
 }
 
 /** 沿局部 z 拉伸 1 m，由构件放置矩阵缩放至实际长度。调用者负责释放。 */
-export function createSectionGeometry(section: Profile) {
+export function createSectionGeometry(section: SectionProfile) {
   return new THREE.ExtrudeGeometry(createSectionShape(section), { depth: 1, bevelEnabled: false });
 }
 
 /** 与杆件共用轮廓（包含圆管内孔），避免剖切封口与实际截面不一致。 */
-export function createSectionCapGeometry(section: Profile) {
+export function createSectionCapGeometry(section: SectionProfile) {
   return new THREE.ShapeGeometry(createSectionShape(section));
 }

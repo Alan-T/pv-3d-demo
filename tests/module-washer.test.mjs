@@ -9,7 +9,8 @@ import { getPresetParameters } from '../src/domain/model-parameters.ts';
 import { PARAMS } from '../src/domain/parameter-fields.ts';
 import { layoutEW, solve } from '../src/domain/solve.ts';
 import { resolveMemberSections } from '../src/domain/specs/section-spec.ts';
-import { getPurlinClipSpec } from '../src/domain/specs/purlin-clip-spec.ts';
+import { getClampSpec } from '../src/domain/specs/clamp-spec.ts';
+import { createMemberLayout } from '../src/domain/member-layout.ts';
 
 function mountingParts(t) {
   const resources = [];
@@ -18,11 +19,7 @@ function mountingParts(t) {
   const material = track(new THREE.MeshBasicMaterial());
   const washerMaterial = track(new THREE.MeshBasicMaterial());
   const sections = resolveMemberSections(PRESETS.A.layouts[0].members);
-  const part = new BoltsPart({
-    beamSection: sections.beam,
-    purlinSection: sections.purlin, boltSteelMaterial: material, slotMaterial: material, washerMaterial,
-    CLIP: getPurlinClipSpec(PRESETS.A.layouts[0].members.purlinClip.section), track,
-  });
+  const part = new BoltsPart({ boltSteelMaterial: material, washerMaterial, track });
   const module = new ModulePart({ purlinSection: sections.purlin, modMats: [material], moduleCapMaterial: material, track });
   return { part, module, sections, washerMaterial };
 }
@@ -30,8 +27,8 @@ function mountingParts(t) {
 test('锯齿垫圈只替换组件头下平垫，大平垫、弹垫及压块保持不变', t => {
   const { part } = mountingParts(t);
   function build(kind) {
-    const collector = part.collector(33);
-    collector.add(kind, new THREE.Vector3(), new THREE.Vector3(0,0,1), new THREE.Vector3(0,1,0));
+    const collector = part.collector(getClampSpec(33, 50));
+    collector.add(kind, new THREE.Vector3(), new THREE.Vector3(0,0,1), new THREE.Vector3(0,1,0), kind === 'clampMid' ? 20.8 : 3.8);
     const group = new THREE.Group();
     const counts = collector.flush(group, group);
     return { geometries: group.children.map(mesh => mesh.geometry), counts };
@@ -61,10 +58,10 @@ test('每块组件仅高檩条东侧孔使用锯齿垫圈，取消时四角恢�
   const { part, module, sections, washerMaterial } = mountingParts(t);
   for (const [fix, serratedWasher] of [['bolt', 1], ['bolt', 0], ['clamp', 1]]) {
     const P = { ...getPresetParameters(PRESETS.A), rows: 3, cols: 2, fix, serratedWasher };
-    const S = solve(P, sections), layout = layoutEW(P, sections);
+    const S = solve(P, sections), layout = createMemberLayout(P, S, layoutEW(P, sections));
     const u = new THREE.Vector3(S.c, S.s, 0), n = new THREE.Vector3(-S.s, S.c, 0);
     const modules = new THREE.Group(), hardware = new THREE.Group();
-    const bolts = part.collector(P.modT);
+    const bolts = part.collector(layout.clampSpec);
     module.build({ P, S, layout, u, n, modules, bolts });
     const counts = bolts.flush(hardware, hardware);
     assert.equal(counts.m8, fix === 'bolt' ? 4 * P.rows * P.cols : 0);
@@ -83,9 +80,15 @@ test('每块组件仅高檩条东侧孔使用锯齿垫圈，取消时四角恢�
         actual.push([...hole(point.dot(u), point.z), mesh.geometry.type === 'BufferGeometry']);
       }
     }
+    assert.equal(modules.children.length, 1);
+    const panels = modules.children[0];
+    assert.ok(panels.isInstancedMesh && panels.receiveShadow && !panels.userData.noBox);
+    assert.equal(panels.count, P.cols * P.rows);
     if (fix === 'bolt') {
-      for (const panel of modules.children) {
-        const center = new THREE.Vector3().setFromMatrixPosition(panel.matrix);
+      const pose = new THREE.Matrix4();
+      for (let i = 0; i < panels.count; i++) {
+        panels.getMatrixAt(i, pose);
+        const center = new THREE.Vector3().setFromMatrixPosition(pose);
         for (const along of [-1, 1]) for (const east of [-1, 1]) {
           const position = hole(center.dot(u) + along * P.hole / 2000,
             center.z + east * (P.modW / 2 - MODULE_MOUNTING.boltEdgeInset) / 1000);

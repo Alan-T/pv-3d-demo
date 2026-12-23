@@ -8,10 +8,9 @@ import { ewMatrix } from '../src/model/geometry/core.ts';
 import { solve, layoutEW } from '../src/domain/solve.ts';
 import { calculatePurlinTies } from '../src/domain/purlin-tie-layout.ts';
 import { PurlinTiePart } from '../src/model/parts/purlin-tie.ts';
-import { createSectionGeometry } from '../src/model/geometry/section-geometry.ts';
-import { createDrilledAngleGeometry, createDrilledChannelWebGeometry, createDrilledPurlinGeometry } from '../src/model/geometry/drilled-section-geometry.ts';
+import { createMemberGeometry } from '../src/model/geometry/drilled-section-geometry.ts';
 import { createTieJointSpecs } from '../src/viewer/tie-joint-spec.ts';
-import { createClippingCaps } from '../src/viewer/clipping-caps.ts';
+import { createClippingCaps } from '../src/model/geometry/clipping-caps.ts';
 
 const MM = .001;
 const channelArea = ({ d, f, l, t }) => t * (d + 2 * f + 2 * l) - 4 * t * t;
@@ -39,15 +38,16 @@ test('横切实际 C 型檩条拉杆时，封口覆盖腹板、两翼及卷边�
       const sections = resolveMemberSections(members);
       const parameters = { ...getPresetParameters(PRESETS[preset]), slopeEW, purlinTies: 'all' };
       const solution = solve(parameters, sections), layout = layoutEW(parameters, sections);
-      layout.purlinTies = calculatePurlinTies({ mode: parameters.purlinTies, purlins: solution.purlins, framePositions: layout.zs });
+      layout.purlinTies = calculatePurlinTies({
+        sections, mode: parameters.purlinTies, purlins: solution.purlins, framePositions: layout.zs,
+      });
       const specs = createTieJointSpecs(solution, layout, sections).purlinTie;
       const material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }), resources = [];
       const track = resource => (resources.push(resource), resource);
       const parent = new THREE.Group();
       parent.matrixAutoUpdate = false;
       parent.matrix.copy(ewMatrix(layout.ew));
-      const part = new PurlinTiePart({ section, purlinSection: sections.purlin, material,
-        createSectionGeometry, createDrilledAngleGeometry, createDrilledChannelWebGeometry, track });
+      const part = new PurlinTiePart({ section, material, track });
       try {
         part.build({ solution, ties: layout.purlinTies, parent,
           u: new THREE.Vector3(solution.c, solution.s, 0), n: new THREE.Vector3(-solution.s, solution.c, 0) });
@@ -86,27 +86,27 @@ test('横切实际 C 型檩条拉杆时，封口覆盖腹板、两翼及卷边�
 test('分片开孔型材在通孔中心剖切，仍保留真实孔洞且不丢钢板', () => {
   const length = 4000, hole = 1200, radius = 7;
   const cases = [
-    { section: { type: 'C', d: 59, f: 39, l: 8, t: 1.6 }, create: createDrilledChannelWebGeometry,
+    { section: { type: 'C', d: 59, f: 39, l: 8, t: 1.6 }, face: 'web',
       area: channelArea, empty: [0, .8], solid: [20, .8] },
-    { section: { type: 'L', d: 35, f: 35, t: 1.6 }, create: createDrilledAngleGeometry,
+    { section: { type: 'L', d: 35, f: 35, t: 1.6 }, face: 'legY',
       area: ({ d, f, t }) => t * (d + f - t), empty: [.8, 17.5], solid: [.8, 3] },
-    { section: { type: 'C', d: 100, f: 55, l: 20, t: 1.8 }, create: createDrilledPurlinGeometry,
+    { section: { type: 'C', d: 100, f: 55, l: 20, t: 1.8 }, face: 'flangeBottom',
       area: channelArea, empty: [-49.1, 27.5], solid: [-49.1, 5] },
   ];
-  for (const { section, create, area, empty, solid } of cases) {
-    const geometry = create(section, length, [hole], radius);
+  for (const { section, face, area, empty, solid } of cases) {
+    const geometry = createMemberGeometry({ section, length, holes: [{ face, along: hole, radius }] });
     const material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
     const mesh = new THREE.Mesh(geometry, material);
     mesh.scale.z = length * MM;
     const caps = createClippingCaps(mesh, [new THREE.Plane(new THREE.Vector3(0, 0, 1), -hole * MM)]);
     try {
       const expected = area(section) - 2 * radius * section.t;
-      assert.ok(Math.abs(capArea(caps) - expected) < .02, `${create.name}: ${capArea(caps)} != ${expected}`);
+      assert.ok(Math.abs(capArea(caps) - expected) < .02, `${face}: ${capArea(caps)} != ${expected}`);
       caps.updateMatrixWorld(true);
       const hit = ([x, y]) => new THREE.Raycaster(new THREE.Vector3(x * MM, y * MM, hole * MM - .01),
         new THREE.Vector3(0, 0, 1), 0, .02).intersectObjects(caps.children).length > 0;
-      assert.equal(hit(empty), false, `${create.name}: drilled opening`);
-      assert.equal(hit(solid), true, `${create.name}: material beside hole`);
+      assert.equal(hit(empty), false, `${face}: drilled opening`);
+      assert.equal(hit(solid), true, `${face}: material beside hole`);
     } finally {
       caps.children.forEach(cap => cap.geometry.dispose());
       geometry.dispose(); material.dispose();

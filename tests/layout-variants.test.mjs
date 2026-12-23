@@ -5,13 +5,12 @@ import { PRESETS, SECTION_LABEL } from '../src/config.ts';
 import { getPresetParameters, splitDrawingPreset } from '../src/domain/model-parameters.ts';
 import { findSection, getSectionLibrary, getSectionSpec, resolveMemberSections } from '../src/domain/specs/section-spec.ts';
 import { BRACE_JOINT, braceConnectorPlates, parseBraceConnectorSpec } from '../src/domain/specs/brace-connector-spec.ts';
-import { braceConnection } from '../src/domain/brace-layout.ts';
+import { calculateBraceJoint } from '../src/domain/frame-joints.ts';
+import { braceConnection, braceMember } from '../src/domain/brace-layout.ts';
 import { MM } from '../src/model/geometry/core.ts';
 import { DrawingLayouts } from '../src/domain/layout-variants.ts';
 import { createLayoutController } from '../src/app/layout-controller.ts';
 import { BraceConnectorPart } from '../src/model/parts/brace-connector.ts';
-import { BoltsPart } from '../src/model/parts/bolts.ts';
-import { getPurlinClipSpec } from '../src/domain/specs/purlin-clip-spec.ts';
 import { layoutEW, solve } from '../src/domain/solve.ts';
 
 test('图纸顶层的项目资料供表单独立编辑，初始化和重置模型只读取设计参数', () => {
@@ -264,24 +263,22 @@ test('前后柱共用实际斜撑板规格，安装位置按各自柱宽调整',
     members.postR.section = postR;
     const sections = resolveMemberSections(members);
     const s = solve({ ...parameters, outer }, sections);
-    const connector = new BraceConnectorPart({
-      plates: braceConnectorPlates, postFSection: sections.postF, postRSection: sections.postR,
-      track(geometry) { t.after(() => geometry.dispose()); return geometry; },
-    });
+
     assert.deepEqual(s.connections.map(c => c.offset), offsets);
     for (const [i, c] of s.connections.entries()) {
-      const joint = connector.braceJoint(c, i ? s.tRp : s.tFp, i ? s.outer?.toRp : s.outer?.toFp);
+      const joint = calculateBraceJoint(c, s.braceMembers[i], s.outer?.members[i] ?? null, i ? sections.postR : sections.postF);
       assert.equal(joint.specLabel, expectedLabel);
       assert.equal(joint.split, split);
       assert.equal(joint.plateCount, split ? 2 : 1);
-      assert.equal(joint.boltRoles.filter(role => role === 'post').length, 2 * joint.plateCount);
+      const postMounts = joint.mounts.filter(mount => mount.role === 'post');
+      assert.equal(postMounts.length, 2 * joint.plateCount);
       if (split) {
         assert.ok(c.plateShift >= BRACE_JOINT.singleBack);
-        for (const x of [joint.bolts[0][0], joint.bolts[2][0]]) {
+        for (const { x } of postMounts) {
           assert.ok(Math.abs(x - c.xc) + BRACE_JOINT.slotW / 2 <= joint.postSection.d / 2);
         }
-        assert.equal(joint.Q.x, joint.bolts[0][0] + c.side * BRACE_JOINT.boltU);
-        assert.equal(joint.o.Q.x, joint.bolts[2][0] - c.side * BRACE_JOINT.boltU);
+        assert.equal(joint.Q.x, postMounts[0].x + c.side * BRACE_JOINT.boltU);
+        assert.equal(joint.o.Q.x, postMounts[2].x - c.side * BRACE_JOINT.boltU);
       }
     }
   }
@@ -293,10 +290,16 @@ test('前后柱共用实际斜撑板规格，安装位置按各自柱宽调整',
   assert.ok(s.warn.some(w => w.includes('前立柱截面宽 50 mm') && w.includes('安装孔超出柱边')));
 });
 
+function exampleJoint(connection, plates = braceConnectorPlates) {
+  const { beam, braceF, braceOF, postF } = resolveMemberSections(PRESETS.A.layouts[0].members);
+  const inner = braceMember(connection.Q, { x: 500, y: 500, along: 1000 }, braceF, beam.t);
+  const outer = connection.Qo ? braceMember(connection.Qo, { x: -500, y: 500, along: 0 }, braceOF, beam.t) : null;
+  return calculateBraceJoint(connection, inner, outer, postF, plates);
+}
+
 test('双面板的模型与标注读取独立规格，宽柱分装仍使用两块单面板', t => {
+  const plates = { ...braceConnectorPlates, double: parseBraceConnectorSpec('300*150*7.0') };
   const connector = new BraceConnectorPart({
-    plates: { ...braceConnectorPlates, double: parseBraceConnectorSpec('300*150*7.0') },
-    postFSection: resolveMemberSections(PRESETS.A.layouts[0].members).postF,
     track(geometry) { t.after(() => geometry.dispose()); return geometry; },
   });
   for (const [postWidth, dimensions, label] of [
@@ -306,9 +309,10 @@ test('双面板的模型与标注读取独立规格，宽柱分装仍使用两�
   ]) {
     const connection = braceConnection({ x: 0, y: 0, side: 1, outer: true, postWidth,
       boltOffset: BRACE_JOINT.boltU, singleBack: BRACE_JOINT.singleBack, rise: BRACE_JOINT.rise });
-    const joint = connector.braceJoint(connection, { x: 500, y: 500 }, { x: -500, y: 500 });
-    joint.plateGeo.computeBoundingBox();
-    const { min, max } = joint.plateGeo.boundingBox;
+    const joint = exampleJoint(connection, plates);
+    const plate = connector.geometryFor(joint);
+    plate.computeBoundingBox();
+    const { min, max } = plate.boundingBox;
     const size = max.clone().sub(min).toArray().map(value => Number((value / MM).toFixed(3)));
     assert.deepEqual(size, dimensions);
     assert.equal(joint.specLabel, label);
@@ -316,46 +320,28 @@ test('双面板的模型与标注读取独立规格，宽柱分装仍使用两�
 });
 
 test('斜撑连接件实际孔形：单面和分装为 14×26，双面为 14×25', t => {
-  const preset = PRESETS.A, members = preset.layouts[0].members;
-  const sections = resolveMemberSections(members);
-  const material = new THREE.MeshBasicMaterial(), slotMaterial = new THREE.MeshBasicMaterial();
-  const resources = [material, slotMaterial];
-  const track = resource => { resources.push(resource); return resource; };
-  t.after(() => resources.forEach(resource => resource.dispose()));
+  const material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
+  t.after(() => material.dispose());
   const connector = new BraceConnectorPart({
-    plates: braceConnectorPlates, postFSection: sections.postF, braceFSection: sections.braceF,
-    braceOFSection: sections.braceOF, bracketMaterial: material, track,
+    track(geometry) { t.after(() => geometry.dispose()); return geometry; },
   });
-  const bolts = new BoltsPart({
-    beamSection: sections.beam, purlinSection: sections.purlin, boltSteelMaterial: material,
-    slotMaterial, CLIP: getPurlinClipSpec(members.purlinClip.section), track,
-  }).collector(preset.modT);
-  const hw = new THREE.Group();
-  const cases = [
-    { outer: false, postWidth: 90, length: 26, count: 3 },
-    { outer: true, postWidth: 90, length: 25, count: 4 },
-    { outer: true, postWidth: 140, length: 26, count: 6 },
-  ];
-  // 三种节点放在相距 1 m 的位置，共用螺栓收集器，验证相同叠厚时也能区分孔长。
-  for (const [i, { outer, postWidth }] of cases.entries()) {
-    const connection = braceConnection({ x: 0, y: 0, side: 1, outer, postWidth });
-    const joint = connector.braceJoint(connection, { x: 500, y: 500 }, { x: -500, y: 500 });
-    connector.build({ zw: 0, hw, bolts }, joint, i * 1000);
-  }
-  bolts.flush(hw, hw);
-  const counts = [0, 0, 0], matrix = new THREE.Matrix4();
-  for (const mesh of hw.children.filter(mesh => mesh.material === slotMaterial)) {
-    mesh.geometry.computeBoundingBox();
-    const size = mesh.geometry.boundingBox.getSize(new THREE.Vector3());
-    for (let i = 0; i < mesh.count; i++) {
-      mesh.getMatrixAt(i, matrix);
-      const index = Math.round(matrix.elements[14]);
-      assert.ok(Math.abs(size.x / MM - 14) < 0.001);
-      assert.ok(Math.abs(size.y / MM - cases[index].length) < 0.001);
-      counts[index]++;
+  for (const [outer, postWidth, length, count] of [[false, 90, 26, 3], [true, 90, 25, 4], [true, 140, 26, 6]]) {
+    const joint = exampleJoint(braceConnection({ x: 0, y: 0, side: 1, outer, postWidth }));
+    const mesh = new THREE.Mesh(connector.geometryFor(joint), material);
+    assert.equal(joint.mounts.length, count);
+    for (const { x, y } of joint.mounts) {
+      const hits = (dx, dy) => new THREE.Raycaster(
+        new THREE.Vector3((x + dx) * MM, (y + dy) * MM, -0.01), new THREE.Vector3(0, 0, 1),
+      ).intersectObject(mesh).length;
+      assert.equal(hits(0, 0), 0);
+      for (const sign of [-1, 1]) {
+        assert.equal(hits(sign * 6.9, length / 2 - 7), 0, '直边内侧贯通');
+        assert.ok(hits(sign * 7.1, 0) >= 2, '孔宽 14 mm');
+        assert.equal(hits(0, sign * (length / 2 - .1)), 0, '圆弧内侧贯通');
+        assert.ok(hits(0, sign * (length / 2 + .1)) >= 2, '长圆孔外保留板厚');
+      }
     }
   }
-  assert.deepEqual(counts, cases.map(({ count }) => count));
 });
 
 test('构件材质与截面独立，复制、切换和恢复排布均保留正确牌号', () => {

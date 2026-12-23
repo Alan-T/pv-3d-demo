@@ -1,43 +1,38 @@
+import { Matrix4, type Object3D } from 'three';
 import type { PartOptions, PostTieRow, BoltCollector } from '../part-types.ts';
-import type { ChannelSection } from '../../domain/design-types.ts';
-import type { Object3D } from 'three';
-import { addMember, V, V3, MM } from '../geometry/core.ts';
+import { V, V3, MM } from '../geometry/core.ts';
+import { StructuralMemberPart } from './structural-member.ts';
 
-// 一排立柱的跨间拉杆。安装点已是世界坐标，不能再做榀位抬高或顺坡剪切。
+/** 跨间拉杆直接使用已抬高的世界坐标。 */
 export class PostTiePart {
-  section;
-  postSection;
-  material;
-  geometry;
+  private readonly member;
 
-  constructor({ section, postSection, material, createSectionGeometry, track }: PartOptions['postTie'] & { postSection: ChannelSection }) {
-    this.section = section;
-    this.postSection = postSection;
-    this.material = material;
-    this.geometry = track(createSectionGeometry(section));
-    // 角钢贴柱的一肢以螺栓轴线居中；通用 L 截面原点在角部，需平移半个肢宽。
-    if (section.type === 'L') this.geometry.translate(-section.d * MM / 2, 0, 0);
+  constructor(options: PartOptions['postTie']) {
+    const { section, material, track } = options;
+    this.member = new StructuralMemberPart({
+      name: '立柱拉杆', section, material, track, memberCache: options.memberCache,
+      // 角钢以安装肢中线对齐螺栓，C 型钢以腹板中线对齐。
+      align: section.type === 'L' ? new Matrix4().makeTranslation(-section.d * MM / 2, 0, 0) : undefined,
+    });
   }
 
-  build({ row, parent, bolts }: { row: PostTieRow; parent: Object3D; bolts?: BoltCollector }) {
+  build({ row, parent, bolts, warnings }: {
+    row: PostTieRow; parent: Object3D; bolts?: BoltCollector; warnings?: string[];
+  }) {
     for (const rod of row.rods) {
-      // X 的两根分别贴在立柱两侧翼缘外侧，避免交叉处实体穿插。
-      const side = rod.direction;
-      const x = row.x + side * this.postSection.d / 2;
-      const a = V(x, rod.start.y, rod.start.z), b = V(x, rod.end.y, rod.end.z);
+      const { start, end, edge, holes } = rod;
+      const a = V(start.x, start.y, start.z), b = V(end.x, end.y, end.z);
       const axis = b.clone().sub(a).normalize();
-      const width = new V3(side, 0, 0);
+      const width = new V3(rod.direction, 0, 0);
       const height = width.clone().cross(axis);
-      // 螺栓头在拉杆内侧，穿过贴柱板及柱翼缘；螺母在立柱槽内。
-      // 收集器原点为螺母侧夹紧面，轴线朝立柱内侧。
-      for (const point of [a, b]) {
-        bolts?.add('postTie', point.clone().addScaledVector(width, -this.postSection.t * MM),
-          width.clone().negate(), axis, this.section.t + this.postSection.t);
+      this.member.place(parent, {
+        origin: a.clone().addScaledVector(axis, -edge * MM), xAxis: height, yAxis: width, axis,
+        length: rod.length, holes, warnings,
+        userData: { postTie: { rear: row.rear, bay: rod.bay, length: rod.length } },
+      });
+      for (const { nutX, y, z } of [start, end]) {
+        bolts?.add('postTie', V(nutX, y, z), width.clone().negate(), axis, row.stack);
       }
-      const endAllowance = (rod.length * MM - a.distanceTo(b)) / 2;
-      const mesh = addMember(parent, this.geometry, this.material,
-        a.clone().addScaledVector(axis, -endAllowance), height, width, axis.multiplyScalar(rod.length * MM));
-      mesh.userData.postTie = { rear: row.rear, bay: rod.bay, length: rod.length };
     }
   }
 }

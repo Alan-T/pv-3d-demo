@@ -12,7 +12,6 @@ import { getPresetParameters } from '../src/domain/model-parameters.ts';
 import { DrawingLayouts } from '../src/domain/layout-variants.ts';
 import { findParameterField } from '../src/domain/parameter-fields.ts';
 import { createPartOptions } from '../src/model/part-options.ts';
-import { createSectionGeometry, createSectionCapGeometry } from '../src/model/geometry/section-geometry.ts';
 import { getDefaultPileSection, getSectionLibrary, resolveMemberSections } from '../src/domain/specs/section-spec.ts';
 import { solve, layoutEW } from '../src/domain/solve.ts';
 
@@ -28,7 +27,7 @@ function bracketBuilder(t, rearSection = 'C220*100*30*4.0', rearPileSection) {
   const geometries = [];
   const partOptions = createPartOptions({
     sections, materials: M, connections: { plates: braceConnectorPlates },
-    geometry: { createSectionGeometry, createSectionCapGeometry, modMats },
+    geometry: { modMats },
     track: geometry => { geometries.push(geometry); return geometry; },
   });
   t.after(() => geometries.forEach(geometry => geometry.dispose()));
@@ -103,8 +102,8 @@ test('分段的上下两根 C 钢搭接 150 mm，共用连接板正面螺栓，�
       close(splice.postLength + splice.pileLength, top - bottom + 150);
       assert.equal(splice.pileSection.name, solution.sections['pile' + key].name);
       assert.ok(splice.pileSection.d > post.d);
-      const faceHoles = joint.bolts.filter((_, i) => joint.boltRoles[i] === 'post');
-      assert.deepEqual(faceHoles.map(([, y]) => y - joint.yc), [-25, 25]);
+      const faceHoles = joint.mounts.filter(mount => mount.role === 'post');
+      assert.deepEqual(faceHoles.map(({ y }) => y - joint.yc), [-25, 25]);
       assert.equal(continuous.layout.joints[index].postBoltPitch, 70);
 
       const bounds = meshes => meshes.map(mesh => new Box3().setFromObject(mesh))
@@ -140,7 +139,7 @@ test('带外斜撑时按前后较宽的钢桩选板，140 mm 起每柱用两块�
         (twoPlates ? braceConnectorPlates.single : braceConnectorPlates.double).name);
       for (const joint of layout.joints) {
         assert.equal(joint.plateCount, twoPlates ? 2 : 1);
-        assert.equal(joint.boltRoles.filter(role => role === 'post').length, twoPlates ? 4 : 2);
+        assert.equal(joint.mounts.filter(mount => mount.role === 'post').length, twoPlates ? 4 : 2);
         assert.equal(joint.postBoltPitch, hasSplice ? 50 : 70);
       }
     }

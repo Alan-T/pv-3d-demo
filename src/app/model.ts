@@ -1,7 +1,7 @@
 import { createPartOptions } from '../model/part-options.ts';
 import { braceConnectorPlates } from '../domain/specs/brace-connector-spec.ts';
-import { createSectionGeometry, createSectionCapGeometry } from '../model/geometry/section-geometry.ts';
 import { createBracket } from '../model/bracket.ts';
+import { MemberGeometryCache } from '../model/parts/structural-member.ts';
 import { isTieJoint } from '../model/joint-view-types.ts';
 import type { MemberSections } from '../domain/design-types.ts';
 import { MM, ewPlace } from '../model/geometry/core.ts';
@@ -19,13 +19,19 @@ type Bracket = ReturnType<typeof createBracket>;
 export function createModel(context: RuntimeContext, scene: SceneController, materials: ViewerMaterials, view: ViewController, dimensions: DimensionController) {
   const { parameters, state, track, disposables, labels } = context;
   const { M, modMats } = materials;
+  const memberCache = new MemberGeometryCache();
 
-  function clearDynamic() {
+  function clearScene() {
     for (const resource of disposables) resource.dispose();
     disposables.length = 0;
     labels.length = 0;
     const root = scene.tryGetScene()?.root;
     while (root?.children.length) root.remove(root.children[0]);
+  }
+
+  function clearDynamic() {
+    clearScene();
+    memberCache.dispose();
   }
 
   // 地面：过前柱脚，按南北坡度绕 z 轴倾斜，再按东西坡度沿 z 剪切
@@ -74,20 +80,20 @@ export function createModel(context: RuntimeContext, scene: SceneController, mat
     const oldPose = view.savePose();
     const oldJoint = state.jointType + state.jointSel;
     if (parameters.fix !== 'clamp' && state.jointType === 'side') state.jointType = 'mod';   // 改回螺栓固定就没有边压块了
-    clearDynamic();
+    clearScene();
     const partOptions = createPartOptions({
       sections,
       materials: M,
       connections: { plates: braceConnectorPlates },
-      geometry: { createSectionGeometry, createSectionCapGeometry, modMats },
+      geometry: { modMats, memberCache },
       track,
     });
-    const bracket = createBracket(parameters, {
+    const bracket = memberCache.rebuild(() => createBracket(parameters, {
       sections,
       partOptions,
       solvers: { solve, layoutEW },
       sectionRange: view.sectionRange,
-    });
+    }));
     displayBracket(bracket);
     if (state.view.startsWith('joint') && oldJoint !== state.jointType + state.jointSel) view.setView(state.view, true);
     else view.follow(oldPose);

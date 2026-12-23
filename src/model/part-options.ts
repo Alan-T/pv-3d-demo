@@ -1,9 +1,7 @@
 import type { Material } from 'three';
-import { FIX } from '../config/engineering-rules.ts';
 import type { MemberSections } from '../domain/design-types.ts';
 import type { braceConnectorPlates } from '../domain/specs/brace-connector-spec.ts';
-import type { createSectionGeometry, createSectionCapGeometry } from './geometry/section-geometry.ts';
-import { createDrilledAngleGeometry, createDrilledPurlinGeometry, createDrilledChannelWebGeometry } from './geometry/drilled-section-geometry.ts';
+import type { MemberGeometryCache } from './parts/structural-member.ts';
 
 /** Page-independent translation from section/material configuration to part options. */
 interface PartDependencies {
@@ -28,96 +26,58 @@ interface PartDependencies {
     | 'boltSteel'
     | 'boltNut'
     | 'boltWasher'
-    | 'boltSpring'
-    | 'slot',
+    | 'boltSpring',
     Material
   >;
   connections: { plates: typeof braceConnectorPlates };
   geometry: {
-    createSectionGeometry: typeof createSectionGeometry;
-    createSectionCapGeometry: typeof createSectionCapGeometry;
     modMats: Material[];
+    memberCache?: MemberGeometryCache;
   };
   track: <T extends { dispose(): void }>(resource: T) => T;
 }
 
 export function createPartOptions({ sections, materials, connections, geometry, track }: PartDependencies) {
   const { plates } = connections;
-  const { createSectionGeometry, createSectionCapGeometry, modMats } = geometry;
-  const post = {
-    material: materials.post, buriedMaterial: materials.buried, pileMaterial: materials.pile, concreteMaterial: materials.concrete,
-    createSectionGeometry, track,
-  };
-  const brace = { material: materials.brace, createSectionGeometry, track };
+  const { modMats, memberCache } = geometry;
+  const member = { track, memberCache };
 
   return {
-    purlinTie: {
-      section: sections.purlinTie,
-      purlinSection: sections.purlin,
-      material: materials.purlinTie,
-      createSectionGeometry,
-      createDrilledAngleGeometry,
-      createDrilledChannelWebGeometry,
-      track,
-    },
-    postTie: {
-      section: sections.postTie,
-      material: materials.postTie,
-      createSectionGeometry,
-      track,
-    },
+    purlinTie: { ...member, section: sections.purlinTie, material: materials.purlinTie },
+    postTie: { ...member, section: sections.postTie, material: materials.postTie },
     beamTie: {
+      ...member,
       section: sections.beamTie,
       material: materials.beamTie,
       gasketMaterial: materials.boltWasher,
       springMaterial: materials.boltSpring,
       nutMaterial: materials.boltNut,
-      track,
     },
-    frontPost: { ...post, section: sections.postF },
-    rearPost: { ...post, section: sections.postR },
-    frontBrace: { ...brace, section: sections.braceF },
-    rearBrace: { ...brace, section: sections.braceR },
-    frontOuterBrace: { ...brace, section: sections.braceOF },
-    rearOuterBrace: { ...brace, section: sections.braceOR },
+    post: {
+      ...member,
+      material: materials.post, buriedMaterial: materials.buried,
+      pileMaterial: materials.pile, concreteMaterial: materials.concrete,
+    },
+    brace: { ...member, material: materials.brace },
     braceConnector: {
       bracketMaterial: materials.bracket,
       plates,
-      postFSection: sections.postF,
-      postRSection: sections.postR,
-      braceFSection: sections.braceF,
-      braceRSection: sections.braceR,
-      braceOFSection: sections.braceOF,
-      braceORSection: sections.braceOR,
       track,
     },
-    beam: {
-      beamSection: sections.beam,
-      postFSection: sections.postF,
-      postRSection: sections.postR,
-      beamMaterial: materials.beam,
-      createSectionGeometry,
-      track,
-    },
+    beam: { ...member, beamSection: sections.beam, beamMaterial: materials.beam },
     purlin: {
+      ...member,
       purlinSection: sections.purlin,
-      createDrilledPurlinGeometry,
       purlinMaterial: materials.purlin,
       purlinCapMaterial: materials.purlinCap,
-      createSectionGeometry,
-      createSectionCapGeometry,
       purlinConnector: {
-        purlinSection: sections.purlin,
         purlinConnectorMaterial: materials.purlinConnector,
         track,
       },
       purlinClip: {
-        beamSection: sections.beam,
-        purlinSection: sections.purlin,
         clipMaterial: materials.clip,
         track,
       },
-      track,
     },
     module: {
       purlinSection: sections.purlin,
@@ -126,19 +86,15 @@ export function createPartOptions({ sections, materials, connections, geometry, 
       track,
     },
     clamp: {
-      modGapEWSection: FIX.modGapEW,
       purlinSection: sections.purlin,
       clampMaterial: materials.clamp,
       track,
     },
     bolts: {
-      beamSection: sections.beam,
-      purlinSection: sections.purlin,
       boltSteelMaterial: materials.boltSteel,
       nutMaterial: materials.boltNut,
       washerMaterial: materials.boltWasher,
       springMaterial: materials.boltSpring,
-      slotMaterial: materials.slot,
       track,
     },
   };

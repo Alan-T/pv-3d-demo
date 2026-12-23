@@ -9,9 +9,9 @@ import { layoutEW, solve } from '../src/domain/solve.ts';
 import { braceConnectorPlates } from '../src/domain/specs/brace-connector-spec.ts';
 import { resolveMemberSections } from '../src/domain/specs/section-spec.ts';
 import { createBracket } from '../src/model/bracket.ts';
-import { createSectorGasketGeometry } from '../src/model/geometry/beam-tie-geometry.ts';
+import { sectorGasketPlates } from '../src/model/geometry/beam-tie-geometry.ts';
+import { createPlateAssembly } from '../src/model/geometry/plate-geometry.ts';
 import { MM, V } from '../src/model/geometry/core.ts';
-import { createSectionGeometry, createSectionCapGeometry } from '../src/model/geometry/section-geometry.ts';
 import { createPartOptions } from '../src/model/part-options.ts';
 import { createMaterials } from '../src/viewer/materials.ts';
 import { createRuntimeContext } from '../src/viewer/runtime-context.ts';
@@ -55,7 +55,7 @@ test('扇形垫片上下各厚 3 mm，弧边敞开，贴梁折边避让斜穿的
   const material = new MeshBasicMaterial({ side: DoubleSide });
   t.after(() => material.dispose());
   for (const angle of [0, 0.95, -0.95, Math.atan(7060 / 1500)]) {
-    const mesh = new Mesh(createSectorGasketGeometry(angle), material);
+    const mesh = new Mesh(createPlateAssembly(sectorGasketPlates(angle)), material);
     t.after(() => mesh.geometry.dispose());
     const hits = (origin, direction) => new Raycaster(origin, direction).intersectObject(mesh);
     const plates = hits(V(3, 15, 16), new Vector3(0, -1, 0));
@@ -84,7 +84,7 @@ test('M10 圆钢每端依次安装扇形垫片、大平垫、弹垫和双螺母�
   const sections = resolveMemberSections(PRESETS.A.layouts[0].members);
   const partOptions = createPartOptions({
     sections, materials: M, connections: { plates: braceConnectorPlates },
-    geometry: { createSectionGeometry, createSectionCapGeometry, modMats }, track: context.track,
+    geometry: { modMats }, track: context.track,
   });
   const build = (slopeEW, enabled, overrides = {}) => {
     const p = { ...getPresetParameters(PRESETS.A), cols: 13, slopeEW, beamTieEnabled: enabled, ...overrides };
@@ -110,6 +110,8 @@ test('M10 圆钢每端依次安装扇形垫片、大平垫、弹垫和双螺母�
     const parts = groups.beamTieHardware.children;
     assert.equal(rods.length, 4);
     assert.equal(parts.length, 40);
+    const gaskets = parts.filter(mesh => mesh.userData.beamTieEnd.part === 'gasket');
+    assert.equal(new Set(gaskets.map(mesh => mesh.geometry)).size, 2, '相同穿杆角度的垫片共享几何，反向开口单独建模');
     assert.equal(layout.counts.beamTieEnds, 8);
     assert.equal(layout.counts.m12, off.layout.counts.m12 - (slopeEW ? s.purlins.length * layout.frames : 0));
     model.updateMatrixWorld(true);
