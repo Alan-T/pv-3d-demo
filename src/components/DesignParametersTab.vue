@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { ModelParameters, ParameterKey } from '../domain/design-types.ts';
+import { TIE_TYPE_FIELDS } from '../config/parameter-schema.ts';
 import { PARAMS } from '../domain/parameter-fields.ts';
 import ParameterField from './ParameterField.vue';
 
@@ -8,7 +9,10 @@ defineEmits<{
   parameter: [key: ParameterKey, value: string | boolean, input?: HTMLInputElement];
 }>();
 
-const otherFields = ['purlinTies', 'purlinClip', 'purlinConnector', 'purlinCutMode', 'slopeEW', 'slopeNS', 'alongSlope', 'cols', 'pitchEnd', 'pitch'];
+const otherFields = [
+  'purlinTies', 'purlinClip', 'purlinConnector', 'purlinCutMode', 'slopeEW', 'slopeNS', 'alongSlope',
+  'cols', 'pitchEnd', 'pitch', ...TIE_TYPE_FIELDS.map(field => field.key),
+];
 const commonFields = PARAMS.filter(item => !item.key || !otherFields.includes(item.key));
 </script>
 
@@ -18,6 +22,13 @@ const commonFields = PARAMS.filter(item => !item.key || !otherFields.includes(it
     <section id="params" aria-labelledby="design-parameters-heading">
       <parameter-field v-for="field in commonFields" :key="field.key || field.keys[0]" :definition="field"
         :parameters="parameters" :disabled="!ready" @change="(...args) => $emit('parameter', ...args)" />
+      <div class="prow tie-types" role="group" aria-labelledby="tie-types-label">
+        <span id="tie-types-label" class="pl">拉杆类型</span>
+        <div class="tie-options">
+          <parameter-field v-for="field in TIE_TYPE_FIELDS" :key="field.key" :definition="field"
+            :parameters="parameters" :disabled="!ready" @change="(...args) => $emit('parameter', ...args)" />
+        </div>
+      </div>
     </section>
     <slot />
   </fieldset>
@@ -26,4 +37,7 @@ const commonFields = PARAMS.filter(item => !item.key || !otherFields.includes(it
 <style scoped>
 .design-parameters > h3 { margin: 14px 0 0; }
 .design-parameters > section:first-of-type { border-bottom: 0; }
+.tie-types { align-items: start; margin-bottom: 0; }
+.tie-options { display: grid; gap: 6px; width: calc(128px + var(--field-unit-width)); }
+.tie-options > .prow { margin-bottom: 0; }
 </style>

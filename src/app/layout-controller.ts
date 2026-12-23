@@ -1,7 +1,8 @@
-import type { CorrosivityCategory, PresetId, ProjectInfo } from '../domain/design-types.ts';
+import type { CorrosivityCategory, PresetId, ProjectInfo, SharedParameters } from '../domain/design-types.ts';
 import { PRESETS } from '../config/presets.ts';
 import { SURFACE_FINISH_BY_CORROSIVITY } from '../config/catalogs.ts';
 import { DrawingLayouts } from '../domain/layout-variants.ts';
+import { defaultPostTieEnabled } from '../domain/model-parameters.ts';
 import { resolveMemberSections } from '../domain/specs/section-spec.ts';
 import type { RuntimeContext } from '../viewer/runtime-context.ts';
 
@@ -44,15 +45,17 @@ export function createLayoutController({ parameters, state }: RuntimeContext, { 
     loadActiveLayout();
   }
 
-  function applyProjectConditions(tradeTerm: ProjectInfo['tradeTerm'], category?: CorrosivityCategory) {
-    const finishes = category ? SURFACE_FINISH_BY_CORROSIVITY[category] : {};
+  function applyProjectConditions(tradeTerm: ProjectInfo['tradeTerm'], category?: CorrosivityCategory, productType?: ProjectInfo['productType']) {
+    const changes: Partial<SharedParameters> = category ? { ...SURFACE_FINISH_BY_CORROSIVITY[category] } : {};
+    if (productType !== undefined) changes.postTieEnabled = defaultPostTieEnabled(productType);
     const active = currentDrawing();
     const previousMax = parameters.maxPurlin;
+    const previousPostTie = parameters.postTieEnabled;
     for (const drawing of Object.values(drawings)) {
-      drawing.captureParameters(drawing === active ? { ...parameters, ...finishes } : finishes, tradeTerm);
+      drawing.captureParameters(drawing === active ? { ...parameters, ...changes } : changes, tradeTerm);
     }
     Object.assign(parameters, active.getModelParameters());
-    if (parameters.maxPurlin !== previousMax) rebuild();
+    if (parameters.maxPurlin !== previousMax || parameters.postTieEnabled !== previousPostTie) rebuild();
     else publish();
   }
 

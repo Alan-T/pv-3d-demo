@@ -64,8 +64,10 @@ onBeforeUnmount(() => {
 
 function updateProjectInfo(info: ProjectInfo) {
   const categoryChanged = info.corrosivityCategory !== projectInfo.value.corrosivityCategory;
-  if (categoryChanged || info.tradeTerm !== projectInfo.value.tradeTerm) {
-    designer.applyProjectConditions(info.tradeTerm, categoryChanged ? info.corrosivityCategory : undefined);
+  const productChanged = info.productType !== projectInfo.value.productType;
+  if (categoryChanged || productChanged || info.tradeTerm !== projectInfo.value.tradeTerm) {
+    designer.applyProjectConditions(info.tradeTerm, categoryChanged ? info.corrosivityCategory : undefined,
+      productChanged ? info.productType : undefined);
   }
   projectInfo.value = info;
 }

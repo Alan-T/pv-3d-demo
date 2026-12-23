@@ -1,5 +1,5 @@
 import { getMaxPurlinLength } from './purlin-cut.ts';
-import type { DrawingPreset, LayoutMember, LayoutSettings, MaterialKey, ModelParameters, ProjectInfo, PurlinAccessory } from './design-types.ts';
+import type { DrawingPreset, LayoutMember, LayoutSettings, MaterialKey, ModelParameters, ProjectInfo, PurlinAccessory, TieTypeKey } from './design-types.ts';
 
 // 加载旧图纸时，同时接受独立的规格、材质表及顶层的檩条附件规格。
 export type StoredLayout = LayoutSettings & Partial<Record<PurlinAccessory, string>> & {
@@ -9,17 +9,22 @@ export type StoredLayout = LayoutSettings & Partial<Record<PurlinAccessory, stri
   materials?: Partial<Record<MaterialKey | 'braceConnectorF' | 'braceConnectorR', string>>;
   outer?: ModelParameters['outer'];
 };
-export type StoredDrawingPreset<T extends StoredLayout = StoredLayout> = Omit<DrawingPreset, 'layouts' | 'pilePostSegmented'> & {
-  layouts: T[];
-  pilePostSegmented?: DrawingPreset['pilePostSegmented'];
-};
+type OptionalDrawingKeys = 'pilePostSegmented' | TieTypeKey;
+export type StoredDrawingPreset<T extends StoredLayout = StoredLayout> =
+  Omit<DrawingPreset, 'layouts' | OptionalDrawingKeys> & Partial<Pick<DrawingPreset, OptionalDrawingKeys>> & { layouts: T[] };
+
+// 早期模板省略产品类型，沿用原有双立柱的拉杆布置。
+export function defaultPostTieEnabled(productType: ProjectInfo['productType'] = 112) {
+  return productType === 112;
+}
 
 // 项目信息表单和三维模型分别读取当前图纸的默认值。
 export function splitDrawingPreset<T extends StoredLayout>(preset: StoredDrawingPreset<T>) {
   const {
     number, version, name, customer, productType, tradeTerm, country, longitude, latitude,
     designStandard, designMethod, terrainCategory, buildingCategory, windSpeed, snowPressure,
-    elevation, airDensity, designLife, corrosivityCategory, layouts, pilePostSegmented = false, ...sharedParameters
+    elevation, airDensity, designLife, corrosivityCategory, layouts, pilePostSegmented = false,
+    braceTieEnabled = false, postTieEnabled = defaultPostTieEnabled(productType), beamTieEnabled = false, ...sharedParameters
   } = preset;
   const projectInfo: ProjectInfo = {
     number, version, name, customer, productType, tradeTerm, country, longitude, latitude,
@@ -28,7 +33,10 @@ export function splitDrawingPreset<T extends StoredLayout>(preset: StoredDrawing
   };
   return {
     projectInfo,
-    sharedParameters: { ...sharedParameters, pilePostSegmented, maxPurlin: getMaxPurlinLength(tradeTerm, sharedParameters.otherFinish) },
+    sharedParameters: {
+      ...sharedParameters, pilePostSegmented, braceTieEnabled, postTieEnabled, beamTieEnabled,
+      maxPurlin: getMaxPurlinLength(tradeTerm, sharedParameters.otherFinish),
+    },
     layouts,
   };
 }

@@ -10,6 +10,37 @@ import { solve, layoutEW } from '../src/domain/solve.ts';
 import { PostTiePart } from '../src/model/parts/post-tie.ts';
 import { createSectionGeometry, createSectionShape } from '../src/model/geometry/section-geometry.ts';
 
+test('双立柱默认只启用立柱拉杆，关闭后跨位保留，重新勾选恢复原布置', () => {
+  const preset = structuredClone(PRESETS.A);
+  delete preset.braceTieEnabled;
+  delete preset.postTieEnabled;
+  delete preset.beamTieEnabled;
+  const drawing = new DrawingLayouts(preset);
+  const sections = resolveMemberSections(drawing.active.members);
+  function installed() {
+    const p = drawing.getModelParameters();
+    return calculatePostTies(p, solve(p, sections), layoutEW(p, sections)).map(row => row.rods.map(rod => rod.bay));
+  }
+  const defaults = drawing.getModelParameters();
+  assert.deepEqual([defaults.braceTieEnabled, defaults.postTieEnabled, defaults.beamTieEnabled], [false, true, false]);
+  drawing.captureParameters({ postTieF: 'custom', postTieSpansF: [0, 1], postTieR: 'all' });
+  const before = installed();
+  assert.deepEqual(before[0], [1, 1]);
+  assert.ok(before[1].length > 0);
+  drawing.captureParameters({ postTieEnabled: 0, braceTieEnabled: 1, beamTieEnabled: 1 });
+  assert.deepEqual(installed(), [[], []]);
+  drawing.select('2');
+  assert.deepEqual(installed(), [[], []]);
+  assert.equal(drawing.getModelParameters().purlinTies, 'all');
+  drawing.captureParameters({ postTieEnabled: 1 });
+  drawing.select('1');
+  assert.deepEqual(installed(), before);
+  assert.equal(drawing.getModelParameters().braceTieEnabled, 1);
+  assert.equal(drawing.getModelParameters().beamTieEnabled, 1);
+  drawing.reset();
+  assert.deepEqual(drawing.getModelParameters(), defaults);
+});
+
 test('二维孔位规则：整百孔距、柱顶余量优先接近225，低柱退化为水平杆', () => {
   assert.deepEqual(postTieHeights({postLength:2298,embed:1500,strutHeight:250}), {topOffset:248,holeRise:100});
   assert.deepEqual(postTieHeights({postLength:3390,embed:1500,strutHeight:250}), {topOffset:240,holeRise:1200});

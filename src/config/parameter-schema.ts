@@ -2,6 +2,12 @@ import type { ParameterFieldConfig } from '../domain/design-types.ts';
 import { PILE_FOUNDATION_TYPES, PURLIN_CLIP_SPECS, PURLIN_CONNECTOR_SPECS } from './catalogs.ts';
 import { FIX, MODULE_MOUNTING, PURLIN_CUT_RULES, SOLVE_RULES } from './engineering-rules.ts';
 
+export const TIE_TYPE_FIELDS = [
+  { key: 'braceTieEnabled', label: '斜撑拉杆', type: 'bool' },
+  { key: 'postTieEnabled', label: '立柱拉杆', type: 'bool' },
+  { key: 'beamTieEnabled', label: '斜梁拉杆', type: 'bool' },
+] as const;
+
 // 面板里放常用的几个；其余蓝字参数在尺寸标注上点击修改，取值范围在 EXTRA_LIMITS
 export const PARAMETER_FIELDS: ParameterFieldConfig[] = [
   { key: 'purlinClip', label: '檩托规格', type: 'select',
@@ -32,6 +38,7 @@ export const PARAMETER_FIELDS: ParameterFieldConfig[] = [
     hint: '手动选择 U 型连接件规格（高度*翼缘宽*板厚*长度），不随檩条截面自动切换' },
   { key: 'rows', label: '组件排数（沿坡）', type: 'select', unit: '排', numericOptions: [2, 3] },
   { key: 'outer',  label: '外斜撑',          type: 'bool', hint: '立柱外侧再加一根斜撑，撑住斜梁悬挑段（与内斜撑共用连接板）' },
+  ...TIE_TYPE_FIELDS,
   { key: 'cols',   label: '组件列数（东西向）', unit: '列', min: 1,  max: 60,   step: 1,
     hint: `榀数由列数算出：檩条两端悬挑不超过首末跨榀距 ${SOLVE_RULES.ew.maxEndOverhangRatio} 倍的最少榀数` },
   { key: 'pitch',  label: '中间跨榀距',      unit: 'mm', min: 2000, max: 4500, step: 100 },

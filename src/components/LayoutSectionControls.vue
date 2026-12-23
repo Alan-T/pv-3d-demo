@@ -59,8 +59,8 @@ const postTieModes = [['none', '无'], ['ends', '首末跨'], ['all', '全部跨
       :lengths="snapshot.parameters.purlinCutLengths" :total="snapshot.purlinLength" :error="snapshot.purlinCutError"
       @apply="(...args) => $emit('purlin-cut-lengths', ...args)" @reset="done => $emit('reset-purlin-cut', done)" />
 
-    <h5>立柱拉杆布置</h5>
-    <div id="post-tie-controls">
+    <div v-if="snapshot.parameters.postTieEnabled" id="post-tie-controls">
+      <h5>立柱拉杆布置</h5>
       <template v-for="row in snapshot.postTies" :key="row.key">
         <div class="prow">
           <div class="pl field-label">

@@ -70,6 +70,11 @@ export const PRESETS: Record<PresetId, DrawingPreset> = {
     braceOutF: 400, // 前外斜撑上节点距斜梁下端（沿梁）
     braceOutR: 400, // 后外斜撑上节点距斜梁上端（沿梁）
 
+    // 拉杆类型，各排布共用
+    braceTieEnabled: false, // 斜撑拉杆
+    postTieEnabled: true, // 立柱拉杆
+    beamTieEnabled: false, // 斜梁拉杆
+
     layouts: [
       {
         quantity: 1,
@@ -197,6 +202,11 @@ export const PRESETS: Record<PresetId, DrawingPreset> = {
     braceTopR: 2650, // 后内斜撑上节点距斜梁上端（沿梁）
     braceOutF: 400, // 前外斜撑上节点距斜梁下端（沿梁）
     braceOutR: 400, // 后外斜撑上节点距斜梁上端（沿梁）
+
+    // 拉杆类型，各排布共用
+    braceTieEnabled: false, // 斜撑拉杆
+    postTieEnabled: true, // 立柱拉杆
+    beamTieEnabled: false, // 斜梁拉杆
 
     layouts: [
       {

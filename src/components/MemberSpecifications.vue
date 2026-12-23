@@ -15,6 +15,7 @@ const props = defineProps<{ snapshot: DesignerSnapshot; layout: DrawingLayout; d
 const visibleMemberKeys = computed(() => (Object.keys(SECTION_LABEL) as MemberKey[]).filter(key => {
   if (key === 'pileF' || key === 'pileR') return hasSegmentedPiles(props.snapshot.parameters);
   if (key === 'braceOF' || key === 'braceOR') return !!props.snapshot.parameters.outer;
+  if (key === 'postTie') return !!props.snapshot.parameters.postTieEnabled;
   return true;
 }));
 const braceSpec = computed(() => {

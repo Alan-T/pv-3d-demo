@@ -2,6 +2,7 @@ import type { DESIGN_METHODS, DESIGN_STANDARDS, PILE_FOUNDATION_TYPES, PRODUCT_T
 
 export type PresetId = 'A' | 'B';
 export type ToggleValue = boolean | 0 | 1;
+export type TieTypeKey = 'braceTieEnabled' | 'postTieEnabled' | 'beamTieEnabled';
 export type MemberKey = 'postF' | 'postR' | 'pileF' | 'pileR' | 'beam' | 'purlin' | 'braceF' | 'braceR'
   | 'braceOF' | 'braceOR' | 'postTie' | 'purlinTie';
 export type PurlinAccessory = 'purlinClip' | 'purlinConnector';
@@ -41,7 +42,7 @@ export function isSurfaceFinishKey(key: string): key is SurfaceFinishKey {
   return surfaceFinishKeys.some(finishKey => finishKey === key);
 }
 
-export interface SharedParameters extends Record<SurfaceFinishKey, string> {
+export interface SharedParameters extends Record<SurfaceFinishKey, string>, Record<TieTypeKey, ToggleValue> {
   modL: number; modW: number; modT: number; modPower: number; modWeight: number;
   hole: number; rows: number; fix: 'bolt' | 'clamp'; serratedWasher: ToggleValue; clampL: number;
   pileFoundationType: (typeof PILE_FOUNDATION_TYPES)[number]['value'];
@@ -80,7 +81,7 @@ type ParameterField<Options, NumericOptions> = FieldBase & (
   | { type: 'size'; keys: ['modL', 'modW', 'modT']; key?: never }
   | { type: 'select'; key: ParameterKey; options: Options; keys?: never }
   | { type: 'select'; key: NumericParameterKey; numericOptions: NumericOptions; keys?: never }
-  | { type: 'bool'; key: 'serratedWasher' | 'outer' | 'alongSlope' | 'pilePostSegmented'; keys?: never }
+  | { type: 'bool'; key: 'serratedWasher' | 'outer' | 'alongSlope' | 'pilePostSegmented' | TieTypeKey; keys?: never }
   | { type?: 'number'; key: NumericParameterKey; keys?: never }
 );
 type SelectOptionConfig = string | [string, string] | { label: string; value: string };

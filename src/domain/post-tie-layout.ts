@@ -56,7 +56,8 @@ export function calculatePostTies(parameters: ModelParameters, solution: Solutio
     const bottom = top - heights.holeRise;
     const { minEdgeClearance } = TIE_RULES.postTie;
     const valid = heights.topOffset >= minEdgeClearance && bottom >= (rear ? solution.gR : 0) + minEdgeClearance;
-    const enabled = enabledPostTieSpans(parameters[`postTie${key}`], parameters[`postTieSpans${key}`], frameZPositions.length - 1);
+    const mode = parameters.postTieEnabled ? parameters[`postTie${key}`] : 'none';
+    const enabled = enabledPostTieSpans(mode, parameters[`postTieSpans${key}`], frameZPositions.length - 1);
     const rods = [];
     for (let bay = 0; bay < enabled.length; bay++) {
       if (!enabled[bay] || !valid) continue;
