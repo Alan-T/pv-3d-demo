@@ -259,7 +259,7 @@ export function createBracket(parameters: ModelParameters, { sections, partOptio
   const context: BuildContext = {
     P, S, layout, ...groups, zw, zBeamWeb: zw + sections.beam.t,
     u: new V3(S.c, S.s, 0), n: new V3(-S.s, S.c, 0),
-    bolts: parts.boltPart.collector(P.modT, { moduleSerratedWasher: P.fix === 'bolt' && !!P.serratedWasher }),
+    bolts: parts.boltPart.collector(P.modT),
   };
 
   frameParts.frontPost.build(context);

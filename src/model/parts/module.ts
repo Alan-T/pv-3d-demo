@@ -45,12 +45,14 @@ export class ModulePart {
         c.modules.add(mesh);
 
         if (P.fix === 'clamp') continue;
-        for (const t of [S.purlins[2 * r], S.purlins[2 * r + 1]]) {
-          const q = S.along(t);
-          for (const k of [-1, 1]) {
+        for (const rail of [0, 1]) {
+          const q = S.along(S.purlins[2 * r + rail]);
+          for (const side of [-1, 1]) {
+            // 从组件正面看，右上角位于本排高檩条与组件东侧边框的交点。
+            const serrated = P.serratedWasher && rail === 1 && side === 1;
             c.bolts.add(
-              'module',
-              V(q.x, q.y, z + k * (P.modW / 2 - MODULE_MOUNTING.boltEdgeInset)).addScaledVector(n, (S.hModBot - this.purlinSection.t) * MM),
+              serrated ? 'moduleSerrated' : 'module',
+              V(q.x, q.y, z + side * (P.modW / 2 - MODULE_MOUNTING.boltEdgeInset)).addScaledVector(n, (S.hModBot - this.purlinSection.t) * MM),
               n.clone().negate(),
               u,
             );

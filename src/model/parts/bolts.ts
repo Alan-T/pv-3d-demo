@@ -114,7 +114,6 @@ export class BoltsPart {
   private readonly track;
   private readonly standardKinds;
   private readonly clampKinds: Record<number, Record<ClampKind, BoltPartPair[]>> = {};
-  private serratedModule: BoltPartPair[] | undefined;
 
   constructor({
     beamSection,
@@ -239,12 +238,8 @@ export class BoltsPart {
   }
 
   /** 创建单次重建的螺栓收集器：add() 登记一颗螺栓，flush() 实例化绘制并统计套数。 */
-  collector(modT: number, { moduleSerratedWasher = false } = {}) {
+  collector(modT: number) {
     const kinds = this.getKinds(modT);
-    if (moduleSerratedWasher) {
-      this.serratedModule ??= this.moduleBolt(true);
-      kinds.module = this.serratedModule;
-    }
     const batches: Record<string, BoltBatch> = {};
     for (const [kind, parts] of Object.entries(kinds)) {
       batches[kind] = { kind: kind as keyof typeof kinds, parts, matrices: [] };
@@ -252,9 +247,12 @@ export class BoltsPart {
 
     return {
       /** axis：螺栓轴线（指向螺母一侧），up：局部 y（长圆孔方向）。 */
-      add: (kind: BoltKind, p: THREE.Vector3, axis: THREE.Vector3, up: THREE.Vector3, thickness?: number, slotLength?: number) => {
+      add: (kind: BoltKind | 'moduleSerrated', p: THREE.Vector3, axis: THREE.Vector3, up: THREE.Vector3, thickness?: number, slotLength?: number) => {
         const key = thickness === undefined ? kind : `${kind}:${thickness}:${slotLength ?? ''}`;
-        if (thickness !== undefined && !isClamp(kind) && !batches[key]) {
+        if (kind === 'moduleSerrated') {
+          // 锯齿垫圈单独绘制，螺栓仍计入组件安装用的 M8 套数。
+          batches[key] ??= { kind: 'module', parts: this.moduleBolt(true), matrices: [] };
+        } else if (thickness !== undefined && !isClamp(kind) && !batches[key]) {
           batches[key] = { kind, parts: this.connectionBolt(kind, thickness, slotLength), matrices: [] };
         }
         const z = axis.clone().normalize();

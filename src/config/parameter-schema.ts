@@ -22,7 +22,7 @@ export const PARAMETER_FIELDS: ParameterFieldConfig[] = [
   { key: 'fix',   label: '固定方式',        type: 'select', options: [['bolt', '螺栓固定'], ['clamp', '压块']],
     hint: `使用安装孔时配 M${MODULE_MOUNTING.installationBolt.diameter}×${MODULE_MOUNTING.installationBolt.length} 螺栓，檩条两端各伸出组件 ${FIX.purlinExt.bolt} mm。使用压块时，组件缝装中压块，两端装边压块，内六角螺栓按组件厚度选型，檩条两端各伸出 ${FIX.purlinExt.clamp} mm。` },
   { key: 'serratedWasher', label: '包含锯齿垫圈', type: 'bool', showWhen: { key: 'fix', values: ['bolt'] },
-    hint: '替换组件螺栓头下的普通平垫，螺母侧大平垫和弹垫不变' },
+    hint: '每块组件右上角的螺栓头下使用锯齿垫圈，其余三个角使用普通平垫。螺母侧均使用大平垫和弹垫。' },
   { key: 'clampL', label: '压块长度', type: 'select', unit: 'mm', showWhen: { key: 'fix', values: ['clamp'] },
     numericOptions: 'clampLengths' },
   { key: 'purlinCutMode', label: '分段方式', type: 'select', options: [['auto', '自动'], ['custom', '自定义']],

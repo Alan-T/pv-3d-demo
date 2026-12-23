@@ -191,7 +191,9 @@ function buildModPlanarJointSpec(sideIndex: number, helpers: JointBuildHelpers):
   const purlinOrigin = solution.along(solution.purlins[sideIndex ? solution.purlins.length - 1 : 0]);
   const anchorX = purlinOrigin.x + 70;
   const firstLabelY = beamHeightAt(purlinOrigin, anchorX, solution.hBeamTop) - 35 - 45 * (clamp ? 3 : 2);
+  // 引线指向组件缝西侧那块组件的右边框，后侧节点对应该组件的右上角。
   const labelZ = clamp ? layout.gapZ : layout.gapZ - FIX.modGapEW / 2 - MODULE_MOUNTING.boltEdgeInset;
+  const washerLabel = sideIndex === 1 && parameters.serratedWasher ? ' + 锯齿垫圈' : '';
   const top = solution.hModBot + parameters.modT;
   const parts: LeaderPart[] = [
     [offsetAlongBeam(purlinOrigin, 60, top), `组件 ${parameters.modL}×${parameters.modW}×${parameters.modT}，缝 ${FIX.modGapEW}`],
@@ -200,7 +202,7 @@ function buildModPlanarJointSpec(sideIndex: number, helpers: JointBuildHelpers):
           [offsetAlongBeam(purlinOrigin, 0, top + CLAMP_PROFILE.mid.top), `中压块 ${clamp.mid.name}`, layout.gapZ - clamp.mid.width / 2 - CLAMP_PROFILE.mid.press / 2],
           [offsetAlongBeam(purlinOrigin, 0, top - CLAMP_PROFILE.mid.floor + 8), `${clamp.bolt.name} 内六角螺栓 + 螺母`],
         ] satisfies LeaderPart[]
-      : [[offsetAlongBeam(purlinOrigin, 0, solution.hModBot + MODULE_MOUNTING.frameFlangeThickness + 4), `${fastenerLabel('module')} 外六角螺栓 + 螺母`]] satisfies LeaderPart[]),
+      : [[offsetAlongBeam(purlinOrigin, 0, solution.hModBot + MODULE_MOUNTING.frameFlangeThickness + 4), `${fastenerLabel('module')} 外六角螺栓 + 螺母${washerLabel}`]] satisfies LeaderPart[]),
     [offsetAlongBeam(purlinOrigin, -purlin.f / 2, solution.hBeamTop + 50), `檩条 ${purlin.name}`],
   ];
 

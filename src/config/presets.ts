@@ -47,7 +47,7 @@ export const PRESETS: Record<PresetId, DrawingPreset> = {
 
     // 组件固定
     fix: 'bolt', // bolt：安装孔螺栓；clamp：中压块 + 边压块
-    serratedWasher: false, // 螺栓固定时，锯齿垫圈替换头下普通平垫
+    serratedWasher: false, // 螺栓固定时，每块组件右上角使用锯齿垫圈
     clampL: 50, // 压块长度（沿坡），仅压块固定时生效
 
     // 安装位置与地形
@@ -175,7 +175,7 @@ export const PRESETS: Record<PresetId, DrawingPreset> = {
 
     // 组件固定
     fix: 'clamp', // bolt：安装孔螺栓；clamp：中压块 + 边压块
-    serratedWasher: false, // 螺栓固定时，锯齿垫圈替换头下普通平垫
+    serratedWasher: false, // 螺栓固定时，每块组件右上角使用锯齿垫圈
     clampL: 60, // 压块长度（沿坡），仅压块固定时生效
 
     // 安装位置与地形
