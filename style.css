@@ -76,15 +76,17 @@ html, body {
   #bar .views > * { flex-shrink: 0; }
 }
 
-/* 蓝字点击修改：原位红字输入框 */
+/* 画布尺寸编辑框，中心与原标注对齐。 */
 #stage .dimension-editor { display: contents; }
 #dimEdit {
-  position: absolute; z-index: 5; box-sizing: border-box; margin: 0; padding: 0 6px;
-  font-family: "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif; font-weight: 600; line-height: normal; text-align: center;
-  color: #e02424; caret-color: #e02424; background: #fff;
-  border: 1.5px solid #e02424; border-radius: 6px; outline: none;
-  box-shadow: 0 2px 8px rgba(224, 36, 36, .18);
+  position: absolute; z-index: 5; margin: 0; padding: 0 8px;
+  font-family: "Segoe UI", "Microsoft YaHei", sans-serif; font-weight: 600;
+  font-variant-numeric: tabular-nums; line-height: normal; text-align: center;
+  color: #e02424; caret-color: currentColor; background: #fff;
+  border: 1px solid currentColor; border-radius: 5px; outline: none;
+  box-shadow: 0 0 0 3px rgba(224, 36, 36, .09), 0 2px 6px rgba(224, 36, 36, .12);
 }
+#dimEdit::selection { color: #a51d1d; background: #ffe1e1; }
 #dimEdit[hidden] { display: none; }
 
 #legend {

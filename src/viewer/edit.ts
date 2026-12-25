@@ -7,7 +7,7 @@ import * as THREE from 'three';
 
 import type { NumericParameterKey } from '../domain/design-types.ts';
 
-/* 蓝字（输入参数）点击修改：点击蓝字 → 原位出现红字输入框（带光标）；回车或点别处完成，Esc 取消。
+/* 点击蓝色标注原位编辑，回车或点别处完成，Esc 取消。
  * 数值超范围自动夹到范围内 */
 
 export function createEditor(context: RuntimeContext, scene: SceneController, view: ViewController) {
@@ -38,16 +38,19 @@ export function createEditor(context: RuntimeContext, scene: SceneController, vi
 
   function placeEdit() {
     if (!editing || !editEl) return;
-    const sp = editing.sprite, h = Math.round(sp.userData.px * context.state.labelK) + 6;
+    const sp = editing.sprite;
+    const fontSize = Math.round(sp.userData.px * context.state.labelK * 0.78);
+    const h = Math.max(24, fontSize + 11);
+    // 按正在编辑的数值留出光标空间，避免组合标注的说明文字撑宽输入框。
+    const w = Math.max(64, Math.min(120, Math.ceil(editEl.value.length * fontSize * 0.62) + 20));
     const v = sp.getWorldPosition(new V3()).project(getCamera());
-    const w = Math.max(Math.round((h - 6) * sp.userData.aspect) + 12, 60);
     const { canvas } = getScene();
     // 输入框和画布都以当前设计器的 stage 为定位容器。
     editEl.style.height = `${h}px`;
     editEl.style.width = `${w}px`;
-    editEl.style.fontSize = `${Math.round((h - 6) * 0.78)}px`;
-    editEl.style.left = `${canvas.offsetLeft + ((v.x + 1) / 2) * canvas.clientWidth - w / 2}px`;
-    editEl.style.top = `${canvas.offsetTop + ((1 - v.y) / 2) * canvas.clientHeight - h / 2}px`;
+    editEl.style.fontSize = `${fontSize}px`;
+    editEl.style.left = `${Math.round(canvas.offsetLeft + ((v.x + 1) * canvas.clientWidth - w) / 2)}px`;
+    editEl.style.top = `${Math.round(canvas.offsetTop + ((1 - v.y) * canvas.clientHeight - h) / 2)}px`;
   }
 
   function openEdit(sp: THREE.Sprite) {
