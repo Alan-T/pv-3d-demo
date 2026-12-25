@@ -9,9 +9,11 @@ import { PRESETS } from './config/presets.ts';
 import { splitDrawingPreset } from './domain/model-parameters.ts';
 import ParameterPanel from './components/ParameterPanel.vue';
 import ViewToolbar from './components/ViewToolbar.vue';
+import AxisIndicator from './components/AxisIndicator.vue';
 import TabList from './components/TabList.vue';
 
 const canvas = ref<HTMLCanvasElement | null>(null);
+const axes = ref<InstanceType<typeof AxisIndicator>>();
 const stage = ref<HTMLElement | null>(null);
 const editor = ref<{ getInput(): HTMLInputElement } | null>(null);
 const dimensionDraft = ref('');
@@ -47,6 +49,7 @@ onMounted(() => {
       canvas: canvas.value,
       stage: stage.value,
       editor: dimensionInput,
+      onCameraRotate: camera => axes.value?.update(camera),
       onUpdate: value => { snapshot.value = value; },
       onReady: () => { rendered.value = true; },
       onError: handleError,
@@ -117,6 +120,7 @@ async function toggleSheet() {
   <main id="app" :class="{ pcollapsed: panelCollapsed, anim: animatePanel }">
     <div id="stage" ref="stage" role="tabpanel" :aria-labelledby="`layout-tab-${snapshot.activeLayoutId}`" tabindex="0">
       <canvas id="c" ref="canvas"></canvas>
+      <axis-indicator v-show="rendered && !failed" ref="axes" />
       <div id="loading" role="status" :class="{ done: rendered && !failed, fail: failed }">
         <i></i><span>{{ failed ? '3D 模型加载失败，请用最新版 Chrome / Edge 打开后刷新' : '正在加载 3D 模型…' }}</span>
       </div>

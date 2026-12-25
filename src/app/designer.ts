@@ -1,3 +1,4 @@
+import { Quaternion, type Camera } from 'three';
 import type { ModelParameters } from '../domain/design-types.ts';
 import { isTieJoint, type ViewName, type JointType } from '../model/joint-view-types.ts';
 import type { DrawingLayout } from '../domain/layout-variants.ts';
@@ -19,6 +20,7 @@ interface DesignerOptions {
   canvas: HTMLCanvasElement;
   stage: HTMLElement;
   editor: HTMLInputElement;
+  onCameraRotate(camera: Camera): void;
   onUpdate(snapshot: DesignerSnapshot): void;
   onReady(): void;
   onError(error: unknown): void;
@@ -39,7 +41,7 @@ interface DesignerDebug {
 }
 declare global { interface Window { pvDemo?: DesignerDebug } }
 
-export function createDesigner({ canvas, stage, editor, onUpdate, onReady, onError }: DesignerOptions) {
+export function createDesigner({ canvas, stage, editor, onCameraRotate, onUpdate, onReady, onError }: DesignerOptions) {
   const context = createRuntimeContext();
   const { parameters, display, state } = context;
   const sceneController = createSceneController();
@@ -57,6 +59,7 @@ export function createDesigner({ canvas, stage, editor, onUpdate, onReady, onErr
   let observer: ResizeObserver | undefined;
   let debug: DesignerDebug | undefined;
   let firstFrame = true;
+  const lastRotation = new Quaternion(0, 0, 0, 0);
 
   function publish() {
     onUpdate(buildSnapshot(context, currentDrawing(), sceneController.tryGetScene()?.controls.enableRotate === false));
@@ -79,10 +82,15 @@ export function createDesigner({ canvas, stage, editor, onUpdate, onReady, onErr
   }
 
   function draw() {
-    dimensions.updateLabels(view.getCamera());
+    const camera = view.getCamera();
+    dimensions.updateLabels(camera);
     editing.update();
     const { renderer, scene } = sceneController.getScene();
-    renderer.render(scene, view.getCamera());
+    renderer.render(scene, camera);
+    if (Math.abs(lastRotation.dot(camera.quaternion)) < 1 - 1e-9) {
+      lastRotation.copy(camera.quaternion);
+      onCameraRotate(camera);
+    }
   }
 
   function fitCanvas() {
