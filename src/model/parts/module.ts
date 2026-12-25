@@ -8,18 +8,15 @@ import * as THREE from 'three';
  */
 export class ModulePart {
   private readonly purlinSection;
-  private readonly capMaterial;
   private readonly materials;
   private readonly track;
 
   constructor({
     purlinSection,
-    moduleCapMaterial,
     modMats,
     track,
   }: PartOptions['module']) {
     this.purlinSection = purlinSection;
-    this.capMaterial = moduleCapMaterial;
     this.materials = modMats;
     this.track = track;
   }
@@ -60,20 +57,5 @@ export class ModulePart {
         c.bolts.add(serrated ? 'moduleSerrated' : 'module', nutFace, down, u, stack);
       }
     }
-  }
-
-  /** 剖切面封口：东西向 z 处切到的那一列组件，每排补一块 组件长 × 厚 的截面；z 落在组件缝里时不补。 */
-  cap(c: BuildContext, z: number, parent: THREE.Object3D) {
-    const { P, layout } = c;
-    const j = Math.floor((z + layout.arrW / 2) / layout.pitchEW);
-    const z0 = -layout.arrW / 2 + j * layout.pitchEW;
-    if (j < 0 || j >= layout.cols || z >= z0 + P.modW) return;
-    const geo = this.track(new THREE.PlaneGeometry(P.modL * MM, P.modT * MM));
-    c.S.modStarts.forEach((_, r) => {
-      const mesh = new THREE.Mesh(geo, this.capMaterial);
-      mesh.matrixAutoUpdate = false;
-      mesh.matrix.makeBasis(c.u, c.n, EZ).setPosition(this.center(c, r, z));
-      parent.add(mesh);
-    });
   }
 }

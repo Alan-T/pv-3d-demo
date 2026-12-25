@@ -89,7 +89,7 @@ test('M10 圆钢每端依次安装扇形垫片、大平垫、弹垫和双螺母�
   const build = (slopeEW, enabled, overrides = {}) => {
     const p = { ...getPresetParameters(PRESETS.A), cols: 13, slopeEW, beamTieEnabled: enabled, ...overrides };
     const bracket = createBracket(p, {
-      sections, partOptions, solvers: { solve, layoutEW }, sectionRange: () => [0, 0],
+      sections, partOptions, solvers: { solve, layoutEW },
     });
     const rows = new Map(createReport(p, bracket.solution, bracket.layout, 'A').rows);
     return { ...bracket, rows };

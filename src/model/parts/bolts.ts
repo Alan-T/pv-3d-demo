@@ -54,6 +54,7 @@ export class BoltsPart {
         if (joint === 'purlinTie') counts.purlinTieBolts++;
       },
 
+      // 只装配自上次 flush 后新增的实例，返回当前收集器的累计数量。
       flush: (frame: Object3D, slope: Object3D, purlinTie = slope) => {
         batch.flush({ frame, slope, purlinTie });
         return counts;

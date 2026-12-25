@@ -73,20 +73,5 @@ export const MODULE_MOUNTING = {
   frameFlangeThickness: 2, // 组件边框翼缘厚度（mm）
 } as const;
 
-/** 节点剖切与取景尺寸均为 mm；带 Px 的留白以屏幕像素计。 */
-export const JOINT_VIEW_CONFIG = {
-  section: {
-    below: 400,
-    above: 300,
-    gap: 100,
-    end: 100,
-    clip: 150,
-    defaultConnectorLength: 240,
-    spliceMargin: 60,
-  },
-  spliceHalfDepth: 180,
-  clampWidth: 200,
-  clampHeight: 180,
-  horizontalMarginPx: 40,
-  verticalMarginPx: 190,
-} as const;
+/** 侧视图在最东一榀向西预留的距离，单位 mm。 */
+export const SIDE_FRAME_MARGIN = 400;

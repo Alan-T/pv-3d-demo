@@ -92,7 +92,6 @@ export function createModel(context: RuntimeContext, scene: SceneController, mat
       sections,
       partOptions,
       solvers: { solve, layoutEW },
-      sectionRange: view.sectionRange,
     }));
     displayBracket(bracket);
     if (state.view.startsWith('joint') && oldJoint !== state.jointType + state.jointSel) view.setView(state.view, true);

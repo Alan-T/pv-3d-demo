@@ -43,7 +43,7 @@ test('结果按实际接头与檩条截面的净空报一次干涉，换成合�
   function connectorWarnings(purlinConnector, cols) {
     const parameters = { ...getPresetParameters(drawing), purlinConnector, cols };
     const { solution, layout } = createBracket(parameters, {
-      sections, partOptions, solvers: { solve, layoutEW }, sectionRange: () => [0, 0],
+      sections, partOptions, solvers: { solve, layoutEW },
     });
     const report = createReport(parameters, solution, layout, 'A');
     return {
@@ -79,7 +79,7 @@ test('接缝两侧的檩条与连接件共用八条螺栓轴线，组件和拉�
     const mounts = [];
     const { purlin: purlinSection } = sections;
     const part = new PurlinPart({
-      purlinSection, purlinMaterial: material, purlinCapMaterial: material, track,
+      purlinSection, purlinMaterial: material, track,
       purlinClip: { CLIP: layout.purlinClip, clipMaterial: material, track },
       purlinConnector: { connectorSpec: layout.purlinConnector, purlinConnectorMaterial: material, track },
     });

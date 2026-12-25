@@ -51,8 +51,3 @@ export function createSectionShape(section: SectionProfile) {
 export function createSectionGeometry(section: SectionProfile) {
   return new THREE.ExtrudeGeometry(createSectionShape(section), { depth: 1, bevelEnabled: false });
 }
-
-/** 与杆件共用轮廓（包含圆管内孔），避免剖切封口与实际截面不一致。 */
-export function createSectionCapGeometry(section: SectionProfile) {
-  return new THREE.ShapeGeometry(createSectionShape(section));
-}

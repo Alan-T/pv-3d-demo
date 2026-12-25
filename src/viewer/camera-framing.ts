@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { EY, V } from '../model/geometry/core.ts';
-import type { TieJointSpec, ViewName } from '../model/joint-view-types.ts';
+import { EY, MM } from '../model/geometry/core.ts';
+import type { JointClip } from '../model/joint-view-types.ts';
 
 export type CameraPose = { target: THREE.Vector3; dir: THREE.Vector3; zoom: number };
 
@@ -26,21 +26,26 @@ export function projectedFrame(points: THREE.Vector3[], right: THREE.Vector3, up
 // 坐标用米，文字相对于坐标的偏移量用屏幕像素。
 type ProjectedPoint = { x: number; y: number; left: number; right: number; bottom: number; top: number };
 
-function projectTieJoint(
-  spec: TieJointSpec, annotations: THREE.Object3D | undefined, origin: THREE.Vector3,
+function projectJoint(
+  clip: JointClip, annotations: THREE.Object3D | undefined,
   right: THREE.Vector3, up: THREE.Vector3, compact: boolean,
 ) {
   const points: ProjectedPoint[] = [];
+  // 正方体在屏幕水平、竖直轴上的投影半径，两个视角只改变投影方向。
+  const radius = (axis: THREE.Vector3) =>
+    clip.size * MM / 2 * (Math.abs(axis.x) + Math.abs(axis.y) + Math.abs(axis.z));
+  for (const sign of [-1, 1]) {
+    points.push({ x: sign * radius(right), y: sign * radius(up), left: 0, right: 0, bottom: 0, top: 0 });
+  }
+  if (!annotations) return points;
+  const matrix = annotations.matrix;
   function project(local: THREE.Vector3, left = 0, rightEdge = 0, bottom = 0, top = 0) {
-    const offset = local.clone().applyMatrix4(spec.matrix).sub(origin);
+    const offset = local.clone().applyMatrix4(matrix).sub(clip.center);
     points.push({ x: offset.dot(right), y: offset.dot(up), left, right: rightEdge, bottom, top });
   }
 
-  const [x0, x1, y0, y1, z0, z1] = spec.clipBox;
-  for (const x of [x0, x1]) for (const y of [y0, y1]) for (const z of [z0, z1]) project(V(x, y, z));
-
-  const labelAxes = new THREE.Matrix3().setFromMatrix4(spec.matrix);
-  annotations?.traverseVisible((object) => {
+  const labelAxes = new THREE.Matrix3().setFromMatrix4(matrix);
+  annotations.traverseVisible((object) => {
     if (object instanceof THREE.LineSegments) {
       const vertices = object.geometry.attributes.position;
       for (let i = 0; i < vertices.count; i++) project(new THREE.Vector3().fromBufferAttribute(vertices, i));
@@ -85,22 +90,19 @@ function fitWithLabels(points: ProjectedPoint[], width: number, height: number, 
   return { scale, center: pixelBounds(points, scale).getCenter(new THREE.Vector2()) };
 }
 
-export function tieJointPose(
-  spec: TieJointSpec, name: ViewName, canvas: HTMLCanvasElement,
+export function jointPose(
+  clip: JointClip, dir: THREE.Vector3, canvas: HTMLCanvasElement,
   annotations: THREE.Object3D | undefined, maxZoom: number,
 ): CameraPose {
-  const localDirection = new THREE.Vector3(...(name === 'joint-elev' ? [0, 0, 1] : spec.isoDirection ?? [0.5, 0.35, 1]));
-  const dir = localDirection.applyMatrix3(new THREE.Matrix3().getNormalMatrix(spec.matrix)).normalize();
   const [right, up] = screenAxes(dir);
-  const origin = new THREE.Vector3().setFromMatrixPosition(spec.matrix);
   const width = canvas.clientWidth || 1;
   const height = canvas.clientHeight || 1;
   const compact = width < 520;
   const top = (canvas.parentElement?.querySelector<HTMLElement>('#bar')?.offsetHeight ?? 0) + 12;
   const bottom = (canvas.parentElement?.querySelector<HTMLElement>('#legend')?.offsetHeight ?? 0) + 24;
-  const points = projectTieJoint(spec, annotations, origin, right, up, compact);
+  const points = projectJoint(clip, annotations, right, up, compact);
   const { scale, center } = fitWithLabels(points, width - (compact ? 24 : 64), Math.max(24, height - top - bottom), maxZoom * height / 2);
-  const target = origin
+  const target = clip.center.clone()
     .addScaledVector(right, center.x / scale)
     .addScaledVector(up, (center.y + (top - bottom) / 2) / scale);
   return { target, dir, zoom: 2 * scale / height };

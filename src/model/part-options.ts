@@ -18,10 +18,8 @@ interface PartDependencies {
     | 'brace'
     | 'bracket'
     | 'purlin'
-    | 'purlinCap'
     | 'purlinConnector'
     | 'clip'
-    | 'moduleCap'
     | 'clamp'
     | 'boltSteel'
     | 'boltNut'
@@ -69,7 +67,6 @@ export function createPartOptions({ sections, materials, connections, geometry, 
       ...member,
       purlinSection: sections.purlin,
       purlinMaterial: materials.purlin,
-      purlinCapMaterial: materials.purlinCap,
       purlinConnector: {
         purlinConnectorMaterial: materials.purlinConnector,
         track,
@@ -81,7 +78,6 @@ export function createPartOptions({ sections, materials, connections, geometry, 
     },
     module: {
       purlinSection: sections.purlin,
-      moduleCapMaterial: materials.moduleCap,
       modMats,
       track,
     },

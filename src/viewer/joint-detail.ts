@@ -1,3 +1,4 @@
+import { Box3, type Matrix4 } from 'three';
 import type { ModelParameters } from '../domain/design-types.ts';
 import type { MemberLayout } from '../domain/member-layout.ts';
 import type { Solution } from '../domain/solve.ts';
@@ -5,24 +6,46 @@ import type { PlanarJointSpec, JointSpecs } from '../model/joint-view-types.ts';
 import { fastenerLabel } from '../domain/specs/fastener-spec.ts';
 import { FIX, PURLIN_CUT_RULES } from '../config/engineering-rules.ts';
 import { CLAMP_PROFILE, type ClampSpec } from '../domain/specs/clamp-spec.ts';
+import { V, ewMatrix } from '../model/geometry/core.ts';
+import { jointClipFromBounds } from './joint-clipping.ts';
 import { createTieJointSpecs } from './tie-joint-spec.ts';
 
 type Point = { x: number; y: number };
 type LeaderPart = [point: Point, label: string, z?: number];
+type PlanarDetail = Omit<PlanarJointSpec, 'clip'> & { bounds: Box3 };
+
+/** 包住连接件和引线落点。文字、引线终点及中心线仅参与相机取景。 */
+function planarSpec({ bounds, ...detail }: PlanarDetail, transform: Matrix4, labelZ: number): PlanarJointSpec {
+  for (const [x, y, , , z = detail.zl ?? labelZ] of detail.leaders) bounds.expandByPoint(V(x, y, z));
+  return { ...detail, clip: jointClipFromBounds(bounds.applyMatrix4(transform), 45) };
+}
 
 interface JointBuildHelpers {
   solution: Solution;
   parameters: ModelParameters;
   layout: MemberLayout;
   clamp: ClampSpec | null;
-  cosTilt: number;
+  postWebZ: number;
   offsetAlongBeam: (p: Point, du: number, dn: number) => Point;
   beamHeightAt: (p: Point, x: number, h: number) => number;
   segment: (a: Point, b: Point) => [number, number, number, number];
 }
 
-function buildFootPlanarJointSpec(sideIndex: number, helpers: JointBuildHelpers): PlanarJointSpec {
-  const { solution, layout } = helpers;
+/** 构件沿斜梁方向、梁法向、东西向的范围转换到未施加东西坡度的模型坐标。 */
+function beamBounds(
+  { offsetAlongBeam }: JointBuildHelpers, origin: Point,
+  along: [number, number], normal: [number, number], east: [number, number],
+) {
+  const bounds = new Box3();
+  for (const du of along) for (const dn of normal) {
+    const { x, y } = offsetAlongBeam(origin, du, dn);
+    for (const z of east) bounds.expandByPoint(V(x, y, z));
+  }
+  return bounds;
+}
+
+function buildFootPlanarJointSpec(sideIndex: number, helpers: JointBuildHelpers): PlanarDetail {
+  const { layout, postWebZ } = helpers;
   const joint = layout.joints[sideIndex];
   const { postSection: post, section: brace, splice } = joint;
   const postBolts = joint.mounts.filter(mount => mount.role === 'post');
@@ -31,16 +54,25 @@ function buildFootPlanarJointSpec(sideIndex: number, helpers: JointBuildHelpers)
     ? `正面共用 ${fastenerLabel('foot')} ×${postBolts.length}，孔距 ${joint.postBoltPitch} mm`
     : `${fastenerLabel('foot')} 外六角螺栓及螺母 ×${joint.mounts.length}`;
 
-  function withPileLeaders(spec: PlanarJointSpec): PlanarJointSpec {
+  // 分装的两块板、钢桩和侧栓必须完整保留，连接板不一定对称于柱中线。
+  const steel = splice?.pileSection ?? post;
+  const plateZ = postWebZ + joint.pileWebOffset;
+  const bounds = new Box3(
+    V(joint.top.x - steel.d / 2, splice?.postBottom ?? joint.yc - joint.hh, plateZ - steel.f),
+    V(joint.top.x + steel.d / 2, splice?.pileTop ?? joint.yTop, plateZ),
+  );
+  for (const plate of joint.segments) {
+    for (const [x, y] of plate.outline) bounds.expandByPoint(V(x, y, plateZ + plate.thickness));
+  }
+
+  function withPileLeaders(spec: PlanarDetail): PlanarDetail {
     if (!splice) return spec;
     const sideBolt = joint.sideMounts.find(mount => mount.side === spec.labelSide)!;
-    const postWebZ = layout.zs.at(-1)! + solution.postWebZ;
     const labelY = spec.leaders[spec.leaders.length - 1][2] - 50;
     spec.leaders.push(
       [sideBolt.headX, sideBolt.y, labelY, `侧面 ${fastenerLabel('pilePostSide')}，两侧各 ${joint.sideMounts.length / 2} 颗`, postWebZ + sideBolt.dz],
       [sideBolt.headX, splice.pileTop, labelY - 50, `钢桩 ${splice.pileSection.name}，搭接 ${Math.round(splice.pileTop - splice.postBottom)} mm`, postWebZ + splice.pileWebOffset],
     );
-    spec.box[2] = labelY - 80;
     return spec;
   }
 
@@ -68,7 +100,7 @@ function buildFootPlanarJointSpec(sideIndex: number, helpers: JointBuildHelpers)
         [joint.E.x - joint.ax * 40, joint.E.y - joint.ay * 40, joint.Q.x + joint.ax * 260, joint.Q.y + joint.ay * 260],
         [outerJoint.E.x - outerJoint.ax * 40, outerJoint.E.y - outerJoint.ay * 40, outerJoint.Q.x + outerJoint.ax * 260, outerJoint.Q.y + outerJoint.ay * 260],
       ],
-      box: [joint.xc + joint.side * (joint.extent + 160), anchorX, labelY(6) - 30, joint.yTop + 200],
+      bounds,
     });
   }
 
@@ -88,12 +120,12 @@ function buildFootPlanarJointSpec(sideIndex: number, helpers: JointBuildHelpers)
       [joint.xc, joint.yc - joint.hh - 70, joint.xc, joint.yc + joint.hh + 130],
       [joint.E.x - joint.ax * 40, joint.E.y - joint.ay * 40, joint.Q.x + joint.ax * 260, joint.Q.y + joint.ay * 260],
     ],
-    box: [joint.xc - joint.side * (post.d / 2 + 110), joint.xc + joint.side * (joint.extent + 170), joint.yc - 160, joint.yc + joint.hh + 150],
+    bounds,
   });
 }
 
-function buildTopPlanarJointSpec(sideIndex: number, helpers: JointBuildHelpers): PlanarJointSpec {
-  const { solution, layout, offsetAlongBeam, beamHeightAt, segment } = helpers;
+function buildTopPlanarJointSpec(sideIndex: number, helpers: JointBuildHelpers): PlanarDetail {
+  const { solution, layout, postWebZ, offsetAlongBeam, beamHeightAt, segment } = helpers;
   const { postSection: post, top: node, postTop: postTopY } = layout.joints[sideIndex];
   const labelSide = sideIndex ? 1 : -1;
   const anchorX = node.x + labelSide * (post.d / 2 + 140);
@@ -112,12 +144,15 @@ function buildTopPlanarJointSpec(sideIndex: number, helpers: JointBuildHelpers):
     ],
     lines: [[node.x, node.y - 280, node.x, postTopY + 70], segment(offsetAlongBeam(node, -320, 0), offsetAlongBeam(node, 320, 0))],
     dims: [[node.x, postTopY, node.x, node.y, -labelSide * (post.d / 2 + 60), 0, `${FIX.postTopHole}`]],
-    box: [node.x - labelSide * 260, anchorX, firstLabelY - 290, postTopY + 90],
+    bounds: new Box3(
+      V(node.x - 150, node.y - solution.hBeamTop, postWebZ - post.f),
+      V(node.x + 150, Math.max(postTopY, node.y + solution.hBeamTop), postWebZ + solution.sections.beam.f),
+    ),
   };
 }
 
-function buildBraceTopPlanarJointSpec(sideIndex: number, helpers: JointBuildHelpers): PlanarJointSpec {
-  const { solution, layout, offsetAlongBeam, beamHeightAt, segment } = helpers;
+function buildBraceTopPlanarJointSpec(sideIndex: number, helpers: JointBuildHelpers): PlanarDetail {
+  const { solution, layout, postWebZ, offsetAlongBeam, beamHeightAt, segment } = helpers;
   const joint = layout.joints[sideIndex];
   const { section: brace, T: braceTop, end } = joint;
   const labelSide = joint.side;
@@ -138,18 +173,25 @@ function buildBraceTopPlanarJointSpec(sideIndex: number, helpers: JointBuildHelp
       segment(offsetAlongBeam(braceTop, -340, 0), offsetAlongBeam(braceTop, 340, 0)),
       [braceTop.x + joint.ax * 80, braceTop.y + joint.ay * 80, braceTop.x - joint.ax * 380, braceTop.y - joint.ay * 380],
     ],
-    box: [braceTop.x - labelSide * 240, anchorX, firstLabelY - 225, braceTop.y + 140],
+    bounds: new Box3(
+      V(braceTop.x - 170, braceTop.y - solution.hBeamTop, postWebZ - brace.f),
+      V(braceTop.x + 170, braceTop.y + solution.hBeamTop, postWebZ + solution.sections.beam.f),
+    ),
   };
 }
 
-function buildClipPlanarJointSpec(sideIndex: number, helpers: JointBuildHelpers): PlanarJointSpec {
-  const { solution, parameters, layout, clamp, cosTilt, offsetAlongBeam, beamHeightAt, segment } = helpers;
+function buildClipPlanarJointSpec(sideIndex: number, helpers: JointBuildHelpers): PlanarDetail {
+  const { solution, parameters, layout, clamp, postWebZ, offsetAlongBeam, beamHeightAt, segment } = helpers;
   const { beam, purlin } = solution.sections;
   const clip = layout.purlinClip;
-  const purlinOrigin = solution.along(solution.purlins[sideIndex ? solution.purlins.length - 1 : 0]);
+  const along = solution.purlins[sideIndex ? solution.purlins.length - 1 : 0];
+  const purlinOrigin = solution.along(along);
   const anchorX = purlinOrigin.x + 220;
   const { dz, webDu, web, direct } = layout.purlinJoints.clip;
   const boltZ = layout.zs.at(-1)! + dz;
+  const bounds = beamBounds(helpers, purlinOrigin, [webDu - clip.base, Math.max(purlin.f / 2, webDu)],
+    [-solution.hBeamTop, solution.hBeamTop + Math.max(clip.height, purlin.d)],
+    [boltZ - clip.width / 2, boltZ + clip.width / 2]);
   const parts: LeaderPart[] = [
     [offsetAlongBeam(purlinOrigin, 160, solution.hModBot + parameters.modT / 2), `组件 ${parameters.modL}×${parameters.modW}×${parameters.modT}`],
     ...(clamp ? [] : [[offsetAlongBeam(purlinOrigin, 0, solution.hModBot - purlin.t - 4), `${fastenerLabel('module')} 外六角螺栓 + 螺母`]] satisfies LeaderPart[]),
@@ -157,7 +199,7 @@ function buildClipPlanarJointSpec(sideIndex: number, helpers: JointBuildHelpers)
     [offsetAlongBeam(purlinOrigin, webDu - clip.t / 2, solution.hBeamTop + clip.height - 8), `檩托 ${clip.name}`, boltZ],
     [offsetAlongBeam(purlinOrigin, web.du - web.stack, solution.hBeamTop + web.dn), `${fastenerLabel('clipWeb')} 螺栓 ×2（平垫 + 弹垫）`, boltZ],
     ...(direct ? [[offsetAlongBeam(purlinOrigin, direct.du, solution.hBeamTop), `${fastenerLabel('purlinBeam')}：檩条下翼缘—斜梁上翼缘`, boltZ]] satisfies LeaderPart[] : []),
-    [offsetAlongBeam(purlinOrigin, -220, 0), `斜梁 ${beam.name}`],
+    [solution.along(Math.max(20, along - 220)), `斜梁 ${beam.name}`, postWebZ],
   ];
   const firstLabelY = beamHeightAt(purlinOrigin, anchorX, -solution.hBeamTop) - 35 - 45 * (parts.length - 1);
 
@@ -169,12 +211,12 @@ function buildClipPlanarJointSpec(sideIndex: number, helpers: JointBuildHelpers)
       segment(offsetAlongBeam(purlinOrigin, -320, 0), offsetAlongBeam(purlinOrigin, 320, 0)),
       segment(offsetAlongBeam(purlinOrigin, 0, solution.hBeamTop - 30), offsetAlongBeam(purlinOrigin, 0, solution.hModBot + parameters.modT + 60)),
     ],
-    box: [purlinOrigin.x - 220, anchorX, firstLabelY - 30, purlinOrigin.y + (solution.hModBot + parameters.modT + 70) / cosTilt],
+    bounds,
   };
 }
 
-function buildModPlanarJointSpec(sideIndex: number, helpers: JointBuildHelpers): PlanarJointSpec {
-  const { solution, parameters, layout, clamp, cosTilt, offsetAlongBeam, beamHeightAt, segment } = helpers;
+function buildModPlanarJointSpec(sideIndex: number, helpers: JointBuildHelpers): PlanarDetail {
+  const { solution, parameters, layout, clamp, offsetAlongBeam, beamHeightAt, segment } = helpers;
   const mount = layout.moduleJoint;
   if (clamp && mount.kind === 'clampSide') return buildSidePlanarJointSpec(sideIndex, clamp, helpers);
   const { purlin } = solution.sections;
@@ -198,17 +240,16 @@ function buildModPlanarJointSpec(sideIndex: number, helpers: JointBuildHelpers):
   return {
     labelSide: 1,
     anchorX,
-    z: layout.gapZ,
     zl: mount.z,
-    at: offsetAlongBeam(purlinOrigin, 0, solution.hModBot),
     leaders: parts.map(([p, text, tipZ], k) => [p.x, p.y, firstLabelY + 45 * (parts.length - 1 - k), text, tipZ]),
     lines: [segment(offsetAlongBeam(purlinOrigin, 0, solution.hBeamTop - 30), offsetAlongBeam(purlinOrigin, 0, solution.hModBot + parameters.modT + 60))],
-    box: [purlinOrigin.x - 130, anchorX, firstLabelY - 30, purlinOrigin.y + (solution.hModBot + parameters.modT + 70) / cosTilt],
+    bounds: beamBounds(helpers, purlinOrigin, [-purlin.f / 2, purlin.f / 2],
+      [solution.hBeamTop, top], [mount.z - 60, mount.z + 60]),
   };
 }
 
-function buildSidePlanarJointSpec(sideIndex: number, clamp: ClampSpec, helpers: JointBuildHelpers): PlanarJointSpec {
-  const { solution, parameters, layout, cosTilt, offsetAlongBeam, beamHeightAt, segment } = helpers;
+function buildSidePlanarJointSpec(sideIndex: number, clamp: ClampSpec, helpers: JointBuildHelpers): PlanarDetail {
+  const { solution, parameters, layout, offsetAlongBeam, beamHeightAt, segment } = helpers;
   const { purlin } = solution.sections;
   const purlinOrigin = solution.along(solution.purlins[sideIndex ? solution.purlins.length - 1 : 0]);
   const anchorX = purlinOrigin.x + 70;
@@ -228,21 +269,20 @@ function buildSidePlanarJointSpec(sideIndex: number, clamp: ClampSpec, helpers: 
   return {
     labelSide: 1,
     anchorX,
-    z: boltZ,
     zl: boltZ,
-    at: offsetAlongBeam(purlinOrigin, 0, solution.hModBot),
     leaders: parts.map(([p, text, tipZ], k) => [p.x, p.y, firstLabelY + 45 * (parts.length - 1 - k), text, tipZ]),
     lines: [segment(offsetAlongBeam(purlinOrigin, 0, solution.hBeamTop - 30), offsetAlongBeam(purlinOrigin, 0, top + 60))],
-    box: [purlinOrigin.x - 130, anchorX, firstLabelY - 30, purlinOrigin.y + (top + 70) / cosTilt],
+    bounds: beamBounds(helpers, purlinOrigin, [-purlin.f / 2, purlin.f / 2],
+      [solution.hBeamTop, solution.hModBot + clamp.edge.height], [arrayEdgeZ - 60, layout.purlinLen / 2]),
   };
 }
 
-function buildSplicePlanarJointSpec(sideIndex: number, helpers: JointBuildHelpers): PlanarJointSpec {
+function buildSplicePlanarJointSpec(sideIndex: number, helpers: JointBuildHelpers): PlanarDetail {
   const { solution, layout, offsetAlongBeam, segment } = helpers;
   const { purlin } = solution.sections;
   const splice = layout.purlinConnector!;
   const purlinOrigin = solution.along(solution.purlins[sideIndex ? solution.purlins.length - 1 : 0]);
-  const z = layout.cuts.positions.at(-1) || 0;
+  const z = layout.cuts.positions.at(-1)!;
   const webCenter = offsetAlongBeam(purlinOrigin, -purlin.f / 2, solution.hBeamTop + purlin.d / 2);
   const anchorX = webCenter.x + 210;
   const upperLip = offsetAlongBeam(webCenter, purlin.f - purlin.t / 2, purlin.d / 2 - purlin.l / 2);
@@ -255,9 +295,7 @@ function buildSplicePlanarJointSpec(sideIndex: number, helpers: JointBuildHelper
   return {
     labelSide: 1,
     anchorX,
-    z,
     zl: z,
-    at: webCenter,
     leaders: [
       [upperLip.x, upperLip.y, webCenter.y + 100, '檩条 1 ' + purlin.name],
       [webCenter.x, webCenter.y, webCenter.y + 45, `檩条接缝 ${PURLIN_CUT_RULES.gap} mm`],
@@ -267,7 +305,8 @@ function buildSplicePlanarJointSpec(sideIndex: number, helpers: JointBuildHelper
     ],
     // 接缝中心处的法线，沿组件法向贯穿檩条截面，上下各伸出 40 mm。
     lines: [[...segment(offsetAlongBeam(webCenter, 0, -purlin.d / 2 - 40), offsetAlongBeam(webCenter, 0, purlin.d / 2 + 40)), z]],
-    box: [webCenter.x - 160, anchorX, webCenter.y - 170, webCenter.y + 130],
+    bounds: beamBounds(helpers, webCenter, [-splice.t, Math.max(purlin.f, splice.f)],
+      [-splice.d / 2, splice.d / 2], [z - splice.length / 2, z + splice.length / 2]),
   };
 }
 
@@ -275,7 +314,8 @@ function buildSplicePlanarJointSpec(sideIndex: number, helpers: JointBuildHelper
 export function buildJointSpecs(parameters: ModelParameters, solution: Solution, layout: MemberLayout) {
   const clamp = layout.clampSpec;
   const eastFrameZ = layout.zs[layout.zs.length - 1];
-  const labelPlaneZ = eastFrameZ + solution.postWebZ + solution.sections.beam.f + 20; // 标注平面：在斜梁翼缘外侧
+  const postWebZ = eastFrameZ + solution.postWebZ;
+  const labelPlaneZ = postWebZ + solution.sections.beam.f + 20; // 标注平面：在斜梁翼缘外侧
   const cosTilt = solution.c;
   const tanTilt = solution.s / cosTilt;
 
@@ -284,7 +324,7 @@ export function buildJointSpecs(parameters: ModelParameters, solution: Solution,
     parameters,
     layout,
     clamp,
-    cosTilt,
+    postWebZ,
     offsetAlongBeam: (p, du, dn) => ({ x: p.x + solution.c * du - solution.s * dn, y: p.y + solution.s * du + solution.c * dn }),
     beamHeightAt: (p, x, h) => p.y + (x - p.x) * tanTilt + h / cosTilt,
     segment: (a, b) => [a.x, a.y, b.x, b.y],
@@ -301,16 +341,19 @@ export function buildJointSpecs(parameters: ModelParameters, solution: Solution,
     ...createTieJointSpecs(solution, layout, solution.sections),
   };
 
+  // 支架节点随东榀整体平移，压块及接头随通长檩条顺坡，和构件安装使用同一变换。
+  const frame = ewMatrix(layout.ew, eastFrameZ);
+  const purlin = ewMatrix(layout.ew);
   for (const sideIndex of [0, 1]) {
-    specs.foot.push(buildFootPlanarJointSpec(sideIndex, helpers));
-    specs.top.push(buildTopPlanarJointSpec(sideIndex, helpers));
-    specs.btop.push(buildBraceTopPlanarJointSpec(sideIndex, helpers));
-    specs.clip.push(buildClipPlanarJointSpec(sideIndex, helpers));
-    specs.mod.push(buildModPlanarJointSpec(sideIndex, helpers));
-    if (clamp) specs.side.push(buildSidePlanarJointSpec(sideIndex, clamp, helpers));
-  }
-  if (layout.purlinConnector) {
-    for (const sideIndex of [0, 1]) specs.splice.push(buildSplicePlanarJointSpec(sideIndex, helpers));
+    specs.foot.push(planarSpec(buildFootPlanarJointSpec(sideIndex, helpers), frame, labelPlaneZ));
+    specs.top.push(planarSpec(buildTopPlanarJointSpec(sideIndex, helpers), frame, labelPlaneZ));
+    specs.btop.push(planarSpec(buildBraceTopPlanarJointSpec(sideIndex, helpers), frame, labelPlaneZ));
+    specs.clip.push(planarSpec(buildClipPlanarJointSpec(sideIndex, helpers), frame, labelPlaneZ));
+    specs.mod.push(planarSpec(buildModPlanarJointSpec(sideIndex, helpers), purlin, labelPlaneZ));
+    if (clamp) specs.side.push(planarSpec(buildSidePlanarJointSpec(sideIndex, clamp, helpers), purlin, labelPlaneZ));
+    if (layout.purlinConnector && layout.cuts.positions.length) {
+      specs.splice.push(planarSpec(buildSplicePlanarJointSpec(sideIndex, helpers), purlin, labelPlaneZ));
+    }
   }
 
   return { specs, labelPlaneZ };

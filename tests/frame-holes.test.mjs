@@ -29,7 +29,7 @@ function build(t, preset, overrides) {
   });
   const parameters = { ...getPresetParameters(preset), cols: 3, ...overrides };
   const { model, solution, layout, groups } = createBracket(parameters, {
-    sections, partOptions, solvers: { solve, layoutEW }, sectionRange: () => [0, 0],
+    sections, partOptions, solvers: { solve, layoutEW },
   });
   model.updateMatrixWorld(true);
   const { ew, zs } = layout;

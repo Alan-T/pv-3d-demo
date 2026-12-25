@@ -1,6 +1,6 @@
 import type { MemberSections, ModelParameters } from '../domain/design-types.ts';
 import type { JointSpecs } from './joint-view-types.ts';
-import type { PartOptions, ConnectorSpec, BuildContext } from './part-types.ts';
+import type { PartOptions, BuildContext } from './part-types.ts';
 import type { solve as solveSupport, layoutEW as layoutSupport, EWLayout, Solution } from '../domain/solve.ts';
 import { createMemberLayout, type MemberLayout } from '../domain/member-layout.ts';
 import { BraceConnectorPart } from './parts/brace-connector.ts';
@@ -18,7 +18,6 @@ import * as THREE from 'three';
 import { V3, MM, ewPlace } from './geometry/core.ts';
 import { captureFramePose } from './geometry/frame-projection.ts';
 
-export type SectionRangeLayout = EWLayout & { purlinConnector: ConnectorSpec | null };
 type BracketGroups = ReturnType<typeof createBracketGroups>;
 type BracketParts = ReturnType<typeof createBracketParts>;
 
@@ -26,7 +25,6 @@ interface BracketDependencies {
   sections: MemberSections;
   partOptions: PartOptions;
   solvers: { solve: typeof solveSupport; layoutEW: typeof layoutSupport };
-  sectionRange: (layout: SectionRangeLayout, key: string) => number[];
 }
 
 /**
@@ -79,14 +77,14 @@ function createBracketGroups(ew: EWLayout['ew']) {
     model: new THREE.Group(),
     buried: new THREE.Group(),
     modules: new THREE.Group(),
-    hw: new THREE.Group(), // 连接件：螺栓、连接板、檩托
+    hw: new THREE.Group(), // 全部连接件
+    purlinHardware: new THREE.Group(), // 檩托和檩条上的连接件
     purlinTies: new THREE.Group(),
     purlinTieHardware: new THREE.Group(),
     postTieHardware: new THREE.Group(),
     beamTies: new THREE.Group(),
     beamTieHardware: new THREE.Group(),
-    caps: [] as THREE.Group[],
-    slope: new THREE.Group(), // 顺坡的檩条及其剖切封口
+    slope: new THREE.Group(), // 顺坡的檩条
     hwSlope: new THREE.Group(), // 顺坡的连接件：压块、组件螺栓
     postTies: new THREE.Group(), // 已按实际榀位计算的跨间拉杆，不再变换
   };
@@ -94,7 +92,8 @@ function createBracketGroups(ew: EWLayout['ew']) {
   g.beamTies.add(g.beamTieHardware);
   g.beamTies.userData.slope = true;
   g.postTies.userData.slope = true;
-  g.hw.add(g.hwSlope);
+  g.hw.add(g.purlinHardware);
+  g.purlinHardware.add(g.hwSlope);
   // 东西坡度：各构件先按沿坡坐标搭，再换到坡上（见 ewPlace）
   for (const k of ['modules', 'slope', 'hwSlope'] as const) {
     g[k].userData.slope = true;
@@ -117,33 +116,6 @@ function createFrameParts(joints: MemberLayout['joints'], partOptions: PartOptio
     : null;
 
   return { frontPost, rearPost, frontBrace, rearBrace, frontOuterBrace, rearOuterBrace };
-}
-
-/**
- * 轴测节点图剖切面的封口：被切开的檩条、组件补画截面，只在剖切时显示。
- * 略往保留的一侧挪 0.5，免得被剖切面自己裁掉；组件的封口放进组件分组，跟着“光伏组件”开关。
- */
-function buildSectionCaps(
-  layout: SectionRangeLayout,
-  purlin: PurlinPart,
-  module: ModulePart,
-  c: BuildContext,
-  g: BracketGroups,
-  sectionRange: BracketDependencies['sectionRange'],
-) {
-  for (const key of ['frame', 'mod', 'side', 'splice', 'clip']) {
-    const [lo, hi] = sectionRange(layout, key);
-    const pc = new THREE.Group();
-    const mc = new THREE.Group();
-    pc.userData.section = mc.userData.section = key;
-    g.slope.add(pc);
-    g.modules.add(mc);
-    g.caps.push(pc, mc);
-    for (const z of [lo + 0.5, hi - 0.5]) {
-      purlin.cap(c, z, pc);
-      module.cap(c, z, mc);
-    }
-  }
 }
 
 function createBracketParts({ purlinClip: clipSpec, purlinConnector }: MemberLayout, partOptions: PartOptions) {
@@ -195,7 +167,7 @@ function buildPostTies(
 }
 
 /** 创建一套支架的模型、布置与构件实例，由调用方挂载场景并管理资源。 */
-export function createBracket(parameters: ModelParameters, { sections, partOptions, solvers, sectionRange }: BracketDependencies) {
+export function createBracket(parameters: ModelParameters, { sections, partOptions, solvers }: BracketDependencies) {
   const P = { ...parameters };
   const { solve, layoutEW } = solvers;
   const S = solve(P, sections);
@@ -220,9 +192,11 @@ export function createBracket(parameters: ModelParameters, { sections, partOptio
     for (const joint of layout.joints) parts.connector.build(context, joint, z);
   }
 
-  const { clip, clamps, purlinTie } = buildPurlinsAndModules(context, groups, parts, partOptions.purlinTie);
-  const bolts = context.bolts.flush(groups.hw, groups.hwSlope, groups.purlinTieHardware);
-  buildSectionCaps(layout, parts.purlin, parts.module, context, groups, sectionRange);
+  // 分开装配钢架和檩条的紧固件，查看梁柱节点时可连同檩托一起隐藏。两批共用几何和计数。
+  context.bolts.flush(groups.hw, groups.hwSlope);
+  const upper = { ...context, hw: groups.purlinHardware };
+  const { clip, clamps, purlinTie } = buildPurlinsAndModules(upper, groups, parts, partOptions.purlinTie);
+  const bolts = context.bolts.flush(upper.hw, upper.hwSlope, groups.purlinTieHardware);
   if (layout.ew.i) liftFrames(groups.model, layout);
 
   const { frontPostTie, rearPostTie, postTieBolts } =

@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { DoubleSide, Group, Matrix4, MeshBasicMaterial, Raycaster } from 'three';
 import { EX, EY, EZ, V } from '../src/model/geometry/core.ts';
 import { createMemberGeometry } from '../src/model/geometry/drilled-section-geometry.ts';
+import { createClippingCaps } from '../src/model/geometry/clipping-caps.ts';
+import { jointClippingPlanes } from '../src/viewer/joint-clipping.ts';
 import { MemberGeometryCache, StructuralMemberPart } from '../src/model/parts/structural-member.ts';
 
 test('相邻重建只复用匹配的型材，保留孔位告警，旧几何和关闭时的几何各释放一次', t => {
@@ -63,10 +65,10 @@ test('同规格杆件按孔位和实际长度复用几何，裁切到孔内不�
   assert.notEqual(drilled, place(1000, [{ ...holes[0], along: 210 }]));
   assert.equal(place(1000), place(1200, []));
   for (const along of [200, 300]) {
-    const caps = new Group();
-    member.cap(caps, { ...frame, length: 1000, along, holes });
+    const planes = jointClippingPlanes({ center: V(0, 0, along + 100), size: 200 });
+    const caps = createClippingCaps(parent.children[0], planes, { track });
     caps.updateMatrixWorld(true);
-    const hit = x => new Raycaster(V(x, 1, -5), EZ).intersectObject(caps, true).length > 0;
+    const hit = x => new Raycaster(V(x, 1, along - 5), EZ, 0, .01).intersectObject(caps, true).length > 0;
     assert.equal(hit(0), along === 300);
     assert.equal(hit(9), true);
     assert.equal(hit(-9), true);

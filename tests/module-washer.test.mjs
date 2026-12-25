@@ -20,7 +20,7 @@ function mountingParts(t) {
   const washerMaterial = track(new THREE.MeshBasicMaterial());
   const sections = resolveMemberSections(PRESETS.A.layouts[0].members);
   const part = new BoltsPart({ boltSteelMaterial: material, washerMaterial, track });
-  const module = new ModulePart({ purlinSection: sections.purlin, modMats: [material], moduleCapMaterial: material, track });
+  const module = new ModulePart({ purlinSection: sections.purlin, modMats: [material], track });
   return { part, module, sections, washerMaterial };
 }
 

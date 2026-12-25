@@ -32,7 +32,7 @@ function bracketBuilder(t, rearSection = 'C220*100*30*4.0', rearPileSection) {
   });
   t.after(() => geometries.forEach(geometry => geometry.dispose()));
   const build = overrides => createBracket({ ...parameters, ...overrides }, {
-    sections, partOptions, solvers: { solve, layoutEW }, sectionRange: () => [0, 0],
+    sections, partOptions, solvers: { solve, layoutEW },
   });
   return { build, M };
 }

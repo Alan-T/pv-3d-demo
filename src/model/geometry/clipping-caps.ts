@@ -8,6 +8,8 @@ type Segment = { a: THREE.Vector3; b: THREE.Vector3; material: THREE.Material };
 type Contour = { points: THREE.Vector2[]; area: number; material: THREE.Material; parent: Contour | null; depth: number };
 type Range = { start: number; count: number };
 interface CapOptions {
+  /** 世界坐标包围盒，用于跳过裁切区外的实例。 */
+  bounds?: THREE.Box3;
   track?: (geometry: THREE.BufferGeometry) => THREE.BufferGeometry;
   materialFor?: (material: THREE.Material, mesh: THREE.Mesh) => THREE.Material | null;
 }
@@ -139,16 +141,18 @@ function sliceMesh(geometry: THREE.BufferGeometry, matrix: THREE.Matrix4, plane:
  * materialFor may return null to omit a material. Multi-material contours use
  * the source material occupying the greatest length of their boundary.
  */
-export function createClippingCaps(root: THREE.Object3D, planes: THREE.Plane[], { track = value => value, materialFor = material => material }: CapOptions = {}) {
+export function createClippingCaps(root: THREE.Object3D, planes: THREE.Plane[], { bounds, track = value => value, materialFor = material => material }: CapOptions = {}) {
   const caps = new THREE.Group();
   caps.userData.clippingCaps = true;
   const cuts = planes.map(plane => plane.clone().normalize());
+  const box = new THREE.Box3();
   root.updateWorldMatrix(true, true);
   function capInstance(mesh: THREE.Mesh, matrix: THREE.Matrix4, instanceIndex: number | null) {
     const geometry = mesh.geometry;
     if (!geometry?.attributes.position) return;
     if (!geometry.boundingBox) geometry.computeBoundingBox();
-    const box = geometry.boundingBox!.clone().applyMatrix4(matrix);
+    box.copy(geometry.boundingBox!).applyMatrix4(matrix);
+    if (bounds && !bounds.intersectsBox(box)) return;
     const extents = cuts.map(plane => planeExtent(box, plane));
     if (extents.some(([, max]) => max < -EPS)) return;
     cuts.forEach((plane, planeIndex) => {
@@ -188,7 +192,7 @@ export function createClippingCaps(root: THREE.Object3D, planes: THREE.Plane[], 
     });
   }
   function visit(object: THREE.Object3D) {
-    if (!object.visible || object.userData.section || object.userData.clippingCaps) return;
+    if (!object.visible || object.userData.clippingCaps) return;
     if (object instanceof THREE.InstancedMesh) {
       const instance = new THREE.Matrix4(), world = new THREE.Matrix4();
       for (let i = 0; i < object.count; i++) {

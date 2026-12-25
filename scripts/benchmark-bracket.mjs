@@ -13,7 +13,6 @@ import { MemberGeometryCache } from '../src/model/parts/structural-member.ts';
 import { createMaterials } from '../src/viewer/materials.ts';
 import { createRuntimeContext } from '../src/viewer/runtime-context.ts';
 import { createSceneController } from '../src/viewer/scene.ts';
-import { createView } from '../src/viewer/view.ts';
 
 const preset = PRESETS.B;
 const sections = resolveMemberSections(preset.layouts[0].members);
@@ -28,7 +27,6 @@ function benchmark(fix) {
   const memberCache = new MemberGeometryCache();
   const scene = createSceneController();
   const materials = createMaterials(context, scene);
-  const { sectionRange } = createView(context, scene, materials);
   const times = [];
   let stats;
   try {
@@ -38,8 +36,8 @@ function benchmark(fix) {
         sections, materials: materials.M, connections: { plates: braceConnectorPlates },
         geometry: { modMats: materials.modMats, memberCache }, track: context.track,
       });
-      const { model, layout, groups } = memberCache.rebuild(() => createBracket({ ...params, fix, tilt: params.tilt + i % 2 }, {
-        sections, partOptions, solvers: { solve, layoutEW }, sectionRange,
+      const { model, layout } = memberCache.rebuild(() => createBracket({ ...params, fix, tilt: params.tilt + i % 2 }, {
+        sections, partOptions, solvers: { solve, layoutEW },
       }));
       model.updateMatrixWorld(true);
       if (i >= 4) times.push(performance.now() - start);
@@ -48,7 +46,6 @@ function benchmark(fix) {
       assert.equal(layout.beamTies.count, 2 * layout.bays.length);
       assert.equal(layout.purlinTies.count, layout.bays.length);
       assert.equal(layout.counts.m8 + layout.counts.m8c, 2 * params.rows * (fix === 'bolt' ? 2 * params.cols : params.cols + 1));
-      for (const cap of groups.caps) cap.visible = false;
       let meshes = 0, batches = 0;
       model.traverseVisible(obj => {
         if (!obj.isMesh) return;

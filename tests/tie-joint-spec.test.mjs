@@ -8,7 +8,8 @@ import { solve, layoutEW } from '../src/domain/solve.ts';
 import { calculatePostTies } from '../src/domain/post-tie-layout.ts';
 import { calculateBeamTies } from '../src/domain/beam-tie-layout.ts';
 import { calculatePurlinTies } from '../src/domain/purlin-tie-layout.ts';
-import { createTieJointSpecs, tieJointClippingPlanes } from '../src/viewer/tie-joint-spec.ts';
+import { createTieJointSpecs } from '../src/viewer/tie-joint-spec.ts';
+import { jointClippingPlanes } from '../src/viewer/joint-clipping.ts';
 import { PostTiePart } from '../src/model/parts/post-tie.ts';
 import { PurlinTiePart } from '../src/model/parts/purlin-tie.ts';
 import { ewMatrix } from '../src/model/geometry/core.ts';
@@ -29,22 +30,31 @@ function fixture(overrides = {}, sectionNames = {}) {
   return { solution, layout };
 }
 
-test('三类拉杆节点沿安装面深度剖切，平面内的杆件保持连续', () => {
-  for (const slopeEW of [-10, 0, 10]) {
-    const { solution, layout } = fixture({ slopeEW, purlinTies: 'all', beamTieEnabled: true });
+test('三类拉杆节点的正方体保留孔心、杆端和正视/轴测引线起点，截断远处杆件', () => {
+  for (const [slopeEW, tilt] of [[-10, 60], [0, 25], [10, 5]]) {
+    const wide = 'C250*100*30*4.0';
+    const { solution, layout } = fixture({ slopeEW, tilt, purlinTies: 'all', beamTieEnabled: true },
+      tilt === 60 ? { postR: wide, purlin: wide, beam: wide } : {});
     const specs = createTieJointSpecs(solution, layout, solution.sections);
-    for (const sides of Object.values(specs)) for (const spec of sides) {
-      const planes = tieJointClippingPlanes(spec);
-      assert.equal(planes.length, 2);
-      const [, , , , nearZ, farZ] = spec.clipBox;
-      const retained = (x, y, z) => {
+    for (const [type, sides] of Object.entries(specs)) for (const [index, spec] of sides.entries()) {
+      const planes = jointClippingPlanes(spec.clip);
+      assert.equal(planes.length, 6);
+      const retained = (x, y, z = 0) => {
         const world = mm(x, y, z).applyMatrix4(spec.matrix);
         return planes.every(plane => plane.distanceToPoint(world) >= -1e-8);
       };
-      assert.ok(retained(0, 0, 0), '所选安装孔在保留区内');
-      for (const [x, y] of [[-3000, 2000], [3000, -2000]]) {
-        assert.ok(retained(x, y, nearZ) && retained(x, y, farZ), '深度边界沿安装面延伸');
-        assert.ok(!retained(x, y, nearZ - 1) && !retained(x, y, farZ + 1), '两侧超出剖切面的构件被裁掉');
+      assert.ok(retained(0, 0), '所选安装孔在保留区内');
+      for (const [x, y, , label, z, alt] of spec.leaders) {
+        assert.ok(retained(x, y, z), label);
+        if (alt) assert.ok(retained(...alt), label);
+      }
+      for (const [, , x, y] of spec.dims ?? []) assert.ok(retained(x, y), '杆端尺寸起点');
+      if (type === 'beamTie') {
+        const rod = layout.beamTies.rods.find(r => r.bay === spec.bay && r.direction === (index ? -1 : 1));
+        assert.ok(retained(rod.edge * rod.ax, 0, rod.edge * rod.az), '双螺母外侧圆钢杆端');
+      }
+      for (const distance of [-1000, 1000]) {
+        assert.ok(!retained(distance, 0) && !retained(0, distance) && !retained(0, 0, distance));
       }
     }
   }

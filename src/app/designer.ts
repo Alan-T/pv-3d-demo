@@ -87,7 +87,7 @@ export function createDesigner({ canvas, stage, editor, onUpdate, onReady, onErr
 
   function fitCanvas() {
     if (!disposed && sceneController.resize()) {
-      view.resizeTieJointView();
+      view.resizeJointView();
       draw();
     }
   }
@@ -139,6 +139,7 @@ export function createDesigner({ canvas, stage, editor, onUpdate, onReady, onErr
   function changeDisplay(key: keyof typeof display, enabled: boolean) {
     display[key] = enabled;
     view.applyVisibility();
+    if (key === 'dims') view.resizeJointView();
     publish();
   }
 

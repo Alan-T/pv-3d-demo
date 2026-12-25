@@ -1,16 +1,14 @@
-import { Mesh, Plane, type BufferGeometry, type Material, type Matrix4, type Object3D, type Vector3 } from 'three';
+import type { BufferGeometry, Material, Matrix4, Object3D, Vector3 } from 'three';
 import type { MemberHole } from '../../domain/design-types.ts';
-import { addMember, EZ, MM } from '../geometry/core.ts';
+import { addMember, MM } from '../geometry/core.ts';
 import { createMemberGeometry } from '../geometry/drilled-section-geometry.ts';
 import { createPlateWithHoles, type PlateSegmentSpec } from '../geometry/plate-geometry.ts';
-import { createSectionCapGeometry, type SectionProfile } from '../geometry/section-geometry.ts';
-import { createClippingCaps } from '../geometry/clipping-caps.ts';
+import type { SectionProfile } from '../geometry/section-geometry.ts';
 
 export interface StructuralMemberSpec {
   name?: string;
   section: SectionProfile;
   material: Material;
-  capMaterial?: Material;
   track: <T extends BufferGeometry>(geometry: T) => T;
   /** 少数型材需要把安装面转到统一的构件局部坐标系。 */
   align?: Matrix4;
@@ -78,17 +76,10 @@ export interface MemberPlacement extends PlacementFrame {
   warnings?: string[];
 }
 
-interface CapPlacement extends PlacementFrame {
-  along?: number;
-  length?: number;
-  holes?: readonly MemberHole[];
-}
-
 /** 无孔截面按单位长度复用，有孔截面按实际料长和孔位复用。 */
 export class StructuralMemberPart {
   private readonly geometries = new Map<string, CachedMember>();
   private readonly profileKey;
-  private capGeometry?: BufferGeometry;
 
   constructor(private readonly spec: StructuralMemberSpec) {
     this.profileKey = JSON.stringify([spec.section, spec.align?.elements]);
@@ -132,29 +123,5 @@ export class StructuralMemberPart {
     if (this.spec.name) mesh.name = this.spec.name;
     if (userData) Object.assign(mesh.userData, userData);
     return mesh;
-  }
-
-  /** 裁切面遇到孔时切实际实体，避免用完整截面盖住孔口。 */
-  cap(parent: Object3D, { origin, xAxis, yAxis, axis, along, length, holes }: CapPlacement) {
-    const { section, capMaterial = this.spec.material, track, align } = this.spec;
-    const cutsHole = along !== undefined && holes?.some(hole => {
-      const half = hole.slotAxis === 'across' ? hole.radius : Math.max(hole.radius, (hole.slotLength ?? 0) / 2);
-      return Math.abs(along - hole.along) <= half;
-    });
-    if (cutsHole && length !== undefined) {
-      const source = new Mesh(this.geometry(length, holes), capMaterial);
-      source.scale.z = length * MM;
-      source.position.z = -along * MM;
-      const caps = createClippingCaps(source, [new Plane(EZ, 0)], { track });
-      caps.matrixAutoUpdate = false;
-      caps.matrix.makeBasis(xAxis, yAxis, axis).setPosition(origin);
-      parent.add(caps);
-      return caps;
-    }
-    if (!this.capGeometry) {
-      this.capGeometry = track(createSectionCapGeometry(section));
-      if (align) this.capGeometry.applyMatrix4(align);
-    }
-    return addMember(parent, this.capGeometry, capMaterial, origin, xAxis, yAxis, axis);
   }
 }

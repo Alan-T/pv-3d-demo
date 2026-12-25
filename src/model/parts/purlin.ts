@@ -1,4 +1,3 @@
-import type { Object3D } from 'three';
 import type { PartOptions, BuildContext } from '../part-types.ts';
 import { EZ, V, MM } from '../geometry/core.ts';
 import { PurlinConnectorPart } from './purlin-connector.ts';
@@ -13,14 +12,14 @@ export class PurlinPart {
   private readonly clip: PurlinClipPart;
 
   constructor({
-    purlinSection, purlinMaterial, purlinCapMaterial, track, memberCache, purlinConnector, purlinClip,
+    purlinSection, purlinMaterial, track, memberCache, purlinConnector, purlinClip,
   }: Omit<PartOptions['purlin'], 'purlinClip' | 'purlinConnector'> & {
     purlinClip: ConstructorParameters<typeof PurlinClipPart>[0];
     purlinConnector: ConstructorParameters<typeof PurlinConnectorPart>[0];
   }) {
     this.purlinSection = purlinSection;
     this.member = new StructuralMemberPart({
-      name: '檩条', section: purlinSection, material: purlinMaterial, capMaterial: purlinCapMaterial, track, memberCache,
+      name: '檩条', section: purlinSection, material: purlinMaterial, track, memberCache,
     });
     this.connector = new PurlinConnectorPart(purlinConnector);
     this.clip = new PurlinClipPart(purlinClip);
@@ -46,16 +45,5 @@ export class PurlinPart {
       this.connector.build(c, z => this.origin(c, t, z));
     }
     return clipCount;
-  }
-
-  cap(c: BuildContext, z: number, parent: Object3D) {
-    const segment = c.layout.purlinJoints.segments.find(s => z > s.start && z < s.start + s.length);
-    if (!segment) return;
-    for (const t of c.S.purlins) {
-      this.member.cap(parent, {
-        origin: this.origin(c, t, z), xAxis: c.n, yAxis: c.u, axis: EZ,
-        along: z - segment.start, length: segment.length, holes: segment.holes,
-      });
-    }
   }
 }

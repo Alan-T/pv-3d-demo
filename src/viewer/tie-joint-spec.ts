@@ -1,3 +1,4 @@
+import { Box3, Matrix4, Vector3 } from 'three';
 import { fastenerLabel } from '../domain/specs/fastener-spec.ts';
 import { BEAM_TIE_GASKET } from '../domain/specs/beam-tie-spec.ts';
 import { TIE_RULES } from '../config/engineering-rules.ts';
@@ -7,24 +8,14 @@ import type { PostTieRow } from '../domain/post-tie-layout.ts';
 import type { BeamTies } from '../domain/beam-tie-layout.ts';
 import type { PurlinTies } from '../domain/purlin-tie-layout.ts';
 import type { TieJointSpec } from '../model/joint-view-types.ts';
+import { MM, V, ewMatrix } from '../model/geometry/core.ts';
+import { jointClipFromBounds } from './joint-clipping.ts';
 
 type TieLayout = EWLayout & { postTies: PostTieRow[]; beamTies?: BeamTies; purlinTies: PurlinTies };
 type TieSections = Pick<MemberSections, 'postF' | 'postR' | 'postTie' | 'beam' | 'beamTie' | 'purlinTie' | 'purlin'>;
 
-import { Matrix4, Plane, Vector3 } from 'three';
-import { MM, V, ewMatrix } from '../model/geometry/core.ts';
-
 const number = (value: number) => String(Math.round(value * 10) / 10);
 const tieBolt = (kind: 'postTie' | 'purlinTie') => `${fastenerLabel(kind)} 外六角（双平垫＋弹垫）`;
-
-/** 正视和轴测共用安装面前后的深度剖切，局部 X、Y 只决定相机取景。 */
-export function tieJointClippingPlanes(spec: TieJointSpec) {
-  const [, , , , minDepth, maxDepth] = spec.clipBox;
-  return [
-    new Plane(new Vector3(0, 0, 1), -minDepth * MM).applyMatrix4(spec.matrix),
-    new Plane(new Vector3(0, 0, -1), maxDepth * MM).applyMatrix4(spec.matrix),
-  ];
-}
 
 function postTieSpec(row: PostTieRow | undefined, sections: TieSections, rearSide: boolean): TieJointSpec | null {
   if (!row?.rods.length) return null;
@@ -47,9 +38,11 @@ function postTieSpec(row: PostTieRow | undefined, sections: TieSections, rearSid
   // 标注杆端这一小段的腹板，按杆端在螺栓上方或下方安排引线，避免两条线交叉。
   const rodAboveBolt = endY > 0;
   const dimensionOffset = -Math.sign(ax) * (tie.d / 2 + 26);
-  // +z 看向选中拉杆贴柱的一面；深度保留整个柱截面及拉杆翼缘、螺栓。
+  // 柱翼缘上的安装孔已在世界坐标系中。保留整个柱截面、伸出的杆端和两侧紧固件。
+  const bounds = new Box3(V(-halfWidth, -halfHeight, -post.d - 25), V(halfWidth, halfHeight, tie.f + 30));
   return {
-    matrix, labelSide, anchorX, z: 0, zl: tie.f,
+    clip: jointClipFromBounds(bounds.applyMatrix4(matrix)),
+    matrix, labelSide, anchorX, zl: tie.f,
     isoDirection: [labelSide * 0.72, 0.38, 1],
     bay, endAllowance: allowance,
     leaders: [
@@ -59,7 +52,6 @@ function postTieSpec(row: PostTieRow | undefined, sections: TieSections, rearSid
     ],
     lines: [[0, -halfHeight, 0, halfHeight, 0], [-ax * 160, -ay * 160, ax * (allowance + 12), ay * (allowance + 12), 0]],
     dims: [[0, 0, endX, endY, -ay * dimensionOffset, ax * dimensionOffset, number(allowance)]],
-    clipBox: [-halfWidth, halfWidth, -halfHeight, halfHeight, -post.d - 25, tie.f + 30],
   };
 }
 
@@ -90,9 +82,13 @@ function beamTieSpec(solution: Solution, layout: TieLayout, sections: TieSection
   const flatOffset = labelSide * flatWasher.outerRadius * Math.cos(Math.PI / 8);
   const springOffset = labelSide * springWasher.outerRadius * Math.cos(Math.PI / 6);
   const tip = (face + fitting.end + edge) / 2;
-  const endX = edge * ax;
   const top = beam.d / 2 - height;
+  // 梁截面随倾角旋转，圆钢杆端还受东西坡度影响。分别取世界边界，避免把空白区域算入剖切范围。
+  const bounds = new Box3(V(-95, top - beam.d, -beam.f), V(95, top, face + BEAM_TIE_GASKET.radius))
+    .applyMatrix4(matrix);
+  bounds.expandByPoint(V(edge * ax, 0, edge * az).applyMatrix4(matrix));
   return {
+    clip: jointClipFromBounds(bounds, 15),
     matrix, bay, endAllowance: edge, labelSide, anchorX: labelSide * 95, zl: 12,
     isoDirection: [high ? -.45 : -.55, .85, 1],
     arrowLength: 5,
@@ -105,7 +101,6 @@ function beamTieSpec(solution: Solution, layout: TieLayout, sections: TieSection
       [tip * ax, 0, -75, `${beamTie.name} 圆钢拉杆`, tip * az],
     ],
     lines: [],
-    clipBox: [Math.min(-95, endX - 10), Math.max(95, endX + 10), -55, Math.max(82, top), -beam.f - 5, edge * az + 10],
   };
 }
 
@@ -123,8 +118,10 @@ function purlinTieSpec(solution: Solution, layout: TieLayout, sections: TieSecti
   const allowance = Math.abs(endX), depth = tie.type === 'L' ? tie.d : tie.f;
   const flangeZ = (tie.type === 'L' ? tie.f : tie.d) / 2 - tie.t / 2;
   const labelSide = rear ? 1 : -1, anchorX = labelSide * (allowance + 65);
+  const bounds = new Box3(V(rear ? -145 : endX, -depth, -125), V(rear ? endX : 145, purlin.d, 125));
   return {
-    matrix, labelSide, anchorX, z: 0, zl: flangeZ,
+    clip: jointClipFromBounds(bounds.applyMatrix4(matrix), 15),
+    matrix, labelSide, anchorX, zl: flangeZ,
     isoDirection: [labelSide * 0.9, -0.55, 0.95],
     bay: rod.bay, endAllowance: allowance,
     leaders: [
@@ -135,7 +132,6 @@ function purlinTieSpec(solution: Solution, layout: TieLayout, sections: TieSecti
     ],
     lines: [[0, -depth - 12, 0, purlin.d + 8, 0], [rear ? -145 : endX - 10, 0, rear ? endX + 10 : 145, 0, 0]],
     dims: [[0, 0, endX, 0, 0, -depth - 38, number(allowance)]],
-    clipBox: [rear ? -150 : endX - 18, rear ? endX + 18 : 150, -depth - 18, purlin.d + 5, -140, 140],
   };
 }
 

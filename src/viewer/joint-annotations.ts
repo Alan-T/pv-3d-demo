@@ -2,17 +2,14 @@ import type { RuntimeContext } from './runtime-context.ts';
 import * as THREE from 'three';
 import { V, V3, MM, ewPlace } from '../model/geometry/core.ts';
 import type { DimensionGraphics, DimensionSet } from './dimension-graphics.ts';
-import type { JointSpecs, JointType, PlanarJointSpec, TieJointSpec } from '../model/joint-view-types.ts';
+import type { JointSpec, JointSpecs, JointType } from '../model/joint-view-types.ts';
 import type { EWLayout } from '../domain/solve.ts';
-
-type JointSpec = PlanarJointSpec | TieJointSpec;
 
 export function createJointAnnotationRenderer(context: RuntimeContext, graphics: DimensionGraphics) {
   const { track } = context;
   const { dimensionMaterials, DimSet } = graphics;
 
-  // 全局剖切也会裁掉随镜头转向的文字精灵。仅为本节点的标注使用独立材质，
-  // 去掉片元剖切，保留模型剖切和其他节点的材质设置。
+  // 标注可伸出裁切盒。仅让节点标注的独立材质跳过全局剖切。
   function keepAnnotationsUnclipped(group: THREE.Group) {
     const materials = new Map<THREE.Material, THREE.Material>();
     group.traverse((object) => {
@@ -57,7 +54,7 @@ export function createJointAnnotationRenderer(context: RuntimeContext, graphics:
       leaders.label(text, anchor, 'out', 13).userData.outside = {
         at: anchor,
         dir: new V3(spec.labelSide, 0, 0),
-        screenSide: spec.matrix ? spec.labelSide : undefined,
+        screenSide: spec.labelSide,
       };
     }
   }
@@ -90,7 +87,6 @@ export function createJointAnnotationRenderer(context: RuntimeContext, graphics:
       specs[type].forEach((spec, side) => {
         if (!spec) return;
         const group = drawJoint(spec, defaultLabelZ);
-        if (type === 'splice' || spec.matrix) keepAnnotationsUnclipped(group);
         group.userData.joint = type + side;
         if (spec.matrix) {
           group.matrixAutoUpdate = false;
@@ -103,6 +99,7 @@ export function createJointAnnotationRenderer(context: RuntimeContext, graphics:
         annotations.add(group);
       });
     }
+    keepAnnotationsUnclipped(annotations);
     return annotations;
   }
 

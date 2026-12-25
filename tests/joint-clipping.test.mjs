@@ -1,0 +1,100 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { Box3, BoxGeometry, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, Vector3 } from 'three';
+import { V } from '../src/model/geometry/core.ts';
+import { createClippingCaps } from '../src/model/geometry/clipping-caps.ts';
+import { jointClipBounds, jointClipFromBounds, jointClippingPlanes } from '../src/viewer/joint-clipping.ts';
+import { jointPose, screenAxes } from '../src/viewer/camera-framing.ts';
+import { createMaterials } from '../src/viewer/materials.ts';
+import { createRuntimeContext } from '../src/viewer/runtime-context.ts';
+import { createView } from '../src/viewer/view.ts';
+
+test('非原点节点按最长边加留白，六面只保留内部且只封相交实例', t => {
+  const clip = jointClipFromBounds(new Box3(V(-80, 1800, 4100), V(80, 2200, 4300)), 25);
+  const bounds = jointClipBounds(clip);
+  const planes = jointClippingPlanes(clip);
+  assert.ok(Math.abs(clip.size - 450) < 1e-8);
+  assert.equal(planes.length, 6);
+  for (const plane of planes) {
+    assert.ok(Math.abs(plane.distanceToPoint(clip.center) - .225) < 1e-8);
+    const outside = clip.center.clone().addScaledVector(plane.normal, -.226);
+    assert.ok(!bounds.containsPoint(outside));
+    assert.equal(planes.filter(p => p.distanceToPoint(outside) < 0).length, 1);
+  }
+  const mesh = new InstancedMesh(new BoxGeometry(1, 1, 1), new MeshBasicMaterial(), 2);
+  mesh.setMatrixAt(0, new Matrix4().setPosition(clip.center));
+  mesh.setMatrixAt(1, new Matrix4().makeTranslation(2, 2, 4.2));
+  const caps = createClippingCaps(mesh, planes, { bounds });
+  t.after(() => {
+    caps.children.forEach(c => c.geometry.dispose());
+    mesh.geometry.dispose();
+    mesh.material.dispose();
+    mesh.dispose();
+  });
+  assert.deepEqual(caps.children.map(c => c.userData.planeIndex), [0, 1, 2, 3, 4, 5]);
+  assert.ok(caps.children.every(c => c.userData.instanceIndex === 0));
+});
+
+test('正视和轴测自动取景包含正方体八个角，不修改原始节点中心', () => {
+  const clip = { center: V(-1600, 800, 15200), size: 420 };
+  const canvas = { clientWidth: 994, clientHeight: 742 };
+  const { min, max } = jointClipBounds(clip);
+  for (const dir of [new Vector3(0, 0, 1), new Vector3(-.9, .4, 1).normalize()]) {
+    const { target, zoom } = jointPose(clip, dir, canvas, new Group(), 20);
+    const [right, up] = screenAxes(dir);
+    const scale = canvas.clientHeight * zoom / 2;
+    for (const x of [min.x, max.x]) for (const y of [min.y, max.y]) for (const z of [min.z, max.z]) {
+      const offset = new Vector3(x, y, z).sub(target);
+      assert.ok(Math.abs(offset.dot(right)) * scale < canvas.clientWidth / 2);
+      assert.ok(Math.abs(offset.dot(up)) * scale < canvas.clientHeight / 2);
+    }
+  }
+  assert.deepEqual(clip.center, V(-1600, 800, 15200));
+});
+
+test('切换节点视角复用封口，关闭组件时不保留组件切面，退出节点还原全景', t => {
+  const context = createRuntimeContext();
+  const { state, display } = context;
+  const root = new Group(), renderer = { shadowMap: { enabled: display.shadows } };
+  const scene = { getScene: () => ({ root, renderer }) };
+  const materials = createMaterials(context, scene);
+  const view = createView(context, scene, materials);
+  const groups = (...keys) => Object.fromEntries(keys.map(key => [key, new Group()]));
+  const g = state.groups = groups('model', 'ground', 'modules', 'slope', 'buried', 'hw', 'hwSlope', 'purlinHardware',
+    'postTies', 'beamTies', 'purlinTies', 'postTieHardware', 'beamTieHardware', 'purlinTieHardware');
+  state.dims = groups('root', 'key', 'side', 'ew', 'normal', 'topCuts', 'joint', 'deep');
+  g.ground.userData.levelMatrix = new Matrix4();
+  const geometry = context.track(new BoxGeometry(1, .03, 1));
+  g.modules.add(new Mesh(geometry, materials.modMats));
+  g.model.add(g.modules);
+  root.add(g.model);
+  t.after(() => { context.disposables.forEach(d => d.dispose()); materials.disposeMaterials(); });
+  state.jointType = 'mod';
+  state.jointSel = 0;
+  state.layout = { zs: [0], ew: { ca: 1, sa: 0 }, jointSpecs: { mod: [{ clip: { center: new Vector3(), size: 300 } }] } };
+  const show = name => {
+    state.view = name;
+    view.applyVisibility();
+    return root.children.filter(o => o.visible && o.userData.clippingCaps);
+  };
+  const [caps] = show('joint-elev');
+  assert.equal(renderer.clippingPlanes.length, 6);
+  assert.equal(caps.children.length, 4);
+  assert.ok(caps.children.every(cap => cap.material === materials.M.moduleCap));
+  assert.equal(show('joint-iso')[0], caps);
+  display.modules = false;
+  assert.equal(show('joint-iso')[0].children.length, 0);
+  assert.equal(caps.visible, false);
+  display.modules = true;
+  assert.equal(show('joint-elev')[0], caps);
+  state.jointType = 'top';
+  state.layout.jointSpecs.top = state.layout.jointSpecs.mod;
+  show('joint-iso');
+  for (const group of [g.modules, g.slope, g.purlinHardware]) assert.equal(group.visible, false);
+  assert.deepEqual(show('side'), []);
+  assert.equal(renderer.clippingPlanes.length, 1);
+  assert.deepEqual(show('3d'), []);
+  assert.equal(renderer.clippingPlanes.length, 0);
+  assert.equal(g.ground.visible, true);
+  for (const group of [g.modules, g.slope, g.purlinHardware]) assert.equal(group.visible, true);
+});

@@ -86,7 +86,7 @@ test('只处理可见且与保留区域相交的实例，跳过原截面封口�
   mesh.setMatrixAt(2, new THREE.Matrix4().makeTranslation(0, 0, 20));
   const root = new THREE.Group(); root.add(mesh);
   const hidden = new THREE.Mesh(geometry, material); hidden.visible = false; root.add(hidden);
-  const oldCap = new THREE.Group(); oldCap.userData.section = 'frame'; oldCap.add(new THREE.Mesh(geometry, material)); root.add(oldCap);
+  const oldCap = new THREE.Group(); oldCap.userData.clippingCaps = true; oldCap.add(new THREE.Mesh(geometry, material)); root.add(oldCap);
   const planes = [new THREE.Plane(new THREE.Vector3(0, 0, 1), 0), new THREE.Plane(new THREE.Vector3(-1, 0, 0), 2)];
   const tracked = [], caps = createClippingCaps(root, planes, { track: value => (tracked.push(value), value) });
   const tangent = createClippingCaps(new THREE.Mesh(geometry, material), [new THREE.Plane(new THREE.Vector3(0, 0, 1), .5)]);

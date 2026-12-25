@@ -52,7 +52,6 @@ const steel = () => new THREE.MeshStandardMaterial({ roughness: 0.55, metalness:
 export function createMaterials(context: RuntimeContext, scene: SceneController) {
   const M = {
     moduleCap: new THREE.MeshStandardMaterial({ color: 0xc9ced3, roughness: 0.35, metalness: 0.4, side: THREE.DoubleSide }),
-    purlinCap: new THREE.MeshStandardMaterial({ roughness: 0.55, metalness: 0.18, side: THREE.DoubleSide }),
     post: steel(), pile: steel(), beam: steel(), brace: steel(), postTie: steel(), beamTie: steel(), purlinTie: steel(), purlin: steel(), buried: steel(), bracket: steel(), clip: steel(),
     clamp: new THREE.MeshStandardMaterial({ roughness: 0.38, metalness: 0.45 }),   // 铝压块
     ground: new THREE.MeshLambertMaterial(),
@@ -64,11 +63,9 @@ export function createMaterials(context: RuntimeContext, scene: SceneController)
     boltSpring: new THREE.MeshStandardMaterial({ color: 0x727272, roughness: 0.45, metalness: 0.5 }),
     purlinConnector: new THREE.MeshStandardMaterial({ color: 0xff287d, roughness: 0.5, metalness: 0.12 }),
   };
-  // 剖切面封口（轴测节点图里被切开的檩条、组件补画的截面）：双面，转到背面看也在
   function applyPalette() {
     const pal = context.display.drawingColors ? PALETTE.drawing : PALETTE.steel;
     for (const k of Object.keys(pal) as (keyof typeof pal)[]) M[k].color.setHex(pal[k]);
-    M.purlinCap.color.copy(M.purlin.color);
   }
 
   // 光伏组件：边框、背板、正面电池片（BoxGeometry 六个面的材质顺序 +x −x +y −y +z −z）

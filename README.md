@@ -200,13 +200,14 @@ ES Modules 需要通过 HTTP 加载，直接双击 `index.html` 使用 `file://`
 | `src/model/parts/bolts.ts` | 螺栓、螺母、垫圈几何及实例收集器 |
 | `src/app/model.ts` | 求解后组装构件、地面、封口、标注并刷新界面 |
 | `src/model/part-options.ts` | 将截面、材质、连接规格转换为各构件的构造参数，不读取页面状态 |
-| `src/model/geometry/section-geometry.ts` | 独立截面轮廓、单位长度杆件和剖切封口；支持 C 型钢与圆管几何 |
+| `src/model/geometry/section-geometry.ts` | 截面轮廓与单位长度杆件，支持 C 型钢、角钢、圆管和圆钢 |
 | `src/domain/brace-layout.ts` | 双立柱斜撑连接孔布局、截面变化引起的板位偏移，以及由孔位推导的杆件端点和长度 |
-| `src/model/bracket.ts` | `createBracket(parameters, dependencies)`：注入构件、求解器与剖切范围，返回模型分组、求解结果和布置；不挂载场景或刷新界面 |
+| `src/model/bracket.ts` | `createBracket(parameters, dependencies)` 接收构件和求解器，返回模型分组、求解结果和布置 |
 | `src/viewer/dims.ts` / `src/viewer/dimension-graphics.ts` | 各视图的尺寸标注，以及共用的尺寸线、文字精灵和材质 |
 | `src/viewer/joint-detail.ts` / `src/viewer/joint-annotations.ts` | 各连接节点的详图规格及其尺寸和引线绘制 |
 | `src/viewer/view.ts` | 视图显隐、剖切、相机取景及动画 |
-| `src/viewer/camera-framing.ts` | 节点投影边界，以及容纳拉杆与文字标注所需的相机缩放 |
+| `src/viewer/joint-clipping.ts` | 从安装范围推导正方体中心和边长，生成六个裁切平面 |
+| `src/viewer/camera-framing.ts` | 根据裁切正方体和标注在屏幕上的投影调整节点取景 |
 | `src/viewer/edit.ts` | 3D 尺寸拾取、原位编辑及编辑事件清理 |
 | `src/main.ts` | 创建并挂载 Vue 应用，加载全局样式 |
 | `package.json` / `yarn.lock` | Yarn 脚本、Vue、three.js 和 Vite 依赖及锁定版本 |
@@ -217,7 +218,7 @@ ES Modules 需要通过 HTTP 加载，直接双击 `index.html` 使用 `file://`
 
 构件现由 `createBracket(parameters, dependencies)` 统一创建，各文件导出 `PostPart`、`BeamPart` 等类，通过 `new` 创建实例。构造函数直接解构 options，显式接收截面与连接规格、材质、截面几何工具和资源跟踪器；构建函数接收本次支架的上下文。`parts` 不直接导入页面配置和材质模块，几何缓存属于当前构件实例。`model.ts` 是页面默认配置的组装入口。
 
-立柱、斜梁、斜撑和檩条通过注入的 `createSectionGeometry(section)` 创建杆件，檩条通过 `createSectionCapGeometry(section)` 创建剖切封口。两者共用 `createSectionShape(section)`，截面模块只依赖 three.js，不读取页面配置、材质或运行状态。返回的几何体由构件通过 `track` 管理释放。
+立柱、斜梁、斜撑、檩条和拉杆通过 `StructuralMemberPart` 创建杆件。节点正视和轴测共用一个与世界坐标轴平行的正方体，中心按场景坐标使用米，边长按图纸使用毫米。进入节点时，`createClippingCaps` 根据实际构件与六个平面的交线封口，保留孔洞和槽口。切换视角可以复用封口，重建模型后清空缓存。引线和文字可伸出裁切范围。
 
 截面尺寸以 mm 输入：`{ type: 'C', d: 100, f: 55, l: 15, t: 1.8 }` 表示 C 型钢，省略 `type` 时兼容现有 C 型钢参数；`{ type: 'roundTube', d: 100, t: 3 }` 表示圆管，`d` 为外径。局部 x 沿截面高度，y 沿截面宽度，z 为杆件轴向，几何体沿 z 拉伸 1 m，再由构件放置矩阵缩放到实际长度。C 型钢腹板外表面在 y=0；圆管外包络从 y=0 开始，中心为 `(0, d/2)`。
 
