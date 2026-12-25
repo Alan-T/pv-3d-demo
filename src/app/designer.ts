@@ -6,6 +6,7 @@ import { createRuntimeContext, type RuntimeContext, type RuntimeState } from '..
 import { createSceneController, type SceneController } from '../viewer/scene.ts';
 import { createMaterials } from '../viewer/materials.ts';
 import { createView, type ViewController } from '../viewer/view.ts';
+import { scaleBarForView, type ScaleBar } from '../viewer/scale-bar.ts';
 import { createDimensions } from '../viewer/dims.ts';
 import { createEditor, type EditorController } from '../viewer/edit.ts';
 import { solve } from '../domain/solve.ts';
@@ -21,6 +22,7 @@ interface DesignerOptions {
   stage: HTMLElement;
   editor: HTMLInputElement;
   onCameraRotate(camera: Camera): void;
+  onScaleChange(scale: ScaleBar): void;
   onUpdate(snapshot: DesignerSnapshot): void;
   onReady(): void;
   onError(error: unknown): void;
@@ -41,7 +43,9 @@ interface DesignerDebug {
 }
 declare global { interface Window { pvDemo?: DesignerDebug } }
 
-export function createDesigner({ canvas, stage, editor, onCameraRotate, onUpdate, onReady, onError }: DesignerOptions) {
+export function createDesigner({
+  canvas, stage, editor, onCameraRotate, onScaleChange, onUpdate, onReady, onError,
+}: DesignerOptions) {
   const context = createRuntimeContext();
   const { parameters, display, state } = context;
   const sceneController = createSceneController();
@@ -60,6 +64,7 @@ export function createDesigner({ canvas, stage, editor, onCameraRotate, onUpdate
   let debug: DesignerDebug | undefined;
   let firstFrame = true;
   const lastRotation = new Quaternion(0, 0, 0, 0);
+  let lastScale: ScaleBar | undefined;
 
   function publish() {
     onUpdate(buildSnapshot(context, currentDrawing(), sceneController.tryGetScene()?.controls.enableRotate === false));
@@ -85,11 +90,16 @@ export function createDesigner({ canvas, stage, editor, onCameraRotate, onUpdate
     const camera = view.getCamera();
     dimensions.updateLabels(camera);
     editing.update();
-    const { renderer, scene } = sceneController.getScene();
+    const { renderer, scene, controls } = sceneController.getScene();
     renderer.render(scene, camera);
     if (Math.abs(lastRotation.dot(camera.quaternion)) < 1 - 1e-9) {
       lastRotation.copy(camera.quaternion);
       onCameraRotate(camera);
+    }
+    const scale = scaleBarForView(camera, controls.target, canvas.clientWidth);
+    if (scale.width !== lastScale?.width || scale.label !== lastScale.label) {
+      lastScale = scale;
+      onScaleChange(scale);
     }
   }
 

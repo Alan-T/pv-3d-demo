@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { Designer } from './app/designer.ts';
+import type { ScaleBar } from './viewer/scale-bar.ts';
 import type { ParameterKey, ProjectInfo } from './domain/design-types.ts';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue';
 import { TinyInput } from '@opentiny/vue';
@@ -14,6 +15,7 @@ import TabList from './components/TabList.vue';
 
 const canvas = ref<HTMLCanvasElement | null>(null);
 const axes = ref<InstanceType<typeof AxisIndicator>>();
+const scale = shallowRef<ScaleBar>();
 const stage = ref<HTMLElement | null>(null);
 const editor = ref<{ getInput(): HTMLInputElement } | null>(null);
 const dimensionDraft = ref('');
@@ -50,6 +52,7 @@ onMounted(() => {
       stage: stage.value,
       editor: dimensionInput,
       onCameraRotate: camera => axes.value?.update(camera),
+      onScaleChange: value => { scale.value = value; },
       onUpdate: value => { snapshot.value = value; },
       onReady: () => { rendered.value = true; },
       onError: handleError,
@@ -120,7 +123,6 @@ async function toggleSheet() {
   <main id="app" :class="{ pcollapsed: panelCollapsed, anim: animatePanel }">
     <div id="stage" ref="stage" role="tabpanel" :aria-labelledby="`layout-tab-${snapshot.activeLayoutId}`" tabindex="0">
       <canvas id="c" ref="canvas"></canvas>
-      <axis-indicator v-show="rendered && !failed" ref="axes" />
       <div id="loading" role="status" :class="{ done: rendered && !failed, fail: failed }">
         <i></i><span>{{ failed ? '3D 模型加载失败，请用最新版 Chrome / Edge 打开后刷新' : '正在加载 3D 模型…' }}</span>
       </div>
@@ -129,6 +131,15 @@ async function toggleSheet() {
       <tiny-input ref="editor" v-model="dimensionDraft" class="dimension-editor" inputmode="decimal"
         autocomplete="off" spellcheck="false" label="修改尺寸" tabindex="0" />
       <div id="legend">
+        <div v-show="rendered && !failed" class="view-guides">
+          <axis-indicator ref="axes" />
+          <div v-if="scale" class="scale-bar" role="img" :aria-label="`比例尺 ${scale.label}`">
+            <span>{{ scale.label }}</span>
+            <svg height="9" :width="scale.width" aria-hidden="true">
+              <path :d="`M0 0 V7 H${scale.width} V0 M${scale.width / 2} 3 V7`" />
+            </svg>
+          </div>
+        </div>
         <span><i class="sw in"></i>蓝字 = 输入参数（点击可改）</span>
         <span><i class="sw out"></i>黑字 = 推算值</span>
         <span id="hint" class="hint">{{ snapshot.viewLocked ? '视图已锁定：拖动平移 · 滚轮/双指缩放' : '拖动旋转 · 滚轮/双指缩放 · 右键/双指平移' }}</span>

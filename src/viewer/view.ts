@@ -12,12 +12,10 @@ import { projectedFrame, screenAxes, jointPose, type CameraPose } from './camera
 import { isTieJoint, type JointSpec, type ViewName } from '../model/joint-view-types.ts';
 
 type SceneCamera = THREE.OrthographicCamera | THREE.PerspectiveCamera;
-type CameraFrame = { target: THREE.Vector3; distance: number; zoom: number };
+type CameraFrame = { target: THREE.Vector3; orbit: THREE.Spherical; zoom: number };
 type CameraTransition = {
   from: CameraFrame;
   to: CameraFrame;
-  direction: THREE.Vector3;
-  rotation: THREE.Quaternion;
   startedAt: number;
 };
 
@@ -377,6 +375,17 @@ export function createView(context: RuntimeContext, scene: SceneController, mate
   function goTo(next: SceneCamera, pos: THREE.Vector3, target: THREE.Vector3, zoom: number | null, instant: boolean) {
     const { persp, controls } = getScene();
     if (!cam) return;
+    // 清空上次拖动残留的旋转和平移量，保持切换起点不变，避免动画结束后继续滑动。
+    if (controls.enableDamping) {
+      const position = cam.position.clone();
+      const focus = controls.target.clone();
+      controls.enableDamping = false;
+      controls.update();
+      controls.enableDamping = true;
+      controls.target.copy(focus);
+      cam.position.copy(position);
+      cam.lookAt(focus);
+    }
     if (next !== cam) {
       matchProjection(cam, next, controls.target, persp.fov);
       cam = next;
@@ -393,14 +402,14 @@ export function createView(context: RuntimeContext, scene: SceneController, mate
       tween = null;
       return;
     }
-    const fromOffset = cam.position.clone().sub(controls.target);
-    const toOffset = pos.clone().sub(target);
-    const direction = fromOffset.clone().normalize();
+    // 与 OrbitControls 一样分别插值方位角、极角，避免接近俯视时方位角在最后几帧突变。
+    const start = new THREE.Spherical().setFromVector3(cam.position.clone().sub(controls.target));
+    const end = new THREE.Spherical().setFromVector3(pos.clone().sub(target));
+    const turn = end.theta - start.theta;
+    end.theta = start.theta + Math.atan2(Math.sin(turn), Math.cos(turn));
     tween = {
-      from: { target: controls.target.clone(), distance: fromOffset.length(), zoom: cam.zoom },
-      to: { target: target.clone(), distance: toOffset.length(), zoom: zoom || cam.zoom },
-      direction,
-      rotation: new THREE.Quaternion().setFromUnitVectors(direction, toOffset.normalize()),
+      from: { target: controls.target.clone(), orbit: start, zoom: cam.zoom },
+      to: { target: target.clone(), orbit: end, zoom: zoom || cam.zoom },
       startedAt: performance.now(),
     };
   }
@@ -408,13 +417,15 @@ export function createView(context: RuntimeContext, scene: SceneController, mate
   function stepTween(now: number) {
     const { controls } = getScene();
     if (!tween || !cam) return;
-    const { from, to, direction, rotation, startedAt } = tween;
-    const progress = Math.min(1, (now - startedAt) / 700);
+    const { from, to, startedAt } = tween;
+    const progress = THREE.MathUtils.clamp((now - startedAt) / 700, 0, 1);
     const eased = progress < 0.5 ? 4 * progress ** 3 : 1 - (-2 * progress + 2) ** 3 / 2;
-    const turn = new THREE.Quaternion().slerp(rotation, eased);
-    const distance = from.distance + (to.distance - from.distance) * eased;
     controls.target.lerpVectors(from.target, to.target, eased);
-    cam.position.copy(direction).applyQuaternion(turn).multiplyScalar(distance).add(controls.target);
+    cam.position.setFromSphericalCoords(
+      THREE.MathUtils.lerp(from.orbit.radius, to.orbit.radius, eased),
+      THREE.MathUtils.lerp(from.orbit.phi, to.orbit.phi, eased),
+      THREE.MathUtils.lerp(from.orbit.theta, to.orbit.theta, eased),
+    ).add(controls.target);
     if (cam instanceof THREE.OrthographicCamera) {
       cam.zoom = from.zoom * (to.zoom / from.zoom) ** eased;
       cam.updateProjectionMatrix();
