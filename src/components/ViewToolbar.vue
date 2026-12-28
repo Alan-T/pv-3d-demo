@@ -115,10 +115,10 @@ function isoTitle() {
       <button class="chip" data-joint="1" :disabled="!ready || !sideAvailable(1)" :class="{ on: snapshot.jointSel === 1 }"
         :title="sideTitle(1)" @click="$emit('joint', 'side', 1)">{{ sideLabel(1) }}</button>
       <span class="sep"></span>
-      <button data-view="joint-elev" :disabled="!ready" :class="{ on: snapshot.view === 'joint-elev' }"
-        :title="elevTitle()" @click="$emit('view', 'joint-elev')">正视</button>
       <button data-view="joint-iso" :disabled="!ready" :class="{ on: snapshot.view === 'joint-iso' }"
         :title="isoTitle()" @click="$emit('view', 'joint-iso')">轴测</button>
+      <button data-view="joint-elev" :disabled="!ready" :class="{ on: snapshot.view === 'joint-elev' }"
+        :title="elevTitle()" @click="$emit('view', 'joint-elev')">正视</button>
     </nav>
   </header>
 </template>

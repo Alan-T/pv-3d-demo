@@ -1,6 +1,6 @@
 import { Quaternion, type Camera } from 'three';
 import type { ModelParameters } from '../domain/design-types.ts';
-import { isTieJoint, type ViewName, type JointType } from '../model/joint-view-types.ts';
+import type { ViewName, JointType } from '../model/joint-view-types.ts';
 import type { DrawingLayout } from '../domain/layout-variants.ts';
 import { createRuntimeContext, type RuntimeContext, type RuntimeState } from '../viewer/runtime-context.ts';
 import { createSceneController, type SceneController } from '../viewer/scene.ts';
@@ -149,9 +149,7 @@ export function createDesigner({
     }
     state.jointType = type;
     state.jointSel = side;
-    const next = state.view.startsWith('joint') ? state.view
-      : isTieJoint(type) || ['mod', 'side', 'splice'].includes(type) ? 'joint-iso' : 'joint-elev';
-    selectView(next);
+    selectView(state.view.startsWith('joint') ? state.view : 'joint-iso');
   }
 
   function changeDisplay(key: keyof typeof display, enabled: boolean) {
