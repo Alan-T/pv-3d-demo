@@ -1,22 +1,23 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import type { ModelParameters, ParameterKey, ProjectInfo } from '../domain/design-types.ts';
+import type { ModelParameters, ParameterKey } from '../domain/design-types.ts';
 import { TIE_TYPE_FIELDS } from '../config/parameter-schema.ts';
 import { PARAMS } from '../domain/parameter-fields.ts';
 import ParameterField from './ParameterField.vue';
 
-const props = defineProps<{ parameters: ModelParameters; productType: ProjectInfo['productType']; ready?: boolean }>();
+const props = defineProps<{ parameters: ModelParameters; ready?: boolean }>();
 defineEmits<{
   parameter: [key: ParameterKey, value: string | boolean, input?: HTMLInputElement];
 }>();
 
 const otherFields = [
-  'beamTies', 'purlinTies', 'purlinClip', 'purlinConnector', 'purlinCutMode', 'slopeEW', 'slopeNS', 'alongSlope',
+  'braceTies', 'beamTies', 'purlinTies', 'purlinClip', 'purlinConnector', 'purlinCutMode', 'slopeEW', 'slopeNS', 'alongSlope',
   'cols', 'pitchEnd', 'pitch', ...TIE_TYPE_FIELDS.map(field => field.key),
 ];
-const commonFields = PARAMS.filter(item => !item.key || !otherFields.includes(item.key));
+const commonFields = computed(() => PARAMS.filter(item => !item.key || (!otherFields.includes(item.key)
+  && !(props.parameters.singlePost && (item.key === 'span' || item.key === 'outer')))));
 const visibleTieFields = computed(() => TIE_TYPE_FIELDS.filter(
-  field => props.productType !== 112 || field.key !== 'braceTieEnabled',
+  field => props.parameters.singlePost || field.key !== 'braceTieEnabled',
 ));
 </script>
 

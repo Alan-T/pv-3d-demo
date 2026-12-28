@@ -69,7 +69,7 @@ function changeField(key: ParameterKey, event: Event) {
     <template v-else-if="definition.type !== 'bool'">
       <span class="pv">
         <field-input :id="`param-${definition.key}`" type="number" :min="definition.min" :max="definition.max"
-          :step="definition.step" :value="parameters[definition.key]"
+          :step="definition.step" :value="parameters[definition.key] ?? ''"
           @commit="emit('change', definition.key, $event.value, $event)" />
         <i>{{ definition.unit }}</i>
       </span>

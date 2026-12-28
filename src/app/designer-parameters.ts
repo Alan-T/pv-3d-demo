@@ -21,6 +21,7 @@ export function createParameterEditor(context: RuntimeContext, { currentDrawing,
   const { parameters, getBuiltState } = context;
 
   function changeParameter(key: keyof ModelParameters, value: string | boolean) {
+    if (!Object.hasOwn(parameters, key)) return;
     if (isSurfaceFinishKey(key)) {
       if (typeof value === 'string' && parameters[key] !== value) {
         const previousMax = parameters.maxPurlin;
@@ -58,7 +59,7 @@ export function createParameterEditor(context: RuntimeContext, { currentDrawing,
       currentDrawing().setSection(key, section.name);
       scheduleBuild();
     }
-    return currentDrawing().active.members[key].section;
+    return currentDrawing().active.members[key]?.section ?? '';
   }
 
   function changeMaterialGrade(key: MaterialKey, value: string) {
@@ -106,6 +107,15 @@ export function createParameterEditor(context: RuntimeContext, { currentDrawing,
     scheduleBuild();
   }
 
+  function changeBraceTieBay(index: number, direction: number) {
+    const { bays } = getBuiltState().layout;
+    if (!Number.isInteger(index) || index < 0 || index >= bays.length || ![-1, 0, 1].includes(direction)) return;
+    const selected = bays.map((_, bay) => parameters.braceTieSpans[bay] ?? 0);
+    selected[index] = direction;
+    parameters.braceTieSpans = selected;
+    scheduleBuild();
+  }
+
   function changePurlinTieBay(index: number, enabled: boolean) {
     const selected = [...parameters.purlinTieSpans];
     selected[index] = Number(enabled);
@@ -115,6 +125,6 @@ export function createParameterEditor(context: RuntimeContext, { currentDrawing,
 
   return {
     changeParameter, changeSection, changeMaterialGrade, changePurlinCutLengths, resetPurlinCutLengths,
-    changePostTieMode, changePostTieBay, changeBeamTieBay, changePurlinTieBay,
+    changePostTieMode, changePostTieBay, changeBraceTieBay, changeBeamTieBay, changePurlinTieBay,
   };
 }

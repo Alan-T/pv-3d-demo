@@ -1,7 +1,7 @@
 import type { Matrix4, Vector3 } from 'three';
 
 export type ViewName = '3d' | 'side' | 'front' | 'top' | 'normal' | 'joint-elev' | 'joint-iso';
-export const TIE_JOINT_TYPES = ['postTie', 'beamTie', 'purlinTie'] as const;
+export const TIE_JOINT_TYPES = ['postTie', 'braceTie', 'beamTie', 'purlinTie'] as const;
 export type TieJointType = typeof TIE_JOINT_TYPES[number];
 type PlanarJointType = 'foot' | 'top' | 'btop' | 'clip' | 'mod' | 'side' | 'splice';
 export type JointType = PlanarJointType | TieJointType;

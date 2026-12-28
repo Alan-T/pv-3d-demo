@@ -39,7 +39,8 @@ export function postTieLengths(span: number, holeRise: number, slope: number) {
 
 export function calculatePostTies(parameters: ModelParameters, solution: Solution, layout: EWLayout) {
   const { zs: frameZPositions, ew } = layout;
-  return [false, true].map(rear => {
+  const rows = solution.singlePost ? [false] : [false, true];
+  return rows.map(rear => {
     const key = rear ? 'R' : 'F';
     const x = rear ? solution.xr : solution.xf;
     const post = rear ? solution.sections.postR : solution.sections.postF;

@@ -29,12 +29,12 @@ export const braceConnectorPlates = {
   double: parseBraceConnectorSpec(BRACE_CONNECTOR_SPECS[1]),
 };
 
-/** 带外斜撑时，按前后连接板安装处较宽的截面选板。分段取钢桩，连续柱取立柱。 */
-export function needsSplitBraceConnector(outer: boolean | number, frontWidth: number, rearWidth = frontWidth) {
-  return !!outer && Math.max(frontWidth, rearWidth) >= 140;
+/** 同一柱连接两根斜撑时，按安装处最宽的截面选板。分段取钢桩，连续柱取立柱。 */
+export function needsSplitBraceConnector(paired: boolean | number, frontWidth: number, rearWidth = frontWidth) {
+  return !!paired && Math.max(frontWidth, rearWidth) >= 140;
 }
 
 /** 分装时每侧使用一块单面板。 */
-export function getBraceConnectorPlate(outer: boolean | number, split: boolean, plates = braceConnectorPlates) {
-  return outer && !split ? plates.double : plates.single;
+export function getBraceConnectorPlate(paired: boolean | number, split: boolean, plates = braceConnectorPlates) {
+  return paired && !split ? plates.double : plates.single;
 }

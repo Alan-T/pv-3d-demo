@@ -15,7 +15,7 @@ defineEmits<{
 
 const displays: [keyof DesignerSnapshot['display'], string, string?][] = [
   ['dims', '尺寸标注'], ['buried', '埋地部分'], ['modules', '光伏组件'],
-  ['postTies', '立柱拉杆'], ['beamTies', '斜梁拉杆'], ['purlinTies', '檩条拉杆'],
+  ['postTies', '立柱拉杆'], ['braceTies', '斜撑拉杆'], ['beamTies', '斜梁拉杆'], ['purlinTies', '檩条拉杆'],
   ['shadows', '显示投影', '显示模型在地面和构件上的投影阴影'],
   ['bolts', '连接件', '螺栓、斜撑连接板、檩托、压块'], ['drawingColors', '按图纸配色'],
 ];
@@ -39,7 +39,7 @@ const displays: [keyof DesignerSnapshot['display'], string, string?][] = [
     <section>
       <h3>显示设置</h3>
       <div class="toggles">
-        <label v-for="[key, label, title] in displays" :key="key" :title="title">
+        <label v-for="[key, label, title] in displays" v-show="key !== 'braceTies' || snapshot.parameters.singlePost" :key="key" :title="title">
           <input type="checkbox" :data-k="key" :checked="snapshot.display[key]"
             @change="$emit('display', key, ($event.currentTarget as HTMLInputElement).checked)">{{ label }}
         </label>

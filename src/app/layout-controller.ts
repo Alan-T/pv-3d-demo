@@ -2,7 +2,7 @@ import type { CorrosivityCategory, PresetId, ProjectInfo, SharedParameters } fro
 import { PRESETS } from '../config/presets.ts';
 import { SURFACE_FINISH_BY_CORROSIVITY } from '../config/catalogs.ts';
 import { DrawingLayouts } from '../domain/layout-variants.ts';
-import { defaultTieTypes } from '../domain/model-parameters.ts';
+import { clearOuterBraceParameters, defaultTieTypes } from '../domain/model-parameters.ts';
 import { resolveMemberSections } from '../domain/specs/section-spec.ts';
 import type { RuntimeContext } from '../viewer/runtime-context.ts';
 
@@ -13,12 +13,9 @@ interface LayoutActions {
 }
 
 export function createLayoutController({ parameters, state }: RuntimeContext, { closeEdit, rebuild, publish }: LayoutActions) {
-  const projectTradeTerm = PRESETS[state.preset].tradeTerm;
-  const drawings = Object.fromEntries(Object.entries(PRESETS).map(([id, preset]) => {
-    const drawing = new DrawingLayouts(preset);
-    if (preset.tradeTerm !== projectTradeTerm) drawing.captureParameters({}, projectTradeTerm);
-    return [id, drawing] as const;
-  }));
+  const drawings = Object.fromEntries(
+    Object.entries(PRESETS).map(([id, preset]) => [id, new DrawingLayouts(preset)]),
+  ) as Record<PresetId, DrawingLayouts>;
   const currentDrawing = () => drawings[state.preset];
   const currentSections = () => resolveMemberSections(currentDrawing().active.members);
 
@@ -32,9 +29,15 @@ export function createLayoutController({ parameters, state }: RuntimeContext, { 
     parameters.purlinCutLengths = [...purlinCutLengths];
   }
 
+  function loadParameters() {
+    const next = currentDrawing().getModelParameters();
+    // 保持场景内的参数引用不变，同时清掉从双立柱图纸留下的外斜撑字段。
+    if (next.singlePost) clearOuterBraceParameters(parameters);
+    Object.assign(parameters, next);
+  }
+
   function loadActiveLayout() {
-    const drawing = currentDrawing();
-    Object.assign(parameters, drawing.getModelParameters());
+    loadParameters();
     rebuild(true);
   }
 
@@ -47,14 +50,11 @@ export function createLayoutController({ parameters, state }: RuntimeContext, { 
 
   function applyProjectConditions(tradeTerm: ProjectInfo['tradeTerm'], category?: CorrosivityCategory, productType?: ProjectInfo['productType']) {
     const changes: Partial<SharedParameters> = category ? { ...SURFACE_FINISH_BY_CORROSIVITY[category] } : {};
-    if (productType !== undefined) Object.assign(changes, defaultTieTypes(productType));
-    const active = currentDrawing();
-    const { maxPurlin, postTieEnabled, beamTieEnabled } = parameters;
-    for (const drawing of Object.values(drawings)) {
-      drawing.captureParameters(drawing === active ? { ...parameters, ...changes } : changes, tradeTerm);
-    }
-    Object.assign(parameters, active.getModelParameters());
-    if (parameters.maxPurlin !== maxPurlin || parameters.postTieEnabled !== postTieEnabled || parameters.beamTieEnabled !== beamTieEnabled) rebuild();
+    if (productType !== undefined) Object.assign(changes, defaultTieTypes(productType), { singlePost: productType === 111 });
+    const { maxPurlin } = parameters;
+    currentDrawing().captureParameters({ ...parameters, ...changes }, tradeTerm);
+    loadParameters();
+    if (productType !== undefined || parameters.maxPurlin !== maxPurlin) rebuild(productType !== undefined);
     else publish();
   }
 

@@ -10,6 +10,7 @@ import { PostTiePart } from './parts/post-tie.ts';
 import { BeamTiePart } from './parts/beam-tie.ts';
 import { BeamPart } from './parts/beam.ts';
 import { BracePart } from './parts/brace.ts';
+import { BraceTiePart } from './parts/brace-tie.ts';
 import { PurlinPart } from './parts/purlin.ts';
 import { ModulePart } from './parts/module.ts';
 import { ClampPart } from './parts/clamp.ts';
@@ -82,13 +83,17 @@ function createBracketGroups(ew: EWLayout['ew']) {
     purlinTies: new THREE.Group(),
     purlinTieHardware: new THREE.Group(),
     postTieHardware: new THREE.Group(),
+    braceTies: new THREE.Group(),
+    braceTieHardware: new THREE.Group(),
     beamTies: new THREE.Group(),
     beamTieHardware: new THREE.Group(),
     slope: new THREE.Group(), // 顺坡的檩条
     hwSlope: new THREE.Group(), // 顺坡的连接件：压块、组件螺栓
     postTies: new THREE.Group(), // 已按实际榀位计算的跨间拉杆，不再变换
   };
-  g.model.add(g.buried, g.modules, g.hw, g.slope, g.postTies, g.beamTies);
+  g.model.add(g.buried, g.modules, g.hw, g.slope, g.postTies, g.beamTies, g.braceTies);
+  g.braceTies.add(g.braceTieHardware);
+  g.braceTies.userData.slope = true;
   g.beamTies.add(g.beamTieHardware);
   g.beamTies.userData.slope = true;
   g.postTies.userData.slope = true;
@@ -103,16 +108,16 @@ function createBracketGroups(ew: EWLayout['ew']) {
 }
 
 /** 实例化立柱与内外斜撑构件。 */
-function createFrameParts(joints: MemberLayout['joints'], partOptions: PartOptions) {
+function createFrameParts(joints: MemberLayout['joints'], solution: Solution, partOptions: PartOptions) {
   const frontPost = new PostPart({ ...partOptions.post, joint: joints[0] });
-  const rearPost = new PostPart({ ...partOptions.post, joint: joints[1] });
-  const frontBrace = new BracePart({ ...partOptions.brace, node: joints[0] });
-  const rearBrace = new BracePart({ ...partOptions.brace, node: joints[1] });
-  const frontOuterBrace = joints[0].o
-    ? new BracePart({ ...partOptions.brace, node: joints[0].o })
+  const rearPost = solution.singlePost ? null : new PostPart({ ...partOptions.post, joint: joints[1] });
+  const frontBrace = new BracePart({ ...partOptions.brace, node: solution.braceMembers[0] });
+  const rearBrace = new BracePart({ ...partOptions.brace, node: solution.braceMembers[1] });
+  const frontOuterBrace = solution.outer
+    ? new BracePart({ ...partOptions.brace, node: solution.outer.members[0] })
     : null;
-  const rearOuterBrace = joints[1].o
-    ? new BracePart({ ...partOptions.brace, node: joints[1].o })
+  const rearOuterBrace = solution.outer
+    ? new BracePart({ ...partOptions.brace, node: solution.outer.members[1] })
     : null;
 
   return { frontPost, rearPost, frontBrace, rearBrace, frontOuterBrace, rearOuterBrace };
@@ -173,7 +178,7 @@ export function createBracket(parameters: ModelParameters, { sections, partOptio
   const S = solve(P, sections);
   const layout = createMemberLayout(P, S, layoutEW(P, sections), partOptions.braceConnector.plates);
   const parts = createBracketParts(layout, partOptions);
-  const frameParts = createFrameParts(layout.joints, partOptions);
+  const frameParts = createFrameParts(layout.joints, S, partOptions);
   const groups = createBracketGroups(layout.ew);
   const context: BuildContext = {
     P, S, layout, ...groups, zw: S.postWebZ,
@@ -182,7 +187,7 @@ export function createBracket(parameters: ModelParameters, { sections, partOptio
   };
 
   frameParts.frontPost.build(context);
-  frameParts.rearPost.build(context);
+  frameParts.rearPost?.build(context);
   parts.beam.build(context);
   frameParts.frontBrace.build(context);
   frameParts.rearBrace.build(context);
@@ -201,11 +206,17 @@ export function createBracket(parameters: ModelParameters, { sections, partOptio
 
   const { frontPostTie, rearPostTie, postTieBolts } =
     buildPostTies(context, groups, parts.boltPart, partOptions.postTie);
+  const tieBolts = parts.boltPart.collector();
+  const braceTie = new BraceTiePart(partOptions.braceTie);
+  for (const row of layout.braceTies) {
+    braceTie.build({ row, parent: groups.braceTies, bolts: tieBolts, warnings: layout.warn });
+  }
+  const braceTieBolts = tieBolts.flush(groups.braceTieHardware, groups.braceTieHardware).m12;
   const beamTie = new BeamTiePart(partOptions.beamTie);
   const beamTieEnds = beamTie.build(context, groups.beamTies, groups.beamTieHardware);
-  const counts = { clip, clamps, postTieBolts, beamTieEnds, ...bolts, m12: bolts.m12 + postTieBolts };
+  const counts = { clip, clamps, postTieBolts, braceTieBolts, beamTieEnds, ...bolts, m12: bolts.m12 + postTieBolts + braceTieBolts };
   const builtLayout: typeof layout & { counts: typeof counts; jointSpecs?: JointSpecs } =
     Object.assign(layout, { counts });
-  const instances = { ...frameParts, purlinTie, frontPostTie, rearPostTie, beamTie };
+  const instances = { ...frameParts, purlinTie, frontPostTie, rearPostTie, braceTie, beamTie };
   return { model: groups.model, groups, solution: S, layout: builtLayout, instances };
 }

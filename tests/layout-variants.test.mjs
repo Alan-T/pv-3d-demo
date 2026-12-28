@@ -20,8 +20,12 @@ test('图纸顶层的项目资料供表单独立编辑，初始化和重置模�
     const drawing = new DrawingLayouts(preset);
     drawing.reset();
     const initial = getPresetParameters(preset), restored = drawing.getModelParameters();
-    assert.equal(initial.maxPurlin, 5700);
-    assert.equal(restored.maxPurlin, 5700);
+    const single = preset === PRESETS.C;
+    assert.equal(preset.tradeTerm, single ? 'FOB' : 'DDP');
+    for (const parameters of [initial, restored]) {
+      assert.equal(parameters.maxPurlin, single ? 9000 : 5700);
+      assert.equal(parameters.singlePost, single);
+    }
     for (const [key, value] of Object.entries(projectInfo)) {
       assert.ok(Object.hasOwn(preset, key), key);
       assert.equal(value, preset[key], key);
@@ -37,6 +41,7 @@ test('图纸各自保留排布列表；组件尺寸和倾角共享，东西向�
   const a = new DrawingLayouts(PRESETS.A), b = new DrawingLayouts(PRESETS.B);
   assert.deepEqual(a.layouts.map(item => item.cols), [26, 13]);
   assert.deepEqual(b.layouts.map(item => item.cols), [27, 14]);
+  assert.deepEqual(new DrawingLayouts(PRESETS.C).layouts.map(item => item.cols), [29]);
 
   const p = a.getModelParameters();
   Object.assign(p, { cols: 24, pitch: 3200, tilt: 18, modW: 1250, purlinTies: 'custom', purlinTieSpans: [1, 0] });
@@ -70,11 +75,45 @@ test('切换到 PHC 双立柱默认启用斜梁拉杆，手动多选后修改交
   controller.applyProjectConditions('FOB');
   assert.deepEqual(enabled(), [true, true]);
   controller.applyPreset('B');
-  assert.deepEqual(enabled(), [false, true]);
+  assert.deepEqual(parameters, getPresetParameters(PRESETS.B));
   controller.applyProjectConditions('FOB', undefined, 111);
   assert.deepEqual(enabled(), [false, false]);
+  assert.equal(parameters.braceTieEnabled, true);
+  assert.equal(parameters.singlePost, true);
   controller.applyProjectConditions('FOB', undefined, 112);
   assert.deepEqual(enabled(), [true, false]);
+  assert.equal(parameters.braceTieEnabled, false);
+  assert.equal(parameters.singlePost, false);
+  controller.applyPreset('A');
+  assert.deepEqual(enabled(), [true, true]);
+});
+
+test('交易方式和腐蚀等级只联动当前图纸，重置图纸二保留图纸一和图纸三的修改', () => {
+  const parameters = getPresetParameters(PRESETS.A);
+  const controller = createLayoutController({ parameters, state: { preset: 'A' } }, {
+    closeEdit() {}, rebuild() {}, publish() {},
+  });
+  controller.applyProjectConditions('FOB', 'C1');
+  assert.deepEqual([parameters.maxPurlin, parameters.otherFinish], [9000, '10275']);
+  const a = structuredClone(parameters);
+  controller.applyPreset('B');
+  assert.deepEqual(parameters, getPresetParameters(PRESETS.B));
+  controller.applyProjectConditions('CIF', 'C5');
+  assert.deepEqual([parameters.maxPurlin, parameters.otherFinish], [9000, '10450']);
+  const b = structuredClone(parameters);
+  controller.applyPreset('C');
+  assert.deepEqual(parameters, getPresetParameters(PRESETS.C));
+  controller.applyProjectConditions('DDP', 'C3');
+  assert.deepEqual([parameters.maxPurlin, parameters.otherFinish], [5700, '10275']);
+  const c = structuredClone(parameters);
+  controller.applyPreset('B');
+  assert.deepEqual(parameters, b);
+  controller.resetPreset();
+  assert.deepEqual(parameters, getPresetParameters(PRESETS.B));
+  controller.applyPreset('A');
+  assert.deepEqual(parameters, a);
+  controller.applyPreset('C');
+  assert.deepEqual(parameters, c);
 });
 
 test('斜梁拉杆仅使用 M10 实心圆钢，立柱和檩条拉杆仍使用型钢库', () => {
@@ -127,10 +166,12 @@ test('复制排布独立保留自定义段长，重置后恢复各模板排布�
     const lengths = [5650, 3950, 4000];
     drawing.captureParameters({ purlinCutMode: 'custom', purlinCutLengths: lengths });
     assert.deepEqual(first.purlinCutLengths, lengths);
-    drawing.select(second.id);
-    assert.equal(drawing.getModelParameters().purlinCutMode, 'auto');
-    assert.deepEqual(drawing.getModelParameters().purlinCutLengths, []);
-    drawing.select(first.id);
+    if (second) {
+      drawing.select(second.id);
+      assert.equal(drawing.getModelParameters().purlinCutMode, 'auto');
+      assert.deepEqual(drawing.getModelParameters().purlinCutLengths, []);
+      drawing.select(first.id);
+    }
     drawing.add();
     assert.equal(drawing.active.purlinCutMode, 'custom');
     assert.deepEqual(drawing.active.purlinCutLengths, lengths);
@@ -144,13 +185,15 @@ test('复制排布独立保留自定义段长，重置后恢复各模板排布�
 const singlePlate = '160*120*5.75', doublePlate = '280*120*5.75';
 const accessoryKeys = ['purlinClip', 'purlinConnector', 'braceConnector'];
 
-test('所有预设排布分别保存 13 种大件和 3 种小件的规格、材质，斜撑连接件保存单块板尺寸', () => {
-  for (const [preset, spec] of [[PRESETS.A, singlePlate], [PRESETS.B, doublePlate]]) {
+test('预设按柱数保存大件和 3 种小件的规格、材质，斜撑连接件保存单块板尺寸', () => {
+  for (const [preset, spec] of [[PRESETS.A, singlePlate], [PRESETS.B, doublePlate], [PRESETS.C, singlePlate]]) {
+    const single = preset === PRESETS.C;
+    const keys = Object.keys(SECTION_LABEL).filter(key => !single || !['postR', 'pileR', 'braceOF', 'braceOR'].includes(key)).sort();
     for (const layout of [...preset.layouts, ...new DrawingLayouts(preset).layouts]) {
       assert.ok(!Object.hasOwn(layout, 'sections'));
       assert.ok(!Object.hasOwn(layout, 'materials'));
-      assert.equal(Object.keys(layout.members).length, 13);
-      assert.deepEqual(Object.keys(layout.members).sort(), Object.keys(SECTION_LABEL).sort());
+      assert.equal(Object.keys(layout.members).length, single ? 10 : 14);
+      assert.deepEqual(Object.keys(layout.members).sort(), keys);
       assert.deepEqual(Object.keys(layout.accessories).sort(), [...accessoryKeys].sort());
       for (const member of [...Object.values(layout.members), ...Object.values(layout.accessories)]) {
         assert.ok(member.section);
@@ -159,8 +202,10 @@ test('所有预设排布分别保存 13 种大件和 3 种小件的规格、材�
       assert.equal(layout.accessories.braceConnector.section, spec);
       for (const key of accessoryKeys) assert.equal(layout.accessories[key].material, 'Q235B');
       assert.equal(layout.members.beamTie.section, 'M10');
-      for (const key of Object.keys(SECTION_LABEL)) {
-        assert.equal(layout.members[key].material, key === 'beamTie' ? 'Q235B' : 'S420GD');
+      assert.equal(layout.members.braceTie.section, 'C50*30*10*1.6');
+      for (const key of keys) {
+        const singlePost = single && (key === 'postF' || key === 'pileF');
+        assert.equal(layout.members[key].material, singlePost ? 'Q420' : key === 'beamTie' ? 'Q235B' : 'S420GD');
       }
       assert.ok(!Object.hasOwn(layout, 'purlinClip'));
       assert.ok(!Object.hasOwn(layout, 'purlinConnector'));
@@ -340,7 +385,7 @@ test('双面板的模型与标注读取独立规格，宽柱分装仍使用两�
     // 柱宽 140 时两块单面板的背边相接，总宽为两块板宽之和。
     [140, [320, 120, 5.75], '单面 160×120×5.75（每柱两块）'],
   ]) {
-    const connection = braceConnection({ x: 0, y: 0, side: 1, outer: true, postWidth,
+    const connection = braceConnection({ x: 0, y: 0, side: 1, paired: true, postWidth,
       boltOffset: BRACE_JOINT.boltU, singleBack: BRACE_JOINT.singleBack, rise: BRACE_JOINT.rise });
     const joint = exampleJoint(connection, plates);
     const plate = connector.geometryFor(joint);
@@ -359,7 +404,7 @@ test('斜撑连接件实际孔形：单面和分装为 14×26，双面为 14×25
     track(geometry) { t.after(() => geometry.dispose()); return geometry; },
   });
   for (const [outer, postWidth, length, count] of [[false, 90, 26, 3], [true, 90, 25, 4], [true, 140, 26, 6]]) {
-    const joint = exampleJoint(braceConnection({ x: 0, y: 0, side: 1, outer, postWidth }));
+    const joint = exampleJoint(braceConnection({ x: 0, y: 0, side: 1, paired: outer, postWidth }));
     const mesh = new THREE.Mesh(connector.geometryFor(joint), material);
     assert.equal(joint.mounts.length, count);
     for (const { x, y } of joint.mounts) {
@@ -576,7 +621,8 @@ test('重置恢复被删除的模板排布、原始顺序和套数，并选中�
   const emptyAccessories = { purlinClip: '', purlinConnector: '' };
   const expectedFirst = {
     ...emptyAccessories, tilt: 25, maxPurlin: 9000, pilePostSegmented: false, cols: 29, pitch: 2500, offset: 11,
-    braceTieEnabled: false, postTieEnabled: true, beamTieEnabled: false,
+    singlePost: false, braceTieEnabled: false, postTieEnabled: true, beamTieEnabled: false,
+    braceTies: 'ends', braceTieSpans: [],
     beamTies: 'ends', beamTieSpans: [],
   };
   assert.deepEqual(getPresetParameters(preset), expectedFirst);

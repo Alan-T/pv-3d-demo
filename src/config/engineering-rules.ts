@@ -6,6 +6,8 @@ export const FIX = {
   },
   beamEndOffsets: { low: 135, high: 85 }, // 首末孔到梁端的基础距离（沿梁）；长度取整余量再平分两端
   braceEdge: 35, // 沿斜撑轴线，首末孔中心到各自端头的距离（mm）
+  braceTieInset: 200, // 沿斜撑量取的拉杆孔端距
+  braceTieEdge: 135, // 斜撑拉杆两端的基础余量
   beamTieInset: 400, // 沿斜梁量取，斜梁拉杆安装孔距各自梁端（mm）
   postTieEdge: 135, // 立柱拉杆端孔中心到杆端的基础距离（mm），前后排共用
   purlinTieEdge: 85, // 檩条拉杆首末孔中心到各自杆端的基础距离（mm）
@@ -16,11 +18,17 @@ export const FIX = {
   purlinExt: { bolt: 50, clamp: 100 },
 };
 
+/** 当前图纸首次切换柱型时的斜撑默认值，端距单位 mm。 */
+export const BRACE_SWITCH_DEFAULTS = {
+  single: { braceTopF: 400, braceTopR: 400 },
+  dual: { braceTopF: 1650, braceTopR: 1650, outer: 0, braceOutF: 400, braceOutR: 400 },
+} as const;
+
 /** 框架断面求解。长度与告警阈值为 mm，端悬挑系数为比例。 */
 export const SOLVE_RULES = {
   beamLengthStep: 10,
   braceTopMinSpacing: 150,
-  outerBracePostClearance: 100,
+  bracePostClearance: 100,
   warnings: {
     minBeamOverhang: 150,
     suggestOuterBraceOverhang: 1000,

@@ -22,6 +22,7 @@ defineEmits<{
   'reset-purlin-cut': [done: (result: ReturnType<Designer['resetPurlinCutLengths']>) => void];
   'post-mode': Parameters<Designer['changePostTieMode']>;
   'post-bay': Parameters<Designer['changePostTieBay']>;
+  'brace-bay': Parameters<Designer['changeBraceTieBay']>;
   'beam-bay': Parameters<Designer['changeBeamTieBay']>;
   'purlin-bay': Parameters<Designer['changePurlinTieBay']>;
   display: Parameters<Designer['changeDisplay']>;
@@ -53,7 +54,7 @@ const currentLayout = computed(() => props.snapshot.layouts.find(layout => layou
 
       <div v-show="activeTab === 'parameters'" id="panel-page-parameters" class="panel-page" role="tabpanel"
         aria-labelledby="panel-tab-parameters" tabindex="0">
-        <design-parameters-tab :parameters="snapshot.parameters" :product-type="projectInfo.productType" :ready="ready"
+        <design-parameters-tab :parameters="snapshot.parameters" :ready="ready"
           @parameter="(...args) => $emit('parameter', ...args)">
           <layout-section-controls :snapshot="snapshot" :current-layout="currentLayout" :ready="ready"
             @parameter="(...args) => $emit('parameter', ...args)"
@@ -62,6 +63,7 @@ const currentLayout = computed(() => props.snapshot.layouts.find(layout => layou
             @reset-purlin-cut="(...args) => $emit('reset-purlin-cut', ...args)"
             @post-mode="(...args) => $emit('post-mode', ...args)"
             @post-bay="(...args) => $emit('post-bay', ...args)"
+            @brace-bay="(...args) => $emit('brace-bay', ...args)"
             @beam-bay="(...args) => $emit('beam-bay', ...args)"
             @purlin-bay="(...args) => $emit('purlin-bay', ...args)" />
         </design-parameters-tab>

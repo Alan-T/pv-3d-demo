@@ -77,28 +77,31 @@ function buildFootPlanarJointSpec(sideIndex: number, helpers: JointBuildHelpers)
   }
 
   if (joint.o) {
-    // 双面连接板：立柱两侧都有斜撑，文字放到外斜撑一侧、连接板下面
-    const outerJoint = joint.o;
+    // 同一立柱两侧的斜撑共用一个节点。单立柱的第二根是后斜撑。
+    const opposite = joint.o;
+    const firstBraceLabel = helpers.solution.singlePost ? '前斜撑' : '斜撑';
+    const secondBraceLabel = helpers.solution.singlePost ? '后斜撑' : '外斜撑';
     const plateBottomY = joint.yc - joint.hh;
-    const anchorX = joint.xc - joint.side * (joint.extent + 60);
-    const outerPlateX = postBolts.at(-1)!.x;
-    const labelY = (k: number) => plateBottomY - 50 - 48 * k;
+    const anchorX = joint.xc - joint.side * (joint.extent + (helpers.solution.singlePost ? 180 : 60));
+    const oppositePlateX = postBolts.at(-1)!.x;
+    const labelTop = helpers.solution.singlePost ? joint.yc + (splice ? 185 : 140) : plateBottomY - 50;
+    const labelY = (k: number) => labelTop - 48 * k;
     return withPileLeaders({
       labelSide: -joint.side,
       anchorX,
       leaders: [
-        [outerJoint.Q.x + outerJoint.ax * 170, outerJoint.Q.y + outerJoint.ay * 170, labelY(0), `外斜撑 ${outerJoint.section.name}`],
-        [joint.Q.x + joint.ax * 170, joint.Q.y + joint.ay * 170, labelY(1), `斜撑 ${brace.name}`],
+        [opposite.Q.x + opposite.ax * 170, opposite.Q.y + opposite.ay * 170, labelY(0), `${secondBraceLabel} ${opposite.section.name}`],
+        [joint.Q.x + joint.ax * 170, joint.Q.y + joint.ay * 170, labelY(1), `${firstBraceLabel} ${brace.name}`],
         [joint.xc, joint.yTop + 45, labelY(2), `立柱 ${post.name}`],
         [upperPostBolt.x, upperPostBolt.y, labelY(3), boltLabel],
-        [outerPlateX - joint.side * 30, joint.yc - 25, labelY(4), `${joint.split ? '两侧单面斜撑连接板' : '双面斜撑连接板'} ${joint.spec}`],
-        [outerJoint.Q.x, outerJoint.Q.y, labelY(5), `斜撑孔，孔心到斜撑端头 ${outerJoint.edge}`],
+        [oppositePlateX - joint.side * 30, joint.yc - 25, labelY(4), `${joint.split ? '两侧单面斜撑连接板' : '双面斜撑连接板'} ${joint.spec}`],
+        [opposite.Q.x, opposite.Q.y, labelY(5), `斜撑孔，孔心到斜撑端头 ${opposite.edge}`],
         [lowerPostBolt.x, lowerPostBolt.y, labelY(6), '两面平垫，螺母侧弹垫；长圆孔'],
       ],
       lines: [
         [joint.xc, plateBottomY - 70, joint.xc, joint.yTop + 130],
         [joint.E.x - joint.ax * 40, joint.E.y - joint.ay * 40, joint.Q.x + joint.ax * 260, joint.Q.y + joint.ay * 260],
-        [outerJoint.E.x - outerJoint.ax * 40, outerJoint.E.y - outerJoint.ay * 40, outerJoint.Q.x + outerJoint.ax * 260, outerJoint.Q.y + outerJoint.ay * 260],
+        [opposite.E.x - opposite.ax * 40, opposite.E.y - opposite.ay * 40, opposite.Q.x + opposite.ax * 260, opposite.Q.y + opposite.ay * 260],
       ],
       bounds,
     });
@@ -153,9 +156,11 @@ function buildTopPlanarJointSpec(sideIndex: number, helpers: JointBuildHelpers):
 
 function buildBraceTopPlanarJointSpec(sideIndex: number, helpers: JointBuildHelpers): PlanarDetail {
   const { solution, layout, postWebZ, offsetAlongBeam, beamHeightAt, segment } = helpers;
-  const joint = layout.joints[sideIndex];
+  // 斜撑上端按前后两根构件定位，单立柱只有一个柱脚节点。
+  const joint = solution.braceMembers[sideIndex];
   const { section: brace, T: braceTop, end } = joint;
-  const labelSide = joint.side;
+  const labelSide = solution.singlePost ? (sideIndex ? 1 : -1) : layout.joints[sideIndex].side;
+  const braceLabel = solution.singlePost ? (sideIndex ? '后斜撑' : '前斜撑') : '斜撑';
   const anchorX = braceTop.x + labelSide * 260;
   const firstLabelY = beamHeightAt(braceTop, anchorX, -solution.hBeamTop) - 45;
   const beamPoint = offsetAlongBeam(braceTop, labelSide * 170, 0);
@@ -167,7 +172,7 @@ function buildBraceTopPlanarJointSpec(sideIndex: number, helpers: JointBuildHelp
       [beamPoint.x, beamPoint.y, firstLabelY, `斜梁 ${solution.sections.beam.name}`],
       [end.x, end.y, firstLabelY - 65, `斜撑端头平切，孔心到端头 ${joint.edge}`],
       [braceTop.x, braceTop.y, firstLabelY - 130, `${fastenerLabel('btop')} 外六角螺栓（平垫 + 弹垫）`],
-      [braceTop.x - joint.ax * 230, braceTop.y - joint.ay * 230, firstLabelY - 195, `斜撑 ${brace.name}`],
+      [braceTop.x - joint.ax * 230, braceTop.y - joint.ay * 230, firstLabelY - 195, `${braceLabel} ${brace.name}`],
     ],
     lines: [
       segment(offsetAlongBeam(braceTop, -340, 0), offsetAlongBeam(braceTop, 340, 0)),
@@ -345,8 +350,14 @@ export function buildJointSpecs(parameters: ModelParameters, solution: Solution,
   const frame = ewMatrix(layout.ew, eastFrameZ);
   const purlin = ewMatrix(layout.ew);
   for (const sideIndex of [0, 1]) {
-    specs.foot.push(planarSpec(buildFootPlanarJointSpec(sideIndex, helpers), frame, labelPlaneZ));
-    specs.top.push(planarSpec(buildTopPlanarJointSpec(sideIndex, helpers), frame, labelPlaneZ));
+    if (solution.singlePost && sideIndex === 1) {
+      // 从其它节点切换过来时可能保留后侧选择，柱顶、柱脚都指向同一根柱。
+      specs.foot.push(specs.foot[0]);
+      specs.top.push(specs.top[0]);
+    } else {
+      specs.foot.push(planarSpec(buildFootPlanarJointSpec(sideIndex, helpers), frame, labelPlaneZ));
+      specs.top.push(planarSpec(buildTopPlanarJointSpec(sideIndex, helpers), frame, labelPlaneZ));
+    }
     specs.btop.push(planarSpec(buildBraceTopPlanarJointSpec(sideIndex, helpers), frame, labelPlaneZ));
     specs.clip.push(planarSpec(buildClipPlanarJointSpec(sideIndex, helpers), frame, labelPlaneZ));
     specs.mod.push(planarSpec(buildModPlanarJointSpec(sideIndex, helpers), purlin, labelPlaneZ));

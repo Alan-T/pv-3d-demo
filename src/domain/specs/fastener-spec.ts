@@ -76,6 +76,7 @@ export const JOINT_FASTENER_RULES = {
   pilePostSide: standardM12,
   btop: standardM12,
   postTie: standardM12,
+  braceTie: standardM12,
   purlinTie: { ...standardM12, group: 'purlinTie' },
   splice: { ...standardM12, group: 'slope' },
   clip: standardM12,

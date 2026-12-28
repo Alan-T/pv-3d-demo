@@ -43,7 +43,7 @@ const projectSelect = useEditableSelects<TextKey | SurfaceFinishKey>('project',
   (key, value) => {
     if (isSurfaceFinishKey(key)) emit('parameter', key, value);
     else emit('update:modelValue', { ...props.modelValue, [key]: value });
-  }, key => isSurfaceFinishKey(key) ? props.preset : undefined);
+  }, () => props.preset);
 
 function labeledChoices(values: string[]) {
   return values.map(value => ({ value, label: value }));
@@ -53,10 +53,10 @@ const fields: Field[] = [
   { key: 'number', label: '项目编号' },
   { key: 'version', label: '版本' },
   { key: 'name', label: '项目名称' },
-  { key: 'customer', label: '客户', options: ['0'] },
+  { key: 'customer', label: '客户', options: ['0', '中国能建 CEEC'] },
   { key: 'productType', label: '产品类型', options: PRODUCT_TYPES, fixedOptions: true },
   { key: 'tradeTerm', label: '交易方式', options: TRADE_TERMS, fixedOptions: true },
-  { key: 'country', label: '国家', options: ['Romania'] },
+  { key: 'country', label: '国家', options: ['Romania', 'Oman'] },
   { key: 'longitude', label: '经度', type: 'number', min: -180, max: 180, unit: '°' },
   { key: 'latitude', label: '纬度', type: 'number', min: -90, max: 90, unit: '°' },
 ];
@@ -169,7 +169,7 @@ function changeField(field: Field, input: HTMLInputElement) {
           @commit="changeField(field, $event)" />
         <span v-if="field.unit" class="project-unit">{{ field.unit }}</span>
       </div>
-      <parameter-field v-if="field.key === 'slopeNS' && parameters.slopeNS !== 0" class="slope-option"
+      <parameter-field v-if="field.key === 'slopeNS' && parameters.slopeNS !== 0 && !parameters.singlePost" class="slope-option"
         :definition="alongSlopeField" :parameters="parameters" :disabled="disabled"
         @change="(_, value, input) => emit('parameter', 'alongSlope', value, input)" />
     </div>

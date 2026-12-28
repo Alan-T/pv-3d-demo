@@ -1,12 +1,18 @@
 <script setup lang="ts">
 import { fastenerLabel } from '../domain/specs/fastener-spec.ts';
 import { FIX } from '../config/engineering-rules.ts';
+defineProps<{ singlePost: boolean }>();
 </script>
 
 <template>
   <section class="notes">
     <h3>按图推算的尺寸</h3>
-    <ul>
+    <ul v-if="singlePost">
+      <li><b>立柱</b>位于斜梁中点，柱顶高出安装孔中心 {{ FIX.postTopHole }} mm。未分段时，立柱总长为露出高度加埋深。</li>
+      <li><b>前后斜撑</b>共用一个连接高度，分别向斜梁低端和高端展开。斜撑长度为两孔中心距加两端各 {{ FIX.braceEdge }} mm。</li>
+      <li><b>斜撑拉杆</b>按前后斜撑分别计算。斜撑两端各扣除 {{ FIX.braceTieInset }} mm 后，与榀距计算对角线，取整到 10 mm，再加两端各 {{ FIX.braceTieEdge }} mm。</li>
+    </ul>
+    <ul v-else>
       <li><b>斜梁长度规则</b>：首末组件安装孔间距 + 下端 135 + 上端 85，均沿斜梁方向量取，再按 Math.ceil(ret / 10) * 10 向上取整，余量平均分到两端。默认图纸一：4024 → 4030；默认图纸二：6424 → 6430。</li>
       <li><b>立柱位置</b>：前后立柱间距中点与斜梁中点水平位置一致，两端悬挑 =（斜梁长度 − 立柱间距 ÷ cos倾角）÷ 2。</li>
       <li><b>柱顶</b>：立柱连接孔位于立柱中心线与斜梁腹板中心线的交点，柱顶水平切，位于孔心上方 {{ FIX.postTopHole }} mm。立柱总长为柱顶到柱底的竖直距离。</li>

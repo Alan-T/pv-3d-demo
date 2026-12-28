@@ -15,7 +15,7 @@ defineProps<{ snapshot: DesignerSnapshot; layoutLabel: string }>();
       </dl>
     </section>
 
-    <section>
+    <section v-if="snapshot.report?.checks.length">
       <h3>与图纸核对 <small>（图纸值对应所选方案的默认参数）</small></h3>
       <table id="check">
         <thead><tr><th>项目</th><th>图纸</th><th>模型</th><th>差</th></tr></thead>
@@ -27,6 +27,6 @@ defineProps<{ snapshot: DesignerSnapshot; layoutLabel: string }>();
         </tbody>
       </table>
     </section>
-    <design-notes />
+    <design-notes :single-post="snapshot.parameters.singlePost" />
   </div>
 </template>

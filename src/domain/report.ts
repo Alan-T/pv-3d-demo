@@ -5,6 +5,7 @@ import { PURLIN_CUT_RULES, TIE_RULES } from '../config/engineering-rules.ts';
 import { fastenerLabel, JOINT_FASTENER_RULES } from './specs/fastener-spec.ts';
 import type { EWLayout, Solution } from './solve.ts';
 import type { PostTieRow } from './post-tie-layout.ts';
+import type { BraceTieRow } from './brace-tie-layout.ts';
 import type { BeamTies } from './beam-tie-layout.ts';
 import type { PurlinTies } from './purlin-tie-layout.ts';
 import type { ClampSpec } from './specs/clamp-spec.ts';
@@ -12,6 +13,7 @@ import type { ClampSpec } from './specs/clamp-spec.ts';
 type ReportLayout = EWLayout & {
   clampSpec: ClampSpec | null;
   postTies: PostTieRow[];
+  braceTies: BraceTieRow[];
   beamTies: BeamTies;
   purlinTies: PurlinTies;
   joints: { plateCount: number; specLabel: string }[];
@@ -24,6 +26,7 @@ type ReportLayout = EWLayout & {
     m8: number;
     m8c: number;
     postTieBolts: number;
+    braceTieBolts: number;
     beamTieEnds: number;
     purlinTieBolts: number;
     spliceBolts: number;
@@ -41,20 +44,21 @@ function kgPerM(sec: Section | RoundBarSection) {
 
 function computeSteelWeightKg(solution: Solution, layout: ReportLayout) {
   const { sections, outer, postSplices } = solution;
-  const pileSteel = postSplices ? Object.values(postSplices)
-    .reduce((sum, splice) => sum + splice.pileLength * kgPerM(splice.pileSection), 0) : 0;
+  const piles = !postSplices ? [] : solution.singlePost ? [postSplices.front] : [postSplices.front, postSplices.rear];
+  const pileSteel = piles.reduce((sum, splice) => sum + splice.pileLength * kgPerM(splice.pileSection), 0);
   const frameSteel =
     pileSteel + solution.lenF * kgPerM(sections.postF) +
-    solution.lenR * kgPerM(sections.postR) +
+    (solution.singlePost ? 0 : solution.lenR * kgPerM(sections.postR)) +
     solution.beamLen * kgPerM(sections.beam) +
     solution.braceF * kgPerM(sections.braceF) +
     solution.braceR * kgPerM(sections.braceR) +
-    (outer ? outer.braceOF * kgPerM(sections.braceOF) + outer.braceOR * kgPerM(sections.braceOR) : 0);
+    (outer ? outer.members.reduce((sum, member) => sum + member.len * kgPerM(member.section), 0) : 0);
 
   return (
     (layout.frames * frameSteel) / 1000 +
     (solution.purlins.length * layout.purlinLen * kgPerM(sections.purlin)) / 1000 +
     layout.postTies.flatMap((row) => row.rods).reduce((sum, rod) => sum + (rod.length * kgPerM(sections.postTie)) / 1000, 0) +
+    layout.braceTies.flatMap(row => row.rods).reduce((sum, rod) => sum + rod.length * kgPerM(sections.braceTie) / 1000, 0) +
     layout.beamTies.rods.reduce((sum, rod) => sum + rod.length * kgPerM(sections.beamTie) / 1000, 0) +
     (layout.purlinTies.count * layout.purlinTies.length * kgPerM(sections.purlinTie)) / 1000
   );
@@ -62,16 +66,24 @@ function computeSteelWeightKg(solution: Solution, layout: ReportLayout) {
 
 /** 与所选图纸核对；模型里没有的项（比如关掉外斜撑）显示 “—”。 */
 function buildPresetChecks(solution: Solution, layout: ReportLayout, benchmark: PresetBenchmark) {
+  if (solution.singlePost !== (benchmark.rearPostLength === undefined)) return [];
+  const front = solution.singlePost ? '' : '前';
   const raw: [string, number, number][] = [
     ['斜梁长度', benchmark.beamLength, solution.beamLen],
     ['斜梁上端悬挑', benchmark.beamOverhang, solution.ovh],
-    ['前柱露出地面', benchmark.frontPostHeight, solution.topF],
-    [benchmark.rearPostHeightLabel, benchmark.rearPostHeight, solution.topR],
-    [solution.postSplices ? '前桩底至柱顶' : '前柱总长', benchmark.frontPostLength, solution.postSplices ? solution.topF - solution.botF : solution.lenF],
-    [solution.postSplices ? '后桩底至柱顶' : '后柱总长', benchmark.rearPostLength, solution.postSplices ? solution.topR - solution.botR : solution.lenR],
+    [solution.singlePost ? '立柱露出地面' : '前柱露出地面', benchmark.frontPostHeight, solution.topF],
+    [solution.postSplices ? front + '桩底至柱顶' : (front || '立') + '柱总长', benchmark.frontPostLength, solution.topF - solution.botF],
+  ];
+  if (benchmark.rearPostHeight !== undefined && benchmark.rearPostLength !== undefined) {
+    raw.push(
+      [benchmark.rearPostHeightLabel ?? '后柱顶高', benchmark.rearPostHeight, solution.topR],
+      [solution.postSplices ? '后桩底至柱顶' : '后柱总长', benchmark.rearPostLength, solution.topR - solution.botR],
+    );
+  }
+  raw.push(
     ['前斜撑', benchmark.frontBrace, solution.braceF],
     ['后斜撑', benchmark.rearBrace, solution.braceR],
-  ];
+  );
   if (benchmark.frontOuterBrace !== undefined) raw.push(['前外斜撑', benchmark.frontOuterBrace, solution.outer?.braceOF ?? NaN]);
   if (benchmark.rearOuterBrace !== undefined) raw.push(['后外斜撑', benchmark.rearOuterBrace, solution.outer?.braceOR ?? NaN]);
   raw.push(
@@ -123,9 +135,10 @@ function postRows(solution: Solution, frames: number): ReportRow[] {
   if (solution.postSplices) {
     const rows: ReportRow[] = [];
     for (const [side, postSection, splice] of [
-      ['前', solution.sections.postF, solution.postSplices.front],
+      [solution.singlePost ? '' : '前', solution.sections.postF, solution.postSplices.front],
       ['后', solution.sections.postR, solution.postSplices.rear],
     ] as const) {
+      if (side === '后' && solution.singlePost) continue;
       rows.push(
         [side + '立柱', `${postSection.name} · ${Math.round(splice.postLength)} mm × ${frames}`],
         [side + '钢桩', `${splice.pileSection.name} · ${Math.round(splice.pileLength)} mm × ${frames}`],
@@ -133,10 +146,11 @@ function postRows(solution: Solution, frames: number): ReportRow[] {
     }
     return rows;
   }
-  return [
-    ['前柱 总长（露出）', `${Math.round(solution.lenF)}（${Math.round(solution.topF)}）× ${frames}`],
-    ['后柱 总长（顶高）', `${Math.round(solution.lenR)}（${Math.round(solution.topR)}）× ${frames}`],
+  const rows: ReportRow[] = [
+    [solution.singlePost ? '立柱 总长（露出）' : '前柱 总长（露出）', `${Math.round(solution.lenF)}（${Math.round(solution.topF)}）× ${frames}`],
   ];
+  if (!solution.singlePost) rows.push(['后柱 总长（顶高）', `${Math.round(solution.lenR)}（${Math.round(solution.topR)}）× ${frames}`]);
+  return rows;
 }
 
 function frameMemberRows(solution: Solution, layout: ReportLayout): ReportRow[] {
@@ -146,8 +160,14 @@ function frameMemberRows(solution: Solution, layout: ReportLayout): ReportRow[] 
     ['斜梁', `${Math.round(solution.beamLen)} × ${frames}（两端悬挑 ${Math.round(solution.ovh)}）`],
     ...postRows(solution, frames),
     ['前 / 后斜撑', `${Math.round(solution.braceF)} / ${Math.round(solution.braceR)} × ${frames}`],
-    ...layout.postTies.map(row => tieRow(row.rear ? '后排立柱拉杆' : '前排立柱拉杆', row.rods)),
   ];
+  for (const row of layout.braceTies) {
+    if (row.rods.length) rows.push(tieRow(row.rear ? '后斜撑拉杆' : '前斜撑拉杆', row.rods));
+  }
+  for (const row of layout.postTies) {
+    if (solution.singlePost && !row.rods.length) continue;
+    rows.push(tieRow(solution.singlePost ? '立柱拉杆' : row.rear ? '后排立柱拉杆' : '前排立柱拉杆', row.rods));
+  }
   if (layout.beamTies.count) {
     rows.push(tieRow(`斜梁拉杆（${solution.sections.beamTie.name}）`, layout.beamTies.rods));
   }
@@ -163,9 +183,10 @@ function hardwareRows(parameters: ModelParameters, layout: ReportLayout, rodDiam
     ['檩托', `${counts.clip} 个（${layout.purlinClip.name}）`],
     [`${fastenerLabel('top')} 立柱连接螺栓`, `${counts.m16} 套`],
     [`M${JOINT_FASTENER_RULES.foot.diameter} 螺栓`, `${counts.m12} 套`],
-    [`其中立柱拉杆 ${fastenerLabel('postTie')}`, `${counts.postTieBolts} 套（两面平垫，螺母侧弹垫）`],
-    [`其中檩条拉杆 ${fastenerLabel('purlinTie')}`, `${counts.purlinTieBolts} 套（Ø${2 * TIE_RULES.purlinTie.holeRadius}通孔）`],
   ];
+  if (counts.braceTieBolts) rows.push([`其中斜撑拉杆 ${fastenerLabel('braceTie')}`, `${counts.braceTieBolts} 套`]);
+  if (counts.postTieBolts || !parameters.singlePost) rows.push([`其中立柱拉杆 ${fastenerLabel('postTie')}`, `${counts.postTieBolts} 套（两面平垫，螺母侧弹垫）`]);
+  rows.push([`其中檩条拉杆 ${fastenerLabel('purlinTie')}`, `${counts.purlinTieBolts} 套（Ø${2 * TIE_RULES.purlinTie.holeRadius}通孔）`]);
   if (counts.beamTieEnds) {
     const finish = SURFACE_FINISH_OPTIONS.find(item => item.value === parameters.roundRodFinish);
     const { sectorGasket, nutCount } = TIE_RULES.beamTie;
@@ -209,11 +230,11 @@ export function createReport(parameters: ModelParameters, solution: Solution, la
     ['组件总重', `${roundToTenth(moduleCount * parameters.modWeight)} kg`],
     ['钢材估重', `${Math.round(computeSteelWeightKg(solution, layout))} kg`],
     ['前沿实际离地', `${Math.round(solution.clearEdge)}`],
-    ['后柱处地面（相对 ±0）', `${solution.gR > 0 ? '+' : ''}${Math.round(solution.gR)}`],
   ];
+  if (!solution.singlePost) rows.push(['后柱处地面（相对 ±0）', `${solution.gR > 0 ? '+' : ''}${Math.round(solution.gR)}`]);
 
   return {
-    title: `固定倾角 · 双立柱 · 组件竖排 ${parameters.rows} 块${solution.outer ? ' · 带外斜撑' : ''}（单位 mm）`,
+    title: `固定倾角 · ${solution.singlePost ? '单立柱' : '双立柱'} · 组件竖排 ${parameters.rows} 块${solution.outer ? ' · 带外斜撑' : ''}（单位 mm）`,
     warnings: [...solution.warn, ...layout.warn],
     rows,
     checks: buildPresetChecks(solution, layout, benchmark),

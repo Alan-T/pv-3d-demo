@@ -67,9 +67,13 @@ export function getSectionLibrary(key: string): CatalogSection[] {
 
 /** 按本次排布的构件类型和规格库取得建模尺寸。 */
 export function resolveMemberSections(members: LayoutPreset['members']): MemberSections {
-  const keys = Object.keys(SECTION_LABEL) as MemberKey[];
+  const keys = (Object.keys(SECTION_LABEL) as MemberKey[]).filter(key =>
+    (key !== 'braceOF' && key !== 'braceOR') || members[key]);
   return Object.fromEntries(keys.map(key => {
-    const name = members[key].section;
+    // 单柱排布只存前柱和前桩。旧的通用截面计算接口仍提供只读的后侧尺寸。
+    const member = key === 'postR' ? members.postR ?? members.postF
+      : key === 'pileR' ? members.pileR ?? members.pileF : members[key];
+    const name = member?.section ?? '';
     const spec = getSectionSpec(name, key);
     if (!spec) {
       throw new Error(`${SECTION_LABEL[key]}截面不存在：${name}`);

@@ -53,7 +53,12 @@ test('默认桩截面取库存腹板的下一档，到最大档时沿用立柱�
   for (const preset of Object.values(PRESETS)) {
     for (const { members } of preset.layouts) {
       const sections = resolveMemberSections(members);
-      for (const side of ['F', 'R']) {
+      const single = preset === PRESETS.C;
+      if (single) {
+        assert.ok(!Object.hasOwn(members, 'postR'));
+        assert.ok(!Object.hasOwn(members, 'pileR'));
+      }
+      for (const side of single ? ['F'] : ['F', 'R']) {
         assert.equal(sections['pile' + side].name, getDefaultPileSection(sections['post' + side]).name);
         assert.equal(members['pile' + side].material, members['post' + side].material);
       }
@@ -171,16 +176,16 @@ test('前后桩的规格和材质按排布分别保存，关闭分段仍可恢�
   assert.deepEqual(drawing.active.members.pileR, preset.layouts[0].members.pileR);
 });
 
-test('桩基础下拉框使用字母编码，图纸一和图纸二默认锤入桩', () => {
+test('桩基础下拉框使用字母编码，单立柱和双立柱图纸默认锤入桩', () => {
   assert.deepEqual(findParameterField('pileFoundationType').options, [
     ['a', '水泥灌注桩'], ['b', '锤入桩'], ['c', '水泥台桩'], ['d', '螺旋桩'],
   ]);
-  for (const preset of [PRESETS.A, PRESETS.B]) {
+  for (const preset of Object.values(PRESETS)) {
     assert.equal(getPresetParameters(preset).pileFoundationType, 'b');
   }
 });
 
-test('桩柱分段只在灌注桩和锤入桩时可选，两张图纸默认不分段', () => {
+test('桩柱分段只在灌注桩和锤入桩时可选，所有图纸默认不分段', () => {
   const field = findParameterField('pilePostSegmented');
   assert.equal(field.type, 'bool');
   for (const preset of Object.values(PRESETS)) {

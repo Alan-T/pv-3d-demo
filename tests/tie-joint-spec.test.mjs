@@ -30,12 +30,13 @@ function fixture(overrides = {}, sectionNames = {}) {
   return { solution, layout };
 }
 
-test('三类拉杆节点的正方体保留孔心、杆端和正视/轴测引线起点，截断远处杆件', () => {
+test('双立柱三类拉杆节点的正方体保留孔心、杆端和正视/轴测引线起点，截断远处杆件', () => {
   for (const [slopeEW, tilt] of [[-10, 60], [0, 25], [10, 5]]) {
     const wide = 'C250*100*30*4.0';
     const { solution, layout } = fixture({ slopeEW, tilt, purlinTies: 'all', beamTieEnabled: true },
       tilt === 60 ? { postR: wide, purlin: wide, beam: wide } : {});
-    const specs = createTieJointSpecs(solution, layout, solution.sections);
+    const { braceTie, ...specs } = createTieJointSpecs(solution, layout, solution.sections);
+    assert.deepEqual(braceTie, [null, null]);
     for (const [type, sides] of Object.entries(specs)) for (const [index, spec] of sides.entries()) {
       const planes = jointClippingPlanes(spec.clip);
       assert.equal(planes.length, 6);
@@ -63,7 +64,7 @@ test('三类拉杆节点的正方体保留孔心、杆端和正视/轴测引线�
 test('立柱拉杆两侧只取后排真实启用跨；后排无构件时不借用前排', () => {
   let { solution, layout } = fixture({ postTieF: 'none', postTieR: 'none', purlinTies: 'none' });
   assert.deepEqual(createTieJointSpecs(solution, layout, solution.sections), {
-    postTie: [null, null], beamTie: [null, null], purlinTie: [null, null],
+    postTie: [null, null], braceTie: [null, null], beamTie: [null, null], purlinTie: [null, null],
   });
   ({ solution, layout } = fixture({ postTieF: 'custom', postTieSpansF: [1, 0, 1], postTieR: 'none',
     purlinTies: 'custom', purlinTieSpans: [0, 1] }));

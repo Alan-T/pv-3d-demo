@@ -43,6 +43,7 @@ export function createPartOptions({ sections, materials, connections, geometry, 
   return {
     purlinTie: { ...member, section: sections.purlinTie, material: materials.purlinTie },
     postTie: { ...member, section: sections.postTie, material: materials.postTie },
+    braceTie: { ...member, section: sections.braceTie, material: materials.postTie },
     beamTie: {
       ...member,
       section: sections.beamTie,

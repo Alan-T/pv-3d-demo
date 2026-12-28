@@ -70,8 +70,8 @@ export function beamTieMountConflicts(ties: BeamTies, s: Solution, joints: (Brac
     for (const { along } of [rod.start, rod.end]) {
       const p = s.along(along);
       const x = p.x - rod.height * s.s, y = p.y + rod.height * s.c;
-      if (Math.abs(x - s.xf) <= s.sections.postF.d / 2 && y >= s.botF && y <= s.topF) conflicts.add('前立柱');
-      if (Math.abs(x - s.xr) <= s.sections.postR.d / 2 && y >= s.botR && y <= s.topR) conflicts.add('后立柱');
+      if (Math.abs(x - s.xf) <= s.sections.postF.d / 2 && y >= s.botF && y <= s.topF) conflicts.add(s.singlePost ? '立柱' : '前立柱');
+      if (!s.singlePost && Math.abs(x - s.xr) <= s.sections.postR.d / 2 && y >= s.botR && y <= s.topR) conflicts.add('后立柱');
       const overlaps = ({ E, end, ax, ay }: Brace, width: number) => {
         const dx = x - E.x, dy = y - E.y;
         const station = dx * ax + dy * ay;
@@ -80,7 +80,7 @@ export function beamTieMountConflicts(ties: BeamTies, s: Solution, joints: (Brac
       for (const [i, brace] of joints.entries()) {
         const side = i ? '后' : '前';
         if (overlaps(brace, i ? s.sections.braceR.d : s.sections.braceF.d)) conflicts.add(side + '斜撑');
-        if (brace.o && overlaps(brace.o, i ? s.sections.braceOR.d : s.sections.braceOF.d)) conflicts.add(side + '外斜撑');
+        if (brace.o && overlaps(brace.o, brace.o.section.d)) conflicts.add(s.singlePost ? '后斜撑' : side + '外斜撑');
       }
     }
   }

@@ -4,24 +4,24 @@ import { BRACE_JOINT, needsSplitBraceConnector } from './specs/brace-connector-s
 
 export interface FramePoint { x: number; y: number }
 interface ConnectionOptions extends FramePoint {
-  side: number; postWidth: number; outer: boolean | number; split?: boolean;
+  side: number; postWidth: number; paired: boolean; singlePost?: boolean; split?: boolean;
   boltOffset?: number; singleBack?: number; rise?: number;
 }
 
-/** 二维 112 双立柱的连接孔布局；尺寸和坐标均为 mm，不依赖页面状态。 */
+/** 单柱两侧斜撑和双柱内外斜撑共用同一套连接板孔位，尺寸和坐标均为 mm。 */
 export function braceConnection({
-  x, y, side, postWidth, outer, split = needsSplitBraceConnector(outer, postWidth),
+  x, y, side, postWidth, paired, singlePost = false, split = needsSplitBraceConnector(paired, postWidth),
   boltOffset = BRACE_JOINT.boltU, singleBack = BRACE_JOINT.singleBack, rise = BRACE_JOINT.rise,
 }: ConnectionOptions) {
   // 分装时保持两块单面板背边不重叠，宽柱继续沿用各自柱边到孔心 50 mm 的布置。
   const plateShift = split ? Math.max(singleBack, postWidth / 2 - 50)
-    : outer ? 0 : Math.max(0, Math.ceil((postWidth - 120) / 20)) * 10;
+    : paired ? 0 : Math.max(0, Math.ceil((postWidth - 120) / 20)) * 10;
   const offset = boltOffset + plateShift;
   return {
     xc: x, yc: y, side, offset,
-    plateShift, split,
+    plateShift, split, singlePost,
     Q: { x: x + side * offset, y: y + rise },
-    Qo: outer ? { x: x - side * offset, y: y + rise } : null,
+    Qo: paired ? { x: x - side * offset, y: y + rise } : null,
   };
 }
 

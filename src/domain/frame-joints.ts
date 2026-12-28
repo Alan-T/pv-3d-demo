@@ -8,23 +8,24 @@ import type { Solution } from './solve.ts';
 import { BRACE_JOINT, braceConnectorPlates, getBraceConnectorPlate } from './specs/brace-connector-spec.ts';
 
 type Brace = Solution['braceMembers'][number];
-type MountRole = 'post' | 'inner' | 'outer';
+type MountRole = 'post' | 'front' | 'rear' | 'inner' | 'outer';
 type Mount = FramePoint & { role: MountRole; plate: number; dz: number; stack: number };
 
 /** 榀面内的安装点直接使用图纸 x、y 坐标。分装的两块板各自只取落在该板上的孔。 */
 export function calculateBraceJoint(
-  connection: ReturnType<typeof braceConnection>, inner: Brace, outer: Brace | null,
+  connection: ReturnType<typeof braceConnection>, first: Brace, opposite: Brace | null,
   postSection: MemberSections['postF'], plates = braceConnectorPlates, splice?: PostSplice,
 ) {
-  const { side, yc, plateShift, split } = connection;
+  const { side, yc, plateShift, split, singlePost } = connection;
   const { singleBack, singleBot, doubleBottomHalf, chamferY, slotW } = BRACE_JOINT;
-  const doublePlate = !!outer && !split;
-  const plate = getBraceConnectorPlate(!!outer, split, plates);
+  const paired = !!opposite;
+  const doublePlate = paired && !split;
+  const plate = getBraceConnectorPlate(paired, split, plates);
   const postBoltPitch = splice ? BRACE_JOINT.splicedPostBoltPitch : BRACE_JOINT.boltPitch;
   const slotLength = doublePlate ? BRACE_JOINT.slotLength.double : BRACE_JOINT.slotLength.single;
   const reach = doublePlate ? plate.width / 2 : plate.width - singleBack;
   const hh = plate.height / 2, yTop = yc + hh;
-  const xc = connection.xc + (outer ? 0 : side * plateShift);
+  const xc = connection.xc + (paired ? 0 : side * plateShift);
   const pileWebOffset = splice?.pileWebOffset ?? 0;
   const mounts: Mount[] = [];
   // dz 从柱腹板量至螺母侧承压面，螺栓贯穿相接的腹板及连接板。
@@ -43,8 +44,8 @@ export function calculateBraceJoint(
       : [[x(-singleBack), yc - hh], [x(singleBot), yc - hh], [x(reach), yc + chamferY],
         [x(reach), yTop], [x(-singleBack), yTop]];
   });
-  addMount(inner.Q, 'inner', 0, inner.section.t);
-  if (outer) addMount(outer.Q, 'outer', split ? 1 : 0, outer.section.t);
+  addMount(first.Q, singlePost ? 'front' : 'inner', 0, first.section.t);
+  if (opposite) addMount(opposite.Q, singlePost ? 'rear' : 'outer', split ? 1 : 0, opposite.section.t);
 
   const segments = outlines.map((outline, index) => ({
     outline, thickness: plate.thickness,
@@ -52,7 +53,7 @@ export function calculateBraceJoint(
   }));
   const dimensions = plate.name.replaceAll('*', '×');
   return {
-    ...inner, side, postSection, xc, yc, hh, yTop, split, o: outer, pileWebOffset,
+    ...first, side, postSection, xc, yc, hh, yTop, split, o: opposite, pileWebOffset,
     postBoltPitch, slotLength, plateCount: segments.length, segments, mounts,
     spec: dimensions + (split ? '（两块）' : ''),
     specLabel: (doublePlate ? '双面 ' : '单面 ') + dimensions + (split ? '（每柱两块）' : ''),
@@ -154,7 +155,8 @@ export function calculateFrameJoints(
   const joints = s.connections.map((connection, i) => {
     const post = i ? sections.postR : sections.postF;
     const splice = i ? s.postSplices?.rear : s.postSplices?.front;
-    const joint = calculateBraceJoint(connection, s.braceMembers[i], s.outer?.members[i] ?? null, post, plates, splice);
+    const opposite = s.singlePost ? s.braceMembers[1] : s.outer?.members[i] ?? null;
+    const joint = calculateBraceJoint(connection, s.braceMembers[i], opposite, post, plates, splice);
     return { ...joint, ...postLayout(s, joint, splice, postTies[i], zs) };
   });
   const common: MemberHole[] = [...beamFlangeHoles];

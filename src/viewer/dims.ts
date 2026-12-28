@@ -1,6 +1,7 @@
 import type { RuntimeContext } from './runtime-context.ts';
 import type { SceneController } from './scene.ts';
 import { createDimensionGraphics, type DimensionSet } from './dimension-graphics.ts';
+import { purlinTotalOffset } from './camera-framing.ts';
 import { V, V3, MM, DEG, ewPlace } from '../model/geometry/core.ts';
 import type { ModelParameters, NumericParameterKey } from '../domain/design-types.ts';
 import { buildJointSpecs } from './joint-detail.ts';
@@ -26,6 +27,7 @@ function addFrameDimensions(
   sets: { key: DimensionSet; side: DimensionSet; deep: DimensionSet; ref: DimensionSet; groundLine: DimensionSet },
 ) {
   const { key, side, deep, ref, groundLine } = sets;
+  const { singlePost } = solution;
   const round = Math.round;
   const annotationZ = layout.zs[layout.zs.length - 1] + 450; // 标注放在最东一榀前面（侧视图朝向相机）
   const framePoint = (x: number, y: number) => V(x, y, annotationZ);
@@ -39,13 +41,14 @@ function addFrameDimensions(
 
   // ±0 水平线与倾角
   const gx0 = -900;
-  const gx1 = solution.xr + 1100;
+  const gx1 = (singlePost ? solution.along(solution.beamLen).x : solution.xr) + 1100;
   ref.seg(framePoint(gx0, 0), framePoint(gx1, 0));
   ref.label('±0.000', framePoint(gx0, 60), 'ref', 13);
 
   const tiltRad = parameters.tilt * DEG;
+  // 以斜梁中心线与 ±0 水平线的交点为圆心。单柱按 CAD 将弧脚放在柱后 400 mm。
   const x0 = solution.xf - solution.nodeF / Math.tan(tiltRad);
-  const arcRadius = solution.xf + 0.6 * parameters.span - x0;
+  const arcRadius = solution.xf - x0 + (singlePost ? 400 : 0.6 * parameters.span);
   const arcAt = (a: number) => framePoint(x0 + arcRadius * Math.cos(a), arcRadius * Math.sin(a));
   for (let i = 0; i < 48; i++) key.seg(arcAt((tiltRad * i) / 48), arcAt((tiltRad * (i + 1)) / 48));
   for (const a of [0, tiltRad]) {
@@ -53,9 +56,9 @@ function addFrameDimensions(
     const tick = new V3(Math.cos(a) - Math.sin(a), Math.sin(a) + Math.cos(a), 0).normalize().multiplyScalar(0.045);
     key.seg(p.clone().sub(tick), p.clone().add(tick));
   }
-  editable(key.label(`${parameters.tilt}°`, arcAt(tiltRad / 2), 'in'), 'tilt');
+  const angle = editable(key.label(`${parameters.tilt}°`, arcAt(tiltRad * (singlePost ? 0.6 : 0.5)), 'in'), 'tilt');
 
-  if (parameters.slopeNS) {
+  if (!singlePost && parameters.slopeNS) {
     const up = parameters.slopeNS > 0;
     groundLine.seg(framePoint(gx0, solution.gy(gx0)), framePoint(gx1, solution.gy(gx1)));
     editable(
@@ -72,24 +75,32 @@ function addFrameDimensions(
 
   // 高度与间距
   editable(key.dim(framePoint(0, 0), framePoint(0, parameters.h0), offsetXY(-230, 0), round(parameters.h0), 'in'), 'h0');
-  editable(key.dim(framePoint(solution.xf, 0), framePoint(solution.xr, 0), offsetXY(0, -170), round(parameters.span), 'in'), 'span');
-  key.dim(framePoint(solution.xf, 0), framePoint(solution.xf, solution.topF), offsetXY(230, 0), round(solution.topF), 'out');
-  editable(side.dim(framePoint(solution.xf, 0), framePoint(solution.xf, parameters.braceHF), offsetXY(-230, 0), parameters.braceHF, 'in'), 'braceHF');
-  key.dim(framePoint(solution.xr, 0), framePoint(solution.xr, solution.topR), offsetXY(-260, 0), round(solution.topR), 'out');
-  editable(side.dim(framePoint(solution.xr, 0), framePoint(solution.xr, parameters.braceHR), offsetXY(230, 0), parameters.braceHR, 'in'), 'braceHR');
+  const heightOffset = singlePost ? -230 : 230;
+  const height = key.dim(framePoint(solution.xf, 0), framePoint(solution.xf, solution.topF), offsetXY(heightOffset, 0), round(solution.topF), 'out');
+  if (singlePost) {
+    // 整排透视时柱高和角度投影很近，文字分放两侧，侧视仍贴在各自尺寸线上。
+    angle.userData.outside = { at: angle.position.clone(), screenSide: 1, perspectiveOnly: true };
+    height.label.userData.outside = { at: height.label.position.clone(), screenSide: -1, perspectiveOnly: true };
+  }
+  editable(side.dim(framePoint(solution.xf, 0), framePoint(solution.xf, parameters.braceHF), offsetXY(-heightOffset, 0), parameters.braceHF, 'in'), 'braceHF');
+  if (!singlePost) {
+    editable(key.dim(framePoint(solution.xf, 0), framePoint(solution.xr, 0), offsetXY(0, -170), round(parameters.span), 'in'), 'span');
+    key.dim(framePoint(solution.xr, 0), framePoint(solution.xr, solution.topR), offsetXY(-260, 0), round(solution.topR), 'out');
+    editable(side.dim(framePoint(solution.xr, 0), framePoint(solution.xr, parameters.braceHR), offsetXY(230, 0), parameters.braceHR, 'in'), 'braceHR');
+  }
 
   // 斜梁、斜撑连接点、悬挑
-  key.dim(beamPoint(0, 0), beamPoint(solution.beamLen, 0), offsetNormal(-430), round(solution.beamLen), 'out');
+  const hTop = solution.hModBot + parameters.modT;
+  key.dim(beamPoint(0, 0), beamPoint(solution.beamLen, 0), offsetNormal(singlePost ? hTop + 130 : -430), round(solution.beamLen), 'out');
   editable(side.dim(beamPoint(0, 0), beamPoint(solution.tF, 0), offsetNormal(-210), round(solution.tF), 'in'), 'braceTopF');
   editable(side.dim(beamPoint(solution.tR, 0), beamPoint(solution.beamLen, 0), offsetNormal(-210), round(solution.beamLen - solution.tR), 'in'), 'braceTopR');
-  side.dim(beamPoint(solution.beamLen - solution.ovh, 0), beamPoint(solution.beamLen, 0), offsetNormal(420), round(solution.ovh), 'out');
+  if (!singlePost) side.dim(beamPoint(solution.beamLen - solution.ovh, 0), beamPoint(solution.beamLen, 0), offsetNormal(420), round(solution.ovh), 'out');
   if (solution.outer) {
     editable(side.dim(beamPoint(0, 0), beamPoint(solution.outer.toF, 0), offsetNormal(-320), round(solution.outer.toF), 'in'), 'braceOutF');
     editable(side.dim(beamPoint(solution.outer.toR, 0), beamPoint(solution.beamLen, 0), offsetNormal(-320), round(solution.beamLen - solution.outer.toR), 'in'), 'braceOutR');
   }
 
   // 组件与檩条
-  const hTop = solution.hModBot + parameters.modT;
   for (const m0 of solution.modStarts) editable(side.dim(beamPoint(m0, hTop), beamPoint(m0 + parameters.modL, hTop), offsetNormal(560), parameters.modL, 'in'), 'modL');
   editable(side.dim(beamPoint(solution.purlins[0], solution.hModBot), beamPoint(solution.purlins[1], solution.hModBot), offsetNormal(330), parameters.hole, 'in'), 'hole');
 
@@ -107,11 +118,10 @@ function addFrameDimensions(
 
   // 地下部分
   editable(deep.dim(framePoint(solution.xf, solution.botF), framePoint(solution.xf, 0), offsetXY(230, 0), parameters.embed, 'in'), 'embed');
-  editable(deep.dim(framePoint(solution.xr, solution.botR), framePoint(solution.xr, solution.embedLevelR), offsetXY(-260, 0), parameters.embed, 'in'), 'embed');
-  for (const [x, bottom, top, outside, splice] of [
-    [solution.xf, solution.botF, solution.topF, -1, solution.postSplices?.front],
-    [solution.xr, solution.botR, solution.topR, 1, solution.postSplices?.rear],
-  ] as const) {
+  if (!singlePost) editable(deep.dim(framePoint(solution.xr, solution.botR), framePoint(solution.xr, solution.embedLevelR), offsetXY(-260, 0), parameters.embed, 'in'), 'embed');
+  for (const [index, joint] of layout.joints.entries()) {
+    const { top: { x }, postTop: top, splice } = joint;
+    const outside = index ? 1 : -1, bottom = index ? solution.botR : solution.botF;
     if (splice) {
       const center = splice.centerY;
       side.dim(framePoint(x, splice.postBottom), framePoint(x, top), offsetXY(outside * 470, 0), round(splice.postLength), 'out');
@@ -141,7 +151,11 @@ function addEastWestDimensions(parameters: ModelParameters, layout: EWLayout, ew
   }
 
   if (frameZPositions.length > 1) addBayPitch(0, 'pitchEnd', '首末跨榀距');
-  if (frameZPositions.length > 3) addBayPitch(1, 'pitch', '中间跨榀距');
+  if (frameZPositions.length > 3) {
+    // 坡地的水平投影说明较长，移到阵列另一半的中间跨，避开首跨和阵列总长。
+    const middleIndex = layout.ew.i && layout.bays.length >= 7 ? Math.floor(layout.bays.length * 0.7) : 1;
+    addBayPitch(middleIndex, 'pitch', '中间跨榀距');
+  }
   const arrayWidth = ew.dim(
     pointAt(-layout.arrW / 2), pointAt(layout.arrW / 2),
     V(-750, 0, 0), `组件阵列 ${Math.round(layout.arrW)}（${layout.cols} 列）`, 'in',
@@ -168,7 +182,8 @@ function addNormalDimensions(
   const tLow = solution.modStarts[0];
   const tHigh = solution.modStarts[solution.modStarts.length - 1] + parameters.modL;
 
-  normalDims.dim(planePoint(tHigh, -halfL), planePoint(tHigh, halfL), offsetAlongSlope(700), `檩条 ×${solution.purlins.length}　${solution.sections.purlin.name}　总长 ${round(layout.purlinLen)}`, 'out', 13);
+  const totalOffset = offsetAlongSlope(purlinTotalOffset(layout.purlinLen));
+  normalDims.dim(planePoint(tHigh, -halfL), planePoint(tHigh, halfL), totalOffset, `檩条 ×${solution.purlins.length}　${solution.sections.purlin.name}　总长 ${round(layout.purlinLen)}`, 'out', 13);
   if (layout.cuts.valid) {
     for (const seg of layout.cuts.segments) {
       const text = String(Math.round(seg.length * 10) / 10);
@@ -176,7 +191,7 @@ function addNormalDimensions(
       topCuts.dim(planePoint(tHigh, seg.start), planePoint(tHigh, seg.start + seg.length), offsetAlongSlope(350), text, 'out', 13);
     }
   }
-  topCuts.dim(planePoint(tHigh, -halfL), planePoint(tHigh, halfL), offsetAlongSlope(700), `檩条总长 ${round(layout.purlinLen)}（接缝${PURLIN_CUT_RULES.gap}）`, 'out', 13);
+  topCuts.dim(planePoint(tHigh, -halfL), planePoint(tHigh, halfL), totalOffset, `檩条总长 ${round(layout.purlinLen)}（接缝${PURLIN_CUT_RULES.gap}）`, 'out', 13);
 
   const stops = [-halfL, ...layout.zs, halfL];
   const last = stops.length - 2;
@@ -290,7 +305,9 @@ export function createDimensions(context: RuntimeContext, scene: SceneController
       const w = hgt * ud.aspect;
       sp.scale.set(w, hgt, 1);
 
-      if (ud.outside) {
+      if (ud.outside?.perspectiveOnly && !perspective) {
+        sp.position.copy(ud.outside.at);
+      } else if (ud.outside) {
         let direction = ud.outside.dir;
         if (ud.outside.screenSide) {
           labelParentInverse.setFromMatrix4(sp.parent!.matrixWorld).invert();

@@ -9,7 +9,7 @@ import { createClippingCaps } from '../model/geometry/clipping-caps.ts';
 import { createTieJointFocus } from './tie-joint-focus.ts';
 import { createJointBoltThreads } from './joint-bolt-threads.ts';
 import { jointClipBounds, jointClippingPlanes } from './joint-clipping.ts';
-import { projectedFrame, screenAxes, jointPose, type CameraPose } from './camera-framing.ts';
+import { projectedFrame, screenAxes, jointPose, purlinTotalOffset, type CameraPose } from './camera-framing.ts';
 import { isTieJoint, type JointSpec, type ViewName } from '../model/joint-view-types.ts';
 
 type SceneCamera = THREE.OrthographicCamera | THREE.PerspectiveCamera;
@@ -105,7 +105,7 @@ export function createView(context: RuntimeContext, scene: SceneController, mate
     }
     const focus = groups.tieFocus ??= createTieJointFocus(groups, {
       track,
-      supportMaterials: { postTie: [M.post, M.pile, M.buried], beamTie: [M.beam], purlinTie: [M.purlin] },
+      supportMaterials: { postTie: [M.post, M.pile, M.buried], braceTie: [M.brace], beamTie: [M.beam], purlinTie: [M.purlin] },
     });
     // 切换相机不影响截面。模型重建时整个缓存随场景释放。
     const cache = groups.jointCapCache ??= new Map();
@@ -152,6 +152,8 @@ export function createView(context: RuntimeContext, scene: SceneController, mate
     g.modules.visible = display.modules && (!inJoint || mod || state.jointType === 'clip');
     g.postTies.visible = inJoint ? state.jointType === 'postTie' : display.postTies && !sideView;
     g.postTieHardware.visible = display.bolts;
+    g.braceTies.visible = inJoint ? state.jointType === 'braceTie' : display.braceTies && !sideView;
+    g.braceTieHardware.visible = display.bolts;
     g.beamTies.visible = inJoint ? state.jointType === 'beamTie' : display.beamTies && !sideView;
     g.beamTieHardware.visible = display.bolts;
     g.purlinTies.visible = inJoint ? state.jointType === 'purlinTie' : display.purlinTies && !sideView;
@@ -186,7 +188,7 @@ export function createView(context: RuntimeContext, scene: SceneController, mate
     const dir = n.clone().normalize();
     const [right, up] = screenAxes(dir);
     const low = S.modStarts[0] - 500;
-    const high = S.modStarts.at(-1)! + parameters.modL + 950;
+    const high = S.modStarts.at(-1)! + parameters.modL + purlinTotalOffset(layout.purlinLen) + 250;
     const halfW = layout.purlinLen / 2 + 350;
     const points: THREE.Vector3[] = [];
     for (const t of [low, high]) {

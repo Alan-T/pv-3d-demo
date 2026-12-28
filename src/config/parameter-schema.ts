@@ -15,6 +15,8 @@ export const PARAMETER_FIELDS: ParameterFieldConfig[] = [
     hint: '立边高 × 底边宽 × 厚度 × 长度（mm）' },
   { key: 'purlinTies', label: '檩条拉杆布置', type: 'select', options: [['none', '无'], ['all', '全部跨'], ['inner', '剔除首末跨'], ['custom', '自定义']],
     hint: `每跨中间一套，贯通所有檩条，两端各伸出 ${FIX.purlinTieEdge} mm；自定义可逐跨勾选` },
+  { key: 'braceTies', label: '斜撑拉杆', type: 'select', options: [['none', '无'], ['ends', '首末跨'], ['all', '全部跨'], ['custom', '自定义']],
+    hint: '每个选中跨的前后斜撑各安装一根拉杆。自定义时从西向东逐跨选择方向，高端靠近斜梁，低端靠近立柱。' },
   { key: 'beamTies', label: '斜梁拉杆', type: 'select', options: [['none', '无'], ['ends', '首末跨'], ['all', '全部跨'], ['custom', '自定义']],
     hint: `每跨两根圆钢交叉布置，穿过斜梁下部腹板，距梁端各 ${FIX.beamTieInset} mm。每端依次安装扇形垫片、大平垫、弹垫和两颗 M10 螺母。` },
   { key: 'pileFoundationType', label: '桩基础类型', type: 'select', options: PILE_FOUNDATION_TYPES },
@@ -46,10 +48,10 @@ export const PARAMETER_FIELDS: ParameterFieldConfig[] = [
   { key: 'pitch',  label: '中间跨榀距',      unit: 'mm', min: 2000, max: 4500, step: 100 },
   { key: 'pitchEnd', label: '首末跨榀距',    unit: 'mm', min: 1500, max: 4500, step: 100,
     hint: '第 1–2 榀、倒数第 2–1 榀之间的距离' },
-  { key: 'slopeNS',  label: '地面南北坡度',    unit: '%',  min: -60,  max: 60,   step: 0.5,
-    hint: '正值表示北高南低，负值表示北低南高。前柱处地面为 ±0。勾选“只考虑顺坡安装”时，后柱埋深从输入坡面与水平基线的较低处起算。未勾选时，按正反两个坡向中较低的地面起算。' },
+  { key: 'slopeNS',  label: '地面南北坡度',    unit: '%',  min: -60,  max: 60,   step: 0.01,
+    hint: '正值表示北高南低，负值表示北低南高。单立柱以柱脚处地面为 ±0，南北坡度不改变柱长。双立柱以前柱处地面为 ±0。勾选“只考虑顺坡安装”时，后柱埋深从输入坡面与水平基线的较低处起算。未勾选时，按正反两个坡向中较低的地面起算。' },
   { key: 'alongSlope', label: '只考虑顺坡安装', type: 'bool' },
-  { key: 'slopeEW', label: '地面东西坡度',  unit: '%',  min: -10,  max: 10,   step: 0.5,
+  { key: 'slopeEW', label: '地面东西坡度',  unit: '%',  min: -10,  max: 10,   step: 0.01,
     hint: '正 = 东高西低，负 = 东低西高。各榀立柱竖直、跟着地面抬高，檩条顺坡；榀距、阵列宽、檩条长都是沿檩条量的长度，水平距离 = 长度 ÷ √(1 + 坡度²)' },
 ];
 export const EXTRA_LIMITS: Record<string, [number, number]> = {
@@ -57,5 +59,6 @@ export const EXTRA_LIMITS: Record<string, [number, number]> = {
   braceOutF: [100, 3000], braceOutR: [100, 3000],
   embed: [800, 3000], modL: [1600, 2600], modW: [900, 1400], hole: [600, 2400],
 };
+export const SINGLE_POST_BRACE_TOP_LIMITS = [100, 3000] as const;
 
-export const DISPLAY_DEFAULTS = { dims: true, buried: true, modules: true, bolts: true, drawingColors: true, postTies: true, beamTies: true, purlinTies: true, shadows: true };
+export const DISPLAY_DEFAULTS = { dims: true, buried: true, modules: true, bolts: true, drawingColors: true, braceTies: true, postTies: true, beamTies: true, purlinTies: true, shadows: true };

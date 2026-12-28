@@ -1,5 +1,6 @@
 import { FIX } from '../config/engineering-rules.ts';
 import { beamTieMountConflicts, calculateBeamTies } from './beam-tie-layout.ts';
+import { calculateBraceTies } from './brace-tie-layout.ts';
 import type { ModelParameters } from './design-types.ts';
 import { calculateFrameJoints } from './frame-joints.ts';
 import { calculateModuleMounts } from './module-mounts.ts';
@@ -23,6 +24,7 @@ export function createMemberLayout(p: ModelParameters, s: Solution, frame: EWLay
   const moduleJoint = moduleMounts.filter(m => m.side === 1)
     .reduce((a, b) => Math.abs(a.z - frame.gapZ) <= Math.abs(b.z - frame.gapZ) ? a : b);
   const postTies = calculatePostTies(p, s, frame);
+  const braceTies = s.singlePost ? calculateBraceTies(p, s, frame) : [];
   const beamTies = calculateBeamTies(p, s, frame);
   const purlinTies = calculatePurlinTies({
     mode: p.purlinTies, selected: p.purlinTieSpans, purlins: s.purlins, framePositions: frame.zs, sections: s.sections,
@@ -30,16 +32,17 @@ export function createMemberLayout(p: ModelParameters, s: Solution, frame: EWLay
   const purlinJoints = calculatePurlinJoints(s, frame, purlinClip, purlinConnector, moduleMounts, purlinTies);
   const { joints, beamHoles } = calculateFrameJoints(s, frame.zs, postTies, beamTies, purlinJoints.beamHoles, plates);
   const warn = [...frame.warn, ...purlinJoints.warnings];
+  for (const row of braceTies) if (row.warning) warn.push(row.warning);
   for (const row of postTies) {
     if (!row.valid && row.enabled.some(Boolean)) {
-      warn.push(`${row.rear ? '后' : '前'}排立柱拉杆安装高度不足，未生成拉杆，请调整柱高或斜撑下节点高度`);
+      warn.push(`${s.singlePost ? '' : row.rear ? '后排' : '前排'}立柱拉杆安装高度不足，未生成拉杆，请调整柱高或斜撑下节点高度`);
     }
   }
   if (beamTies.warning) warn.push(beamTies.warning);
   const conflicts = beamTieMountConflicts(beamTies, s, joints);
   if (conflicts.length) warn.push(`斜梁拉杆距梁端 ${FIX.beamTieInset} mm 的孔位与${conflicts.join('、')}重叠，请核对安装位置。`);
   return {
-    ...frame, warn, joints, beamHoles, postTies, beamTies, purlinTies,
+    ...frame, warn, joints, beamHoles, postTies, braceTies, beamTies, purlinTies,
     clampSpec, moduleMounts, moduleJoint, purlinJoints, purlinConnector, purlinClip,
   };
 }

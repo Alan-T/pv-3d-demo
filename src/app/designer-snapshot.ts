@@ -39,6 +39,9 @@ export function buildSnapshot(context: RuntimeContext, drawing: DrawingLayouts, 
     braceConnectorSpec: layout?.joints[0]?.specLabel ?? '',
     bayCount: layout ? layout.zs.length - 1 : 0,
     frameCount: layout?.frames ?? 0,
+    braceTieLengthDescription: layout?.braceTies.map(row =>
+      `${row.rear ? '后' : '前'}斜撑 · 首末跨 ${row.endLength} mm · 中间跨 ${row.middleLength} mm`
+    ).join('\n'),
     beamTieLengthDescription: layout?.beamTies.valid
       ? `首末跨 ${layout.beamTies.endLength} mm · 中间跨 ${layout.beamTies.middleLength} mm`
       : undefined,
@@ -48,7 +51,7 @@ export function buildSnapshot(context: RuntimeContext, drawing: DrawingLayouts, 
     purlinCutError: layout?.cuts.error ?? '',
     postTies: layout?.postTies.map(row => ({
       key: row.rear ? 'R' as const : 'F' as const,
-      label: row.rear ? '后排' : '前排',
+      label: parameters.singlePost ? '' : row.rear ? '后排' : '前排',
       topOffset: Math.round(row.topOffset),
       holeRise: row.holeRise,
       enabled: [...row.enabled],

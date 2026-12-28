@@ -1,11 +1,11 @@
 import type { DESIGN_METHODS, DESIGN_STANDARDS, PILE_FOUNDATION_TYPES, PRODUCT_TYPES, TRADE_TERMS } from '../config/catalogs.ts';
 
-export type PresetId = 'A' | 'B';
+export type PresetId = 'A' | 'B' | 'C';
 export type ToggleValue = boolean | 0 | 1;
 export type TieTypeKey = 'braceTieEnabled' | 'postTieEnabled' | 'beamTieEnabled';
 type ProfileTieKey = 'postTie' | 'purlinTie';
 export type MemberKey = 'postF' | 'postR' | 'pileF' | 'pileR' | 'beam' | 'purlin' | 'braceF' | 'braceR'
-  | 'braceOF' | 'braceOR' | ProfileTieKey | 'beamTie';
+  | 'braceOF' | 'braceOR' | ProfileTieKey | 'beamTie' | 'braceTie';
 export type PurlinAccessory = 'purlinClip' | 'purlinConnector';
 export type AccessoryKey = PurlinAccessory | 'braceConnector';
 type ClampSpecsByLength = Readonly<Record<number, `${number}-L${number}*Φ${number}`>>;
@@ -31,7 +31,11 @@ export interface MemberHole {
 }
 export type NamedSection = Section & { name: string };
 export type RoundBarSection = { type: 'roundBar'; d: number; name: string };
-export type MemberSections = Record<Exclude<MemberKey, ProfileTieKey | 'beamTie'>, ChannelSection & { name: string }>
+type OuterBraceKey = 'braceOF' | 'braceOR';
+export const DUAL_POST_MEMBER_KEYS = ['postR', 'pileR', 'braceOF', 'braceOR'] as const;
+type DualPostMemberKey = typeof DUAL_POST_MEMBER_KEYS[number];
+export type MemberSections = Record<Exclude<MemberKey, ProfileTieKey | 'beamTie' | OuterBraceKey>, ChannelSection & { name: string }>
+  & Partial<Record<OuterBraceKey, ChannelSection & { name: string }>>
   & Record<ProfileTieKey, NamedSection> & { beamTie: RoundBarSection };
 
 export type CorrosivityCategory = 'C1' | 'C2' | 'C3' | 'C4' | 'C5';
@@ -57,15 +61,17 @@ export function isSurfaceFinishKey(key: string): key is SurfaceFinishKey {
 }
 
 export interface SharedParameters extends Record<SurfaceFinishKey, string>, Record<TieTypeKey, ToggleValue> {
+  singlePost: boolean; // 由产品类型 111 派生，不重复保存
   modL: number; modW: number; modT: number; modPower: number; modWeight: number;
   hole: number; rows: number; fix: 'bolt' | 'clamp'; serratedWasher: ToggleValue; clampL: number;
   pileFoundationType: (typeof PILE_FOUNDATION_TYPES)[number]['value'];
   pilePostSegmented: ToggleValue;
   tilt: number; h0: number; span: number; embed: number; slopeNS: number; slopeEW: number;
   alongSlope: ToggleValue;
-  maxPurlin: number; outer: ToggleValue;
+  maxPurlin: number;
   braceHF: number; braceHR: number; braceTopF: number; braceTopR: number;
-  braceOutF: number; braceOutR: number;
+  // 仅双立柱有外斜撑。
+  outer?: ToggleValue; braceOutF?: number; braceOutR?: number;
 }
 
 export interface LayoutSettings {
@@ -73,6 +79,7 @@ export interface LayoutSettings {
   purlinCutMode: 'auto' | 'custom'; purlinCutLengths: number[];
   postTieF: string; postTieR: string; postTieSpansF: number[]; postTieSpansR: number[];
   beamTies: string; beamTieSpans: number[];
+  braceTies: string; braceTieSpans: number[];
   purlinTies: string; purlinTieSpans: number[];
 }
 export interface LayoutMember {
@@ -82,16 +89,16 @@ export interface LayoutMember {
 export interface LayoutPreset extends LayoutSettings {
   quantity: number;
   /** 大件，按排布计算下料长度。 */
-  members: Record<MemberKey, LayoutMember>;
+  members: Record<Exclude<MemberKey, DualPostMemberKey>, LayoutMember> & Partial<Record<DualPostMemberKey, LayoutMember>>;
   /** 小件，按固定规格计件。 */
   accessories: Record<AccessoryKey, LayoutMember>;
 }
-export interface DrawingPreset extends ProjectInfo, Omit<SharedParameters, 'maxPurlin'> {
+export interface DrawingPreset extends ProjectInfo, Omit<SharedParameters, 'maxPurlin' | 'singlePost'> {
   layouts: LayoutPreset[];
 }
 export type ModelParameters = SharedParameters & LayoutSettings & Record<PurlinAccessory, string>;
 export type ParameterKey = keyof ModelParameters;
-export type NumericParameterKey = { [K in ParameterKey]: ModelParameters[K] extends number ? K : never }[ParameterKey];
+export type NumericParameterKey = { [K in ParameterKey]-?: NonNullable<ModelParameters[K]> extends number ? K : never }[ParameterKey];
 interface FieldBase {
   label: string; hint?: string; unit?: string; min?: number; max?: number; step?: number;
 }

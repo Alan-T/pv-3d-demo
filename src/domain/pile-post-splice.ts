@@ -30,12 +30,13 @@ export function solvePostSplices(parameters: ModelParameters, sections: Pick<Mem
   frame: { topF: number; topR: number; botF: number; botR: number }, warnings: string[]) {
   if (!hasSegmentedPiles(parameters)) return null;
   const front = postSplice(parameters.braceHF, frame.topF, frame.botF, sections.postF, sections.pileF);
-  const rear = postSplice(parameters.braceHR, frame.topR, frame.botR, sections.postR, sections.pileR);
+  const rear = parameters.singlePost ? front : postSplice(parameters.braceHR, frame.topR, frame.botR, sections.postR, sections.pileR);
   let canSplice = true;
   const fitWarnings: string[] = [];
   for (const [side, splice, top, bottom, post] of [
-    ['前', front, frame.topF, frame.botF, sections.postF], ['后', rear, frame.topR, frame.botR, sections.postR],
+    [parameters.singlePost ? '' : '前', front, frame.topF, frame.botF, sections.postF], ['后', rear, frame.topR, frame.botR, sections.postR],
   ] as const) {
+    if (parameters.singlePost && side === '后') continue;
     const pile = splice.pileSection;
     if (splice.pileTop > top || splice.postBottom < bottom) {
       warnings.push(`${side}柱的桩柱搭接段超出柱顶或桩底，当前按连续柱显示，请调整斜撑连接板标高。`);

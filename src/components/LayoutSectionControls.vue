@@ -20,6 +20,7 @@ defineEmits<{
   'reset-purlin-cut': [done: (result: ReturnType<Designer['resetPurlinCutLengths']>) => void];
   'post-mode': Parameters<Designer['changePostTieMode']>;
   'post-bay': Parameters<Designer['changePostTieBay']>;
+  'brace-bay': Parameters<Designer['changeBraceTieBay']>;
   'beam-bay': Parameters<Designer['changeBeamTieBay']>;
   'purlin-bay': Parameters<Designer['changePurlinTieBay']>;
 }>();
@@ -31,6 +32,12 @@ const purlinCutModeField = computed(() => ({
   ...cutMode,
   hint: `当前檩条最大长度为 ${props.snapshot.parameters.maxPurlin} mm。${cutMode.hint}`,
 }));
+const braceTieField = findParameterField('braceTies')!;
+const braceDirections = [
+  { value: 0, label: '不装' },
+  { value: 1, label: '西高东低' },
+  { value: -1, label: '西低东高' },
+];
 const beamTieField = findParameterField('beamTies')!;
 const purlinTieField = { ...findParameterField('purlinTies')!, label: '檩条拉杆' };
 const postTieModes = [['none', '无'], ['ends', '首末跨'], ['all', '全部跨'], ['custom', '自定义']];
@@ -60,6 +67,33 @@ const postTieModes = [['none', '无'], ['ends', '首末跨'], ['all', '全部跨
     <purlin-cut-editor v-if="snapshot.parameters.purlinCutMode === 'custom'" :key="`${snapshot.preset}-${currentLayout.id}`"
       :lengths="snapshot.parameters.purlinCutLengths" :total="snapshot.purlinLength" :error="snapshot.purlinCutError"
       @apply="(...args) => $emit('purlin-cut-lengths', ...args)" @reset="done => $emit('reset-purlin-cut', done)" />
+
+    <div v-if="snapshot.parameters.singlePost && snapshot.parameters.braceTieEnabled" id="brace-tie-controls">
+      <h5>斜撑拉杆布置</h5>
+      <parameter-field :definition="braceTieField" :parameters="snapshot.parameters" :disabled="!ready"
+        :select-description="snapshot.braceTieLengthDescription" @change="(...args) => $emit('parameter', ...args)" />
+      <table v-if="snapshot.parameters.braceTies === 'custom' && snapshot.bayCount" id="brace-tie-spans"
+        aria-label="斜撑拉杆逐跨布置">
+        <thead>
+          <tr>
+            <th scope="col">跨位</th>
+            <th v-for="option in braceDirections" :key="option.value" scope="col">{{ option.label }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="bay in snapshot.bayCount" :key="bay">
+            <th scope="row">第 {{ bay }} 跨</th>
+            <td v-for="option in braceDirections" :key="option.value">
+              <label>
+                <input type="radio" :name="`brace-tie-${bay}`" :value="option.value" :data-brace-tie-bay="bay - 1"
+                  :aria-label="`第 ${bay} 跨${option.label}`" :checked="(snapshot.parameters.braceTieSpans[bay - 1] ?? 0) === option.value"
+                  @change="$emit('brace-bay', bay - 1, option.value)">
+              </label>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
 
     <div v-if="snapshot.parameters.postTieEnabled" id="post-tie-controls">
       <h5>立柱拉杆布置</h5>
@@ -123,4 +157,11 @@ const postTieModes = [['none', '无'], ['ends', '首末跨'], ['all', '全部跨
 .layout-counts > div { display: flex; align-items: baseline; gap: 5px; }
 .layout-counts dt { color: var(--muted); }
 .layout-counts dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+#brace-tie-controls :deep(.field-description) { white-space: pre-line; }
+#brace-tie-spans { width: 100%; border-collapse: collapse; font-size: 12px; }
+#brace-tie-spans th { font-weight: normal; }
+#brace-tie-spans thead th { color: var(--muted); padding-bottom: 4px; }
+#brace-tie-spans tbody tr { border-top: 1px solid #d4e1f1; }
+#brace-tie-spans label { display: grid; place-items: center; min-height: 26px; cursor: pointer; }
+#brace-tie-spans input { margin: 0; accent-color: var(--blue); cursor: pointer; }
 </style>

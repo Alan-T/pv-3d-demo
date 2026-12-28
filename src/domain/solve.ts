@@ -17,21 +17,23 @@ function solveBeamAndPosts(parameters: ModelParameters, sections: Pick<MemberSec
   const { beamLengthStep } = SOLVE_RULES;
   const beamLength = Math.ceil(minimumBeamLength / beamLengthStep) * beamLengthStep;
   const endAllowance = (beamLength - minimumBeamLength) / 2;
-  const overhang = (beamLength - parameters.span / cosTilt) / 2;
+  // 单柱的支点在斜梁中点，两个方向共用同一柱位和地面基准。
+  const span = parameters.singlePost ? 0 : parameters.span;
+  const overhang = (beamLength - span / cosTilt) / 2;
   const firstHoleOffset = (parameters.modL - parameters.hole) / 2;
   const lowerExtension = firstHoleOffset - FIX.beamEndOffsets.low - endAllowance;
   const frontPostToModuleEdge = overhang + lowerExtension; // 沿斜梁方向量取
   const beamTopOffset = sections.beam.d / 2;
   const moduleBottomOffset = beamTopOffset + sections.purlin.d;
   const frontPostX = frontPostToModuleEdge * cosTilt + moduleBottomOffset * sinTilt;
-  const rearPostX = frontPostX + parameters.span;
+  const rearPostX = frontPostX + span;
   const frontHoleHeight = parameters.h0 + frontPostToModuleEdge * sinTilt - moduleBottomOffset * cosTilt;
-  const rearHoleHeight = frontHoleHeight + parameters.span * sinTilt / cosTilt;
+  const rearHoleHeight = frontHoleHeight + span * sinTilt / cosTilt;
   const frontPostTop = frontHoleHeight + FIX.postTopHole;
   const rearPostTop = rearHoleHeight + FIX.postTopHole;
 
   // 顺坡安装以平地作为另一侧基线，双向安装以反向坡作为另一侧基线。
-  const slopeNS = parameters.slopeNS / 100;
+  const slopeNS = parameters.singlePost ? 0 : parameters.slopeNS / 100;
   const groundHeightAt = (x: number) => slopeNS * (x - frontPostX);
   const rearGroundHeight = groundHeightAt(rearPostX);
   const oppositeRearGround = parameters.alongSlope ? 0 : -rearGroundHeight;
@@ -43,7 +45,7 @@ function solveBeamAndPosts(parameters: ModelParameters, sections: Pick<MemberSec
     y: frontHoleHeight + (distanceFromBeamStart - overhang) * sinTilt,
   });
   return {
-    firstHoleOffset, c: cosTilt, s: sinTilt, beamLen: beamLength, ovh: overhang, extLow: lowerExtension,
+    singlePost: parameters.singlePost, firstHoleOffset, c: cosTilt, s: sinTilt, beamLen: beamLength, ovh: overhang, extLow: lowerExtension,
     hBeamTop: beamTopOffset, hModBot: moduleBottomOffset, xf: frontPostX, xr: rearPostX,
     nodeF: frontHoleHeight, nodeR: rearHoleHeight, topF: frontPostTop, topR: rearPostTop,
     holeF: frontHoleHeight, holeR: rearHoleHeight, botF: frontPostBottom, botR: rearPostBottom,
@@ -56,22 +58,40 @@ export function solveBraceMount(parameters: ModelParameters, sections: Pick<Memb
   frame = solveBeamAndPosts(parameters, sections), warnings: string[] = []) {
   const postSplices = solvePostSplices(parameters, sections, frame, warnings);
   const frontWidth = postSplices?.front.pileSection.d ?? sections.postF.d;
-  const rearWidth = postSplices?.rear.pileSection.d ?? sections.postR.d;
-  const split = needsSplitBraceConnector(parameters.outer, frontWidth, rearWidth);
+  const rearWidth = parameters.singlePost ? frontWidth : postSplices?.rear.pileSection.d ?? sections.postR.d;
+  const split = needsSplitBraceConnector(parameters.singlePost || !!parameters.outer, frontWidth, rearWidth);
   return { postSplices, frontWidth, rearWidth, split };
 }
 
 function solveBraces(parameters: ModelParameters, sections: MemberSections, frame: ReturnType<typeof solveBeamAndPosts>,
   { frontWidth, rearWidth, split, postSplices }: ReturnType<typeof solveBraceMount>, warnings: string[]) {
   const { beamLen: beamLength, xf: frontPostX, xr: rearPostX, along, ovh: overhang } = frame;
-  const { braceTopMinSpacing, outerBracePostClearance } = SOLVE_RULES;
+  const { braceTopMinSpacing, bracePostClearance } = SOLVE_RULES;
+  if (frame.singlePost) {
+    // 两根斜撑下孔位于同一柱两侧，前撑向梁低端、后撑向梁高端。
+    const connection = braceConnection({ x: frontPostX, y: parameters.braceHF, side: -1, postWidth: frontWidth, paired: true, singlePost: true, split });
+    const limit = overhang - bracePostClearance;
+    const tF = Math.min(parameters.braceTopF, limit);
+    const tR = beamLength - Math.min(parameters.braceTopR, limit);
+    if (Math.max(parameters.braceTopF, parameters.braceTopR) > limit) warnings.push('斜撑上孔过于靠近立柱，已移至对应梁端一侧');
+    if (split && connection.plateShift + BRACE_JOINT.slotW / 2 > sections.postF.d / 2) {
+      warnings.push('斜撑连接板安装孔超出立柱边缘，请调整立柱或桩截面');
+    }
+    const offset = postSplices?.front.pileWebOffset;
+    const braceMembers = [
+      braceMember(connection.Q, { ...along(tF), along: tF }, sections.braceF, sections.beam.t, offset),
+      braceMember(connection.Qo!, { ...along(tR), along: tR }, sections.braceR, sections.beam.t, offset),
+    ];
+    return { tF, tR, braceF: braceMembers[0].len, braceR: braceMembers[1].len,
+      outer: null, connections: [connection], braceMembers };
+  }
   let frontTopOffset = parameters.braceTopF, rearTopOffset = beamLength - parameters.braceTopR;
   if (rearTopOffset - frontTopOffset < braceTopMinSpacing) {
     frontTopOffset = beamLength / 2 - braceTopMinSpacing / 2;
     rearTopOffset = beamLength / 2 + braceTopMinSpacing / 2;
     warnings.push('立柱间距太小：两根斜撑的上节点会重叠，暂时移到斜梁中部');
   }
-  const connector = { outer: parameters.outer, split };
+  const connector = { paired: !!parameters.outer, split };
   const connections = [
     braceConnection({ ...connector, x: frontPostX, y: parameters.braceHF, side: 1, postWidth: frontWidth }),
     braceConnection({ ...connector, x: rearPostX, y: parameters.braceHR, side: -1, postWidth: rearWidth }),
@@ -95,7 +115,10 @@ function solveBraces(parameters: ModelParameters, sections: MemberSections, fram
   let outer = null;
   const frontOuterBase = connections[0].Qo, rearOuterBase = connections[1].Qo;
   if (frontOuterBase && rearOuterBase) {
-    const maxEndOffset = overhang - outerBracePostClearance;
+    if (!sections.braceOF || !sections.braceOR || parameters.braceOutF == null || parameters.braceOutR == null) {
+      throw new Error('双立柱启用外斜撑时需要配置前后外斜撑截面和上节点端距');
+    }
+    const maxEndOffset = overhang - bracePostClearance;
     const frontOffset = Math.min(parameters.braceOutF, maxEndOffset);
     const rearOffset = beamLength - Math.min(parameters.braceOutR, maxEndOffset);
     if (parameters.braceOutF > maxEndOffset || parameters.braceOutR > maxEndOffset) {
@@ -122,7 +145,7 @@ export function solve(parameters: ModelParameters, sections: MemberSections) {
   const { firstHoleOffset } = frame;
   const warnings: string[] = [];
   if (frame.ovh < SOLVE_RULES.warnings.minBeamOverhang) warnings.push(`立柱间距太大：斜梁两端悬挑只剩 ${Math.round(frame.ovh)}`);
-  if (!parameters.outer && frame.ovh > SOLVE_RULES.warnings.suggestOuterBraceOverhang) warnings.push(`斜梁两端悬挑 ${Math.round(frame.ovh)}，比较长，建议加外斜撑或加大立柱间距`);
+  if (!frame.singlePost && !parameters.outer && frame.ovh > SOLVE_RULES.warnings.suggestOuterBraceOverhang) warnings.push(`斜梁两端悬挑 ${Math.round(frame.ovh)}，比较长，建议加外斜撑或加大立柱间距`);
   const mount = solveBraceMount(parameters, sections, frame, warnings);
   const { postSplices } = mount;
   const braces = solveBraces(parameters, sections, frame, mount, warnings);
@@ -136,8 +159,8 @@ export function solve(parameters: ModelParameters, sections: MemberSections) {
     warnings.push(`檩条（按组件安装孔距 ${parameters.hole} 布置）超出了斜梁端部`);
   }
   const clearEdge = parameters.h0 - frame.gy(0);
-  const clearBraceR = parameters.braceHR - frame.gR;
-  if (clearBraceR < SOLVE_RULES.warnings.minRearBraceGroundClearance) warnings.push(`后斜撑下端离地只有 ${Math.round(clearBraceR)}`);
+  const clearBraceR = (frame.singlePost ? parameters.braceHF : parameters.braceHR) - frame.gR;
+  if (!frame.singlePost && clearBraceR < SOLVE_RULES.warnings.minRearBraceGroundClearance) warnings.push(`后斜撑下端离地只有 ${Math.round(clearBraceR)}`);
   if (clearEdge < SOLVE_RULES.warnings.minModuleEdgeGroundClearance) warnings.push(`组件前沿实际离地只有 ${Math.round(clearEdge)}`);
 
   const postWebZ = sections.postF.f / 2;

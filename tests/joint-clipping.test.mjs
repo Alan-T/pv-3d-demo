@@ -62,7 +62,7 @@ function jointFixture(t) {
   const view = createView(context, scene, materials);
   const groups = (...keys) => Object.fromEntries(keys.map(key => [key, new Group()]));
   const g = state.groups = groups('model', 'ground', 'modules', 'slope', 'buried', 'hw', 'hwSlope', 'purlinHardware',
-    'postTies', 'beamTies', 'purlinTies', 'postTieHardware', 'beamTieHardware', 'purlinTieHardware');
+    'postTies', 'braceTies', 'beamTies', 'purlinTies', 'postTieHardware', 'braceTieHardware', 'beamTieHardware', 'purlinTieHardware');
   state.dims = groups('root', 'key', 'side', 'ew', 'normal', 'topCuts', 'joint', 'deep');
   g.ground.userData.levelMatrix = new Matrix4();
   g.model.add(g.modules, g.hw);

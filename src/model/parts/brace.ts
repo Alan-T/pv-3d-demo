@@ -12,14 +12,17 @@ export class BracePart {
     this.node = node;
   }
 
-  build({ layout, zw, u, model, bolts }: BuildContext) {
+  build({ S, layout, zw, u, model, bolts }: BuildContext) {
     const { E, end, T, ax, ay, holes, len } = this.node;
     const axis = new V3(end.x - E.x, end.y - E.y, end.dz - E.dz).normalize();
     const xAxis = new V3(-ay, ax, 0);
     const yAxis = axis.clone().cross(xAxis).negate();
-    for (const z of layout.zs) {
+    const tieHoles = layout.braceTies[S.braceMembers.indexOf(this.node)]?.holesByFrame;
+    for (const [frame, z] of layout.zs.entries()) {
       const origin = V(E.x, E.y, z + zw + E.dz);
-      this.member.place(model, { origin, xAxis, yAxis, axis, length: len, holes, warnings: layout.warn });
+      const extra = tieHoles?.[frame];
+      this.member.place(model, { origin, xAxis, yAxis, axis, length: len,
+        holes: extra?.length ? holes.concat(extra) : holes, warnings: layout.warn });
       bolts.add('btop', V(T.x, T.y, z + zw + T.dz), NZ, u, T.stack);
     }
   }

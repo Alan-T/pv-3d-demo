@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import type { Designer } from './app/designer.ts';
 import type { ScaleBar } from './viewer/scale-bar.ts';
-import type { ParameterKey, ProjectInfo } from './domain/design-types.ts';
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue';
+import type { ParameterKey, PresetId, ProjectInfo } from './domain/design-types.ts';
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef } from 'vue';
 import { TinyInput } from '@opentiny/vue';
 import { createDesigner } from './app/designer.ts';
 import { initialSnapshot } from './app/designer-snapshot.ts';
@@ -20,7 +20,10 @@ const stage = ref<HTMLElement | null>(null);
 const editor = ref<{ getInput(): HTMLInputElement } | null>(null);
 const dimensionDraft = ref('');
 const snapshot = shallowRef(initialSnapshot());
-const projectInfo = ref(splitDrawingPreset(PRESETS[snapshot.value.preset]).projectInfo);
+const projects = reactive(Object.fromEntries(
+  Object.entries(PRESETS).map(([id, preset]) => [id, splitDrawingPreset(preset).projectInfo]),
+) as Record<PresetId, ProjectInfo>);
+const projectInfo = computed(() => projects[snapshot.value.preset]);
 const ready = ref(false);
 const rendered = ref(false);
 const failed = ref(false);
@@ -75,11 +78,12 @@ function updateProjectInfo(info: ProjectInfo) {
     designer.applyProjectConditions(info.tradeTerm, categoryChanged ? info.corrosivityCategory : undefined,
       productChanged ? info.productType : undefined);
   }
-  projectInfo.value = info;
+  projects[snapshot.value.preset] = info;
 }
 
 function resetPreset() {
-  updateProjectInfo(splitDrawingPreset(PRESETS[snapshot.value.preset]).projectInfo);
+  const { preset } = snapshot.value;
+  projects[preset] = splitDrawingPreset(PRESETS[preset]).projectInfo;
   designer.resetPreset();
 }
 
@@ -155,6 +159,7 @@ async function toggleSheet() {
       @purlin-cut-lengths="(lengths, done) => done(designer.changePurlinCutLengths(lengths))"
       @reset-purlin-cut="done => done(designer.resetPurlinCutLengths())"
       @post-mode="(...args) => designer.changePostTieMode(...args)" @post-bay="(...args) => designer.changePostTieBay(...args)"
+      @brace-bay="(...args) => designer.changeBraceTieBay(...args)"
       @beam-bay="(...args) => designer.changeBeamTieBay(...args)"
       @purlin-bay="(...args) => designer.changePurlinTieBay(...args)" @display="(...args) => designer.changeDisplay(...args)"
       @toggle-sheet="toggleSheet" />

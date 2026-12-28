@@ -12,11 +12,12 @@ import type { calculatePurlinTies } from './purlin-tie-layout.ts';
 
 // 面板和画布标注共用同一套取整、上下限与组件安装孔距联动规则。
 export function updateNumericParameter(parameters: ModelParameters, key: NumericParameterKey, value: number) {
-  if (key === 'maxPurlin') return false;
+  if (key === 'maxPurlin' || parameters[key] === undefined) return false;
   if (key === 'modT' && !MODULE_THICKNESSES.includes(value)) return false;
   const [min, max, step] = limits(key, parameters);
   const clamped = Math.min(max, Math.max(min, Math.round(value / step) * step));
-  const next = Math.round(clamped * 10) / 10;
+  const precision = key === 'slopeEW' || key === 'slopeNS' ? 100 : 10;
+  const next = Math.round(clamped * precision) / precision;
   if (parameters[key] === next) return false;
   parameters[key] = next;
   if (key === 'modL') parameters.hole = Math.min(parameters.hole, next - MODULE_MOUNTING.holeLengthAllowance);
@@ -24,25 +25,25 @@ export function updateNumericParameter(parameters: ModelParameters, key: Numeric
 }
 
 function splitConnectorForLayout(parameters: ModelParameters, members: LayoutPreset['members']) {
-  if (!parameters.outer) return false;
+  if (!parameters.singlePost && !parameters.outer) return false;
   function channel(key: 'postF' | 'postR' | 'pileF' | 'pileR' | 'purlin' | 'beam') {
-    const section = getSectionSpec(members[key].section, key);
+    const section = getSectionSpec(members[key]?.section ?? '', key);
     return section?.type === 'L' ? null : section;
   }
-  const postF = channel('postF'), postR = channel('postR');
+  const postF = channel('postF'), postR = parameters.singlePost ? postF : channel('postR');
   if (hasSegmentedPiles(parameters) && postF && postR) {
-    const pileF = channel('pileF'), pileR = channel('pileR'), beam = channel('beam'), purlin = channel('purlin');
+    const pileF = channel('pileF'), pileR = parameters.singlePost ? pileF : channel('pileR'), beam = channel('beam'), purlin = channel('purlin');
     if (pileF && pileR && beam && purlin) {
       return solveBraceMount(parameters, { postF, postR, pileF, pileR, beam, purlin }).split;
     }
   }
-  return needsSplitBraceConnector(parameters.outer, postF?.d ?? 0, postR?.d ?? 0);
+  return needsSplitBraceConnector(parameters.singlePost || !!parameters.outer, postF?.d ?? 0, postR?.d ?? 0);
 }
 
 export function updateBraceConnector(layout: LayoutPreset, sharedParameters: SharedParameters) {
   const parameters = { ...sharedParameters, ...getLayoutParameters(layout) };
   const split = splitConnectorForLayout(parameters, layout.members);
-  layout.accessories.braceConnector.section = getBraceConnectorPlate(parameters.outer, split).name;
+  layout.accessories.braceConnector.section = getBraceConnectorPlate(parameters.singlePost || !!parameters.outer, split).name;
 }
 
 export function reconcileLayout(layout: LayoutPreset, sharedParameters: SharedParameters, purlinLengthChanged: boolean) {
@@ -60,6 +61,7 @@ export function automaticPurlinCutLengths(parameters: ModelParameters, sections:
 
 type TieLayout = {
   bays: readonly number[];
+  braceTies: { directions: readonly number[] }[];
   beamTies: { enabled: readonly boolean[] };
   postTies: ReturnType<typeof calculatePostTies>;
   purlinTies: ReturnType<typeof calculatePurlinTies>;
@@ -69,6 +71,8 @@ type TieLayout = {
 export function initializeCustomLayout(parameters: ModelParameters, key: keyof ModelParameters, layout: TieLayout, sections: MemberSections) {
   if (key === 'purlinCutMode' && !parameters.purlinCutLengths?.length) {
     parameters.purlinCutLengths = automaticPurlinCutLengths(parameters, sections) ?? [];
+  } else if (key === 'braceTies') {
+    parameters.braceTieSpans = [...(layout.braceTies[0]?.directions ?? [])];
   } else if (key === 'beamTies') {
     parameters.beamTieSpans = layout.beamTies.enabled.map(Number);
   } else if (key === 'purlinTies') {

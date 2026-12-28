@@ -1,21 +1,24 @@
 import { Box3, Matrix4, Vector3 } from 'three';
+import { SECTION_LABEL } from '../config/catalogs.ts';
 import { fastenerLabel } from '../domain/specs/fastener-spec.ts';
 import { BEAM_TIE_GASKET } from '../domain/specs/beam-tie-spec.ts';
 import { TIE_RULES } from '../config/engineering-rules.ts';
 import type { MemberSections } from '../domain/design-types.ts';
 import type { EWLayout, Solution } from '../domain/solve.ts';
 import type { PostTieRow } from '../domain/post-tie-layout.ts';
+import type { BraceTieRow } from '../domain/brace-tie-layout.ts';
 import type { BeamTies } from '../domain/beam-tie-layout.ts';
 import type { PurlinTies } from '../domain/purlin-tie-layout.ts';
 import type { TieJointSpec } from '../model/joint-view-types.ts';
 import { MM, V, ewMatrix } from '../model/geometry/core.ts';
 import { jointClipFromBounds } from './joint-clipping.ts';
 
-type TieLayout = EWLayout & { postTies: PostTieRow[]; beamTies?: BeamTies; purlinTies: PurlinTies };
-type TieSections = Pick<MemberSections, 'postF' | 'postR' | 'postTie' | 'beam' | 'beamTie' | 'purlinTie' | 'purlin'>;
+type TieLayout = EWLayout & { postTies: PostTieRow[]; braceTies?: BraceTieRow[]; beamTies?: BeamTies; purlinTies: PurlinTies };
+type TieSections = Pick<MemberSections, 'postF' | 'postR' | 'postTie' | 'braceF' | 'braceR' | 'braceTie' | 'beam' | 'beamTie' | 'purlinTie' | 'purlin'>;
+type FlangeTieRod = (PostTieRow | BraceTieRow)['rods'][number];
 
 const number = (value: number) => String(Math.round(value * 10) / 10);
-const tieBolt = (kind: 'postTie' | 'purlinTie') => `${fastenerLabel(kind)} 外六角（双平垫＋弹垫）`;
+const tieBolt = (kind: 'postTie' | 'braceTie' | 'purlinTie') => `${fastenerLabel(kind)} 外六角（双平垫＋弹垫）`;
 
 function postTieSpec(row: PostTieRow | undefined, sections: TieSections, rearSide: boolean): TieJointSpec | null {
   if (!row?.rods.length) return null;
@@ -23,32 +26,54 @@ function postTieSpec(row: PostTieRow | undefined, sections: TieSections, rearSid
   const bay = Math.max(...row.rods.map(rod => rod.bay));
   const rods = row.rods.filter(rod => rod.bay === bay);
   const rod = rods.find(item => item.direction === desiredSide) ?? rods[0];
-  const side = rod.direction, post = row.rear ? sections.postR : sections.postF;
-  const tie = sections.postTie;
-  const origin = V(rod.end.x, rod.end.y, rod.end.z);
-  const right = new Vector3(0, 0, -side), up = new Vector3(0, 1, 0), outward = new Vector3(side, 0, 0);
+  return flangeTieSpec(rod, {
+    kind: 'postTie', tie: sections.postTie, support: row.rear ? sections.postR : sections.postF,
+    supportName: row.rear ? '后立柱' : '立柱', up: new Vector3(0, 1, 0), outward: new Vector3(rod.direction, 0, 0),
+  });
+}
+
+function braceTieSpec(row: BraceTieRow | undefined, sections: TieSections): TieJointSpec | null {
+  const rod = row?.rods.at(-1);
+  if (!row || !rod) return null;
+  // 斜撑上、下翼缘都可能安装拉杆，按这根杆的实际安装面确定视线。
+  const up = new Vector3(row.ax, row.ay, 0);
+  if (up.y < 0) up.negate();
+  return flangeTieSpec(rod, {
+    kind: 'braceTie', tie: sections.braceTie, support: row.rear ? sections.braceR : sections.braceF,
+    supportName: row.rear ? '后斜撑' : '前斜撑', up,
+    outward: new Vector3(-row.ay * rod.flange, row.ax * rod.flange, 0),
+  });
+}
+
+/** 立柱、斜撑拉杆均从东端翼缘外侧取景。实际孔位已含东西坡度，杆端按两孔方向投影。 */
+function flangeTieSpec(rod: FlangeTieRod, { kind, tie, support, supportName, up, outward }: {
+  kind: 'postTie' | 'braceTie'; tie: TieSections['postTie']; support: TieSections['postF'];
+  supportName: string; up: Vector3; outward: Vector3;
+}): TieJointSpec {
+  const { bay, edge: allowance, start, end } = rod;
+  const origin = V(end.x, end.y, end.z);
+  const right = up.clone().cross(outward);
   const matrix = new Matrix4().makeBasis(right, up, outward).setPosition(origin);
-  const { holeDistance: holeLength, edge: allowance } = rod;
-  const ax = -side * (rod.end.z - rod.start.z) / holeLength;
-  const ay = (rod.end.y - rod.start.y) / holeLength;
-  const endX = ax * allowance, endY = ay * allowance;
+  const axis = new Vector3(end.x - start.x, end.y - start.y, end.z - start.z).normalize();
+  const ax = axis.dot(right), ay = axis.dot(up);
+  const endX = ax * allowance, endY = ay * allowance, endZ = axis.dot(outward) * allowance;
   const halfWidth = Math.max(210, Math.abs(endX) + tie.d / 2 + 18);
   const halfHeight = Math.max(175, Math.abs(endY) + tie.d / 2 + 22);
-  const labelSide = -side, anchorX = labelSide * (halfWidth + 15);
+  const labelSide = Math.sign(ax), anchorX = labelSide * (halfWidth + 15);
   // 标注杆端这一小段的腹板，按杆端在螺栓上方或下方安排引线，避免两条线交叉。
   const rodAboveBolt = endY > 0;
-  const dimensionOffset = -Math.sign(ax) * (tie.d / 2 + 26);
-  // 柱翼缘上的安装孔已在世界坐标系中。保留整个柱截面、伸出的杆端和两侧紧固件。
-  const bounds = new Box3(V(-halfWidth, -halfHeight, -post.d - 25), V(halfWidth, halfHeight, tie.f + 30));
+  const dimensionOffset = -labelSide * (tie.d / 2 + 26);
+  const bounds = new Box3(V(-halfWidth, -halfHeight, -support.d - 25), V(halfWidth, halfHeight, tie.f + 30));
   return {
     clip: jointClipFromBounds(bounds.applyMatrix4(matrix)),
     matrix, labelSide, anchorX, zl: tie.f,
-    isoDirection: [labelSide * 0.72, 0.38, 1],
+    // 安装面朝上时从另一侧俯看，避免镜头接近竖直、引线投影挤在同一高度。
+    isoDirection: [labelSide * 0.72, outward.y > 0 ? -0.38 : 0.38, 1],
     bay, endAllowance: allowance,
     leaders: [
-      [0, halfHeight - 35, halfHeight + (rodAboveBolt ? 10 : -15), `后立柱 ${post.name} · 第${bay + 1}跨东端`, 0],
-      [endX * .65, endY * .65, rodAboveBolt ? 107 : -48, `立柱拉杆 ${tie.name}`, tie.t],
-      [0, 0, rodAboveBolt ? 52 : 22, tieBolt('postTie'), tie.t + 10],
+      [0, halfHeight - 35, halfHeight + (rodAboveBolt ? 10 : -15), `${supportName} ${support.name} · 第${bay + 1}跨东端`, 0],
+      [endX * .65, endY * .65, rodAboveBolt ? 107 : -48, `${SECTION_LABEL[kind]} ${tie.name}`, tie.t + endZ * .65],
+      [0, 0, rodAboveBolt ? 52 : 22, tieBolt(kind), tie.t + 10],
     ],
     lines: [[0, -halfHeight, 0, halfHeight, 0], [-ax * 160, -ay * 160, ax * (allowance + 12), ay * (allowance + 12), 0]],
     dims: [[0, 0, endX, endY, -ay * dimensionOffset, ax * dimensionOffset, number(allowance)]],
@@ -140,10 +165,11 @@ function purlinTieSpec(solution: Solution, layout: TieLayout, sections: TieSecti
  * 前后侧固定占据 0/1；未安装构件时保留 null，不凭参数生成不存在的连接。
  */
 export function createTieJointSpecs(solution: Solution, layout: TieLayout, sections: TieSections) {
-  const rearPostTies = layout.postTies?.find(row => row.rear);
+  // 单立柱仅有一排，双立柱仍统一查看后排的前后翼缘。
+  const postTies = layout.postTies?.find(row => row.rear === !solution.singlePost);
   return {
-    // 立柱拉杆两侧统一查看后排：前侧为前翼缘的拉杆，后侧为后翼缘的拉杆。
-    postTie: [false, true].map(rearSide => postTieSpec(rearPostTies, sections, rearSide)),
+    postTie: [false, true].map(rearSide => postTieSpec(postTies, sections, rearSide)),
+    braceTie: [false, true].map(rear => braceTieSpec(layout.braceTies?.find(row => row.rear === rear), sections)),
     beamTie: [false, true].map(high => beamTieSpec(solution, layout, sections, high)),
     purlinTie: [false, true].map(rear => purlinTieSpec(solution, layout, sections, rear)),
   };

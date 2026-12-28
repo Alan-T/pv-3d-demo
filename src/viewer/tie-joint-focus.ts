@@ -5,7 +5,7 @@ import type { TieJointType } from '../model/joint-view-types.ts';
 type Role = TieJointType | 'context';
 type Surface = Material & { color?: Color; emissive?: Color; roughness?: number; metalness?: number; map?: Texture | null };
 type MeshRecord = { mesh: Mesh; material: Mesh['material']; role: Role; castShadow: boolean; receiveShadow: boolean; context: Mesh['material'] | null };
-type FocusGroups = { model: Object3D; postTies: Object3D; beamTies: Object3D; purlinTies: Object3D };
+type FocusGroups = { model: Object3D; postTies: Object3D; braceTies: Object3D; beamTies: Object3D; purlinTies: Object3D };
 interface FocusOptions {
   track?: (material: Material) => Material;
   supportMaterials?: Partial<Record<TieJointType, Material[]>>;
@@ -23,6 +23,7 @@ export function createTieJointFocus(groups: FocusGroups, { track = resource => r
   function roleOf(mesh: Object3D): Role {
     for (let object: Object3D | null = mesh; object; object = object.parent) {
       if (object === groups.postTies) return 'postTie';
+      if (object === groups.braceTies) return 'braceTie';
       if (object === groups.beamTies) return 'beamTie';
       if (object === groups.purlinTies) return 'purlinTie';
     }

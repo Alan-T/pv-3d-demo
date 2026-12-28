@@ -4,6 +4,11 @@ import type { JointClip } from '../model/joint-view-types.ts';
 
 export type CameraPose = { target: THREE.Vector3; dir: THREE.Vector3; zoom: number };
 
+// 长阵列整幅显示时，标注字号保持不变，檩条总长和分段尺寸线的间距随阵列长度增加。
+export function purlinTotalOffset(purlinLength: number) {
+  return 350 + Math.max(350, purlinLength / 40);
+}
+
 // 相机位于 target + dir 一侧，朝 -dir 看。
 export function screenAxes(dir: THREE.Vector3) {
   const right = new THREE.Vector3().crossVectors(EY, dir).normalize();
