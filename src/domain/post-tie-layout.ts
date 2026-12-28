@@ -49,16 +49,19 @@ export function calculatePostTies(parameters: ModelParameters, solution: Solutio
       frame, elevation, x: x + side * post.d / 2, nutX: x + side * (post.d / 2 - post.t),
       y: elevation + frameZPositions[frame] * ew.sa, z: frameZPositions[frame] * ew.ca,
     });
+    const ground = rear ? solution.gR : solution.gF;
+    const postTop = rear ? solution.topR : solution.topF;
+    const total = postTop - (rear ? solution.botR : solution.botF);
+    // 人字顶只在柱脚补地面高差。先消去该段再取整，避免两坡上部拉杆孔因下料取整错位。
     const heights = postTieHeights({
-      // 拉杆按桩底至柱顶的总高度定位，桩柱搭接不改变拉杆的安装标高。
-      postLength: Math.round(rear ? solution.topR - solution.botR : solution.topF - solution.botF), embed: parameters.embed,
+      postLength: Math.round(solution.roof ? total + ground : total), embed: parameters.embed,
       strutHeight: rear ? parameters.braceHR : parameters.braceHF,
-      slopeHeight: rear && !parameters.alongSlope ? Math.abs(solution.gR) : 0,
+      slopeHeight: !solution.roof && rear && !parameters.alongSlope ? Math.abs(ground) : 0,
     });
-    const top = (rear ? solution.topR : solution.topF) - heights.topOffset;
+    const top = postTop - heights.topOffset;
     const bottom = top - heights.holeRise;
     const { minEdgeClearance } = TIE_RULES.postTie;
-    const valid = heights.topOffset >= minEdgeClearance && bottom >= (rear ? solution.gR : 0) + minEdgeClearance;
+    const valid = heights.topOffset >= minEdgeClearance && bottom >= ground + minEdgeClearance;
     const mode = parameters.postTieEnabled ? parameters[`postTie${key}`] : 'none';
     const enabled = enabledTieSpans(mode, parameters[`postTieSpans${key}`], frameZPositions.length - 1);
     const rods = [];

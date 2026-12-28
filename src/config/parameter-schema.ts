@@ -1,5 +1,5 @@
 import type { ParameterFieldConfig } from '../domain/design-types.ts';
-import { PILE_FOUNDATION_TYPES, PURLIN_CLIP_SPECS, PURLIN_CONNECTOR_SPECS } from './catalogs.ts';
+import { PILE_FOUNDATION_TYPES, PURLIN_CLIP_SPECS, PURLIN_CONNECTOR_SPECS, ROOF_TYPES } from './catalogs.ts';
 import { FIX, MODULE_MOUNTING, PURLIN_CUT_RULES, SOLVE_RULES } from './engineering-rules.ts';
 
 export const TIE_TYPE_FIELDS = [
@@ -23,6 +23,11 @@ export const PARAMETER_FIELDS: ParameterFieldConfig[] = [
   { key: 'pilePostSegmented', label: '桩柱是否分段', type: 'bool',
     showWhen: { key: 'pileFoundationType', values: ['a', 'b'] } },
   { key: 'tilt',   label: '组件倾角',        unit: '°',  min: 5,    max: 60,   step: 0.5 },
+  { key: 'roofType', label: '屋面形式', type: 'select', options: ROOF_TYPES,
+    hint: '人字顶两坡共用倾角、组件排数和构件规格，组件排数按单坡填写。南北坡度按绝对值从左向右下坡。' },
+  { key: 'innerPostSpacing', label: '内侧立柱间距', type: 'number', unit: 'mm', min: 1, step: 1,
+    hint: `两坡靠近屋脊的立柱中心水平间距，所有排布共用。首次启用按 ${SOLVE_RULES.targetRidgeGap} mm 屋脊间隙反算，后续保留输入值。`,
+    showWhen: { key: 'roofType', values: [1] } },
   { key: 'span',   label: '前后立柱间距',    unit: 'mm', min: 2000, max: 4500, step: 50 },
   { key: 'h0',     label: '组件前沿离地高度', unit: 'mm', min: 300,  max: 1500, step: 10 },
   { keys: ['modL', 'modW', 'modT'], label: '组件尺寸', type: 'size', unit: 'mm',
@@ -49,7 +54,7 @@ export const PARAMETER_FIELDS: ParameterFieldConfig[] = [
   { key: 'pitchEnd', label: '首末跨榀距',    unit: 'mm', min: 1500, max: 4500, step: 100,
     hint: '第 1–2 榀、倒数第 2–1 榀之间的距离' },
   { key: 'slopeNS',  label: '地面南北坡度',    unit: '%',  min: -60,  max: 60,   step: 0.01,
-    hint: '正值表示北高南低，负值表示北低南高。单立柱以柱脚处地面为 ±0，南北坡度不改变柱长。双立柱以前柱处地面为 ±0。勾选“只考虑顺坡安装”时，后柱埋深从输入坡面与水平基线的较低处起算。未勾选时，按正反两个坡向中较低的地面起算。' },
+    hint: '人字顶按坡度绝对值从左向右下坡。单坡正值表示北高南低，单立柱以柱脚处地面为 ±0，南北坡度不改变柱长。双立柱以前柱处地面为 ±0。勾选“只考虑顺坡安装”时，后柱埋深从输入坡面与水平基线的较低处起算。未勾选时，按正反两个坡向中较低的地面起算。' },
   { key: 'alongSlope', label: '只考虑顺坡安装', type: 'bool' },
   { key: 'slopeEW', label: '地面东西坡度',  unit: '%',  min: -10,  max: 10,   step: 0.01,
     hint: '正 = 东高西低，负 = 东低西高。各榀立柱竖直、跟着地面抬高，檩条顺坡；榀距、阵列宽、檩条长都是沿檩条量的长度，水平距离 = 长度 ÷ √(1 + 坡度²)' },

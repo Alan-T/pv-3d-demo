@@ -7,6 +7,8 @@ import type { ModelParameters, NumericParameterKey } from '../domain/design-type
 import { buildJointSpecs } from './joint-detail.ts';
 import { PURLIN_CUT_RULES } from '../config/engineering-rules.ts';
 import { createJointAnnotationRenderer } from './joint-annotations.ts';
+import { placeRightAnnotations } from './roof-view.ts';
+import { postCutLength } from '../domain/roof-layout.ts';
 import * as THREE from 'three';
 
 import type { Solution, EWLayout } from '../domain/solve.ts';
@@ -20,13 +22,67 @@ function editable<T extends THREE.Sprite | { label: THREE.Sprite }>(d: T, k: Num
   return d;
 }
 
+type FrameDimensions = { key: DimensionSet; side: DimensionSet; deep: DimensionSet; ref: DimensionSet; groundLine: DimensionSet };
+type BuiltLayout = ReturnType<RuntimeContext['getBuiltState']>['layout'];
+
+/** 两坡共用左坡的梁、撑、组件尺寸。右坡只补柱、桩及地面高差。 */
+function addRoofDimensions(
+  parameters: ModelParameters, left: Solution, right: Solution,
+  { key, side, deep, groundLine }: FrameDimensions, at: (x: number, y: number) => THREE.Vector3,
+) {
+  const { mirrorX, moduleEndX, ridgeGap } = left.roof!;
+  const high = left.along(left.modStarts.at(-1)! + parameters.modL).y + left.c * left.hModBot;
+  key.dim(at(moduleEndX, high), at(mirrorX - moduleEndX, high), V(0, 380, 0), Math.round(ridgeGap), 'out');
+  editable(key.dim(at(left.xr, 0), at(mirrorX - right.xr, 0),
+    V(0, -170, 0), parameters.innerPostSpacing, 'in'), 'innerPostSpacing');
+
+  if (left.sp) {
+    // 坡度文字从右柱长度标注外侧起排，缩放时保留文字和地面线的间隔。
+    const end = mirrorX - right.xf + 950;
+    const endPoint = at(end, left.gy(end));
+    groundLine.seg(at(left.xf, left.gF), endPoint);
+    const slope = editable(groundLine.label(`南北坡度 ${Math.abs(parameters.slopeNS)}%`, endPoint, 'in', 13), 'slopeNS');
+    slope.userData.outside = { at: endPoint, screenSide: 1 };
+    const drop = (x: number, ground: number, offset: number) => {
+      if (Math.abs(ground) < 0.005) return;
+      side.dim(at(x, 0), at(x, ground), V(offset, 0, 0), Math.round(Math.abs(ground) * 100) / 100, 'out', 12);
+    };
+    if (!right.singlePost) {
+      drop(left.xr, left.gR, -260);
+      drop(mirrorX - right.xr, right.gR, -260);
+    }
+    drop(mirrorX - right.xf, right.gF, -260);
+  }
+
+  const columns = [
+    { x: mirrorX - right.xf, top: right.topF, bottom: right.botF, splice: right.postSplices?.front,
+      reference: left.postSplices?.front.pileLength ?? left.lenF },
+  ];
+  if (!right.singlePost) columns.push({
+    x: mirrorX - right.xr, top: right.topR, bottom: right.botR, splice: right.postSplices?.rear,
+    reference: left.postSplices?.rear.pileLength ?? left.lenR,
+  });
+  for (const { x, top, bottom, splice, reference } of columns) {
+    const offset = V(570, 0, 0);
+    if (splice) {
+      side.dim(at(x, splice.postBottom), at(x, top), offset, Math.round(splice.postLength), 'out');
+      deep.dim(at(x, bottom), at(x, splice.pileTop), offset, postCutLength(splice.pileLength, reference), 'out');
+    } else {
+      deep.dim(at(x, bottom), at(x, top), offset, postCutLength(top - bottom, reference), 'out');
+    }
+  }
+}
+
 function addFrameDimensions(
   parameters: ModelParameters,
   solution: Solution,
-  layout: ReturnType<RuntimeContext['getBuiltState']>['layout'],
-  sets: { key: DimensionSet; side: DimensionSet; deep: DimensionSet; ref: DimensionSet; groundLine: DimensionSet },
+  layout: BuiltLayout,
+  sets: FrameDimensions,
+  right?: Solution,
 ) {
   const { key, side, deep, ref, groundLine } = sets;
+  // 双坡的 3D 总览只保留外形和间距，柱高、角度和斜梁尺寸在侧视图展开。
+  const profile = right ? side : key;
   const { singlePost } = solution;
   const round = Math.round;
   const annotationZ = layout.zs[layout.zs.length - 1] + 450; // 标注放在最东一榀前面（侧视图朝向相机）
@@ -41,7 +97,7 @@ function addFrameDimensions(
 
   // ±0 水平线与倾角
   const gx0 = -900;
-  const gx1 = (singlePost ? solution.along(solution.beamLen).x : solution.xr) + 1100;
+  const gx1 = solution.roof ? solution.roof.mirrorX + 900 : (singlePost ? solution.along(solution.beamLen).x : solution.xr) + 1100;
   ref.seg(framePoint(gx0, 0), framePoint(gx1, 0));
   ref.label('±0.000', framePoint(gx0, 60), 'ref', 13);
 
@@ -50,15 +106,17 @@ function addFrameDimensions(
   const x0 = solution.xf - solution.nodeF / Math.tan(tiltRad);
   const arcRadius = solution.xf - x0 + (singlePost ? 400 : 0.6 * parameters.span);
   const arcAt = (a: number) => framePoint(x0 + arcRadius * Math.cos(a), arcRadius * Math.sin(a));
-  for (let i = 0; i < 48; i++) key.seg(arcAt((tiltRad * i) / 48), arcAt((tiltRad * (i + 1)) / 48));
+  for (let i = 0; i < 48; i++) profile.seg(arcAt((tiltRad * i) / 48), arcAt((tiltRad * (i + 1)) / 48));
   for (const a of [0, tiltRad]) {
     const p = arcAt(a);
     const tick = new V3(Math.cos(a) - Math.sin(a), Math.sin(a) + Math.cos(a), 0).normalize().multiplyScalar(0.045);
-    key.seg(p.clone().sub(tick), p.clone().add(tick));
+    profile.seg(p.clone().sub(tick), p.clone().add(tick));
   }
-  const angle = editable(key.label(`${parameters.tilt}°`, arcAt(tiltRad * (singlePost ? 0.6 : 0.5)), 'in'), 'tilt');
+  const angle = editable(profile.label(`${parameters.tilt}°`, arcAt(tiltRad * (singlePost ? 0.6 : 0.5)), 'in'), 'tilt');
 
-  if (!singlePost && parameters.slopeNS) {
+  if (right && solution.roof) {
+    addRoofDimensions(parameters, solution, right, sets, framePoint);
+  } else if (!singlePost && parameters.slopeNS) {
     const up = parameters.slopeNS > 0;
     groundLine.seg(framePoint(gx0, solution.gy(gx0)), framePoint(gx1, solution.gy(gx1)));
     editable(
@@ -76,7 +134,7 @@ function addFrameDimensions(
   // 高度与间距
   editable(key.dim(framePoint(0, 0), framePoint(0, parameters.h0), offsetXY(-230, 0), round(parameters.h0), 'in'), 'h0');
   const heightOffset = singlePost ? -230 : 230;
-  const height = key.dim(framePoint(solution.xf, 0), framePoint(solution.xf, solution.topF), offsetXY(heightOffset, 0), round(solution.topF), 'out');
+  const height = profile.dim(framePoint(solution.xf, 0), framePoint(solution.xf, solution.topF), offsetXY(heightOffset, 0), round(solution.topF), 'out');
   if (singlePost) {
     // 整排透视时柱高和角度投影很近，文字分放两侧，侧视仍贴在各自尺寸线上。
     angle.userData.outside = { at: angle.position.clone(), screenSide: 1, perspectiveOnly: true };
@@ -85,24 +143,26 @@ function addFrameDimensions(
   editable(side.dim(framePoint(solution.xf, 0), framePoint(solution.xf, parameters.braceHF), offsetXY(-heightOffset, 0), parameters.braceHF, 'in'), 'braceHF');
   if (!singlePost) {
     editable(key.dim(framePoint(solution.xf, 0), framePoint(solution.xr, 0), offsetXY(0, -170), round(parameters.span), 'in'), 'span');
-    key.dim(framePoint(solution.xr, 0), framePoint(solution.xr, solution.topR), offsetXY(-260, 0), round(solution.topR), 'out');
+    profile.dim(framePoint(solution.xr, 0), framePoint(solution.xr, solution.topR), offsetXY(-260, 0), round(solution.topR), 'out');
     editable(side.dim(framePoint(solution.xr, 0), framePoint(solution.xr, parameters.braceHR), offsetXY(230, 0), parameters.braceHR, 'in'), 'braceHR');
   }
 
   // 斜梁、斜撑连接点、悬挑
   const hTop = solution.hModBot + parameters.modT;
-  key.dim(beamPoint(0, 0), beamPoint(solution.beamLen, 0), offsetNormal(singlePost ? hTop + 130 : -430), round(solution.beamLen), 'out');
-  editable(side.dim(beamPoint(0, 0), beamPoint(solution.tF, 0), offsetNormal(-210), round(solution.tF), 'in'), 'braceTopF');
-  editable(side.dim(beamPoint(solution.tR, 0), beamPoint(solution.beamLen, 0), offsetNormal(-210), round(solution.beamLen - solution.tR), 'in'), 'braceTopR');
-  if (!singlePost) side.dim(beamPoint(solution.beamLen - solution.ovh, 0), beamPoint(solution.beamLen, 0), offsetNormal(420), round(solution.ovh), 'out');
+  const beamOffset = right ? -50 : singlePost ? hTop + 130 : -430;
+  const braceOffset = right ? hTop + 145 : -210;
+  profile.dim(beamPoint(0, 0), beamPoint(solution.beamLen, 0), offsetNormal(beamOffset), round(solution.beamLen), 'out');
+  editable(side.dim(beamPoint(0, 0), beamPoint(solution.tF, 0), offsetNormal(braceOffset), round(solution.tF), 'in'), 'braceTopF');
+  editable(side.dim(beamPoint(solution.tR, 0), beamPoint(solution.beamLen, 0), offsetNormal(braceOffset), round(solution.beamLen - solution.tR), 'in'), 'braceTopR');
+  if (!singlePost) side.dim(beamPoint(solution.beamLen - solution.ovh, 0), beamPoint(solution.beamLen, 0), offsetNormal(right ? hTop + 430 : 420), round(solution.ovh), 'out');
   if (solution.outer) {
     editable(side.dim(beamPoint(0, 0), beamPoint(solution.outer.toF, 0), offsetNormal(-320), round(solution.outer.toF), 'in'), 'braceOutF');
     editable(side.dim(beamPoint(solution.outer.toR, 0), beamPoint(solution.beamLen, 0), offsetNormal(-320), round(solution.beamLen - solution.outer.toR), 'in'), 'braceOutR');
   }
 
   // 组件与檩条
-  for (const m0 of solution.modStarts) editable(side.dim(beamPoint(m0, hTop), beamPoint(m0 + parameters.modL, hTop), offsetNormal(560), parameters.modL, 'in'), 'modL');
-  editable(side.dim(beamPoint(solution.purlins[0], solution.hModBot), beamPoint(solution.purlins[1], solution.hModBot), offsetNormal(330), parameters.hole, 'in'), 'hole');
+  for (const m0 of solution.modStarts) editable(side.dim(beamPoint(m0, hTop), beamPoint(m0 + parameters.modL, hTop), offsetNormal(right ? 730 : 560), parameters.modL, 'in'), 'modL');
+  editable(side.dim(beamPoint(solution.purlins[0], solution.hModBot), beamPoint(solution.purlins[1], solution.hModBot), offsetNormal(right ? 465 : 330), parameters.hole, 'in'), 'hole');
 
   // 斜撑长度（标在斜撑外下侧）
   const braces = layout.joints.flatMap(joint => joint.o ? [joint, joint.o] : [joint]);
@@ -122,14 +182,16 @@ function addFrameDimensions(
   for (const [index, joint] of layout.joints.entries()) {
     const { top: { x }, postTop: top, splice } = joint;
     const outside = index ? 1 : -1, bottom = index ? solution.botR : solution.botF;
+    // 人字顶内柱长度放到本坡柱跨内侧，避免压住两内柱间的可编辑尺寸。
+    const inner = !!right && index === 1;
     if (splice) {
       const center = splice.centerY;
-      side.dim(framePoint(x, splice.postBottom), framePoint(x, top), offsetXY(outside * 470, 0), round(splice.postLength), 'out');
-      deep.dim(framePoint(x, bottom), framePoint(x, splice.pileTop), offsetXY(outside * 680, 0), round(splice.pileLength), 'out');
+      side.dim(framePoint(x, splice.postBottom), framePoint(x, top), offsetXY(inner ? -730 : outside * 470, 0), round(splice.postLength), 'out');
+      deep.dim(framePoint(x, bottom), framePoint(x, splice.pileTop), offsetXY(inner ? -730 : outside * 680, 0), round(splice.pileLength), 'out');
       side.dim(framePoint(x, center), framePoint(x, splice.pileTop), offsetXY(outside * 110, 0), round(splice.pileTop - center), 'out', 12, 0.4);
       side.dim(framePoint(x, splice.postBottom), framePoint(x, center), offsetXY(-outside * 110, 0), round(center - splice.postBottom), 'out', 12, 0.4);
     } else {
-      deep.dim(framePoint(x, bottom), framePoint(x, top), offsetXY(outside < 0 ? -470 : 480, 0), round(top - bottom), 'out');
+      deep.dim(framePoint(x, bottom), framePoint(x, top), offsetXY(inner ? -730 : outside < 0 ? -470 : 480, 0), round(top - bottom), 'out');
     }
   }
 }
@@ -153,7 +215,7 @@ function addEastWestDimensions(parameters: ModelParameters, layout: EWLayout, ew
   if (frameZPositions.length > 1) addBayPitch(0, 'pitchEnd', '首末跨榀距');
   if (frameZPositions.length > 3) {
     // 坡地的水平投影说明较长，移到阵列另一半的中间跨，避开首跨和阵列总长。
-    const middleIndex = layout.ew.i && layout.bays.length >= 7 ? Math.floor(layout.bays.length * 0.7) : 1;
+    const middleIndex = (layout.ew.i || parameters.roofType) && layout.bays.length >= 7 ? Math.floor(layout.bays.length * 0.7) : 1;
     addBayPitch(middleIndex, 'pitch', '中间跨榀距');
   }
   const arrayWidth = ew.dim(
@@ -182,16 +244,20 @@ function addNormalDimensions(
   const tLow = solution.modStarts[0];
   const tHigh = solution.modStarts[solution.modStarts.length - 1] + parameters.modL;
 
-  const totalOffset = offsetAlongSlope(purlinTotalOffset(layout.purlinLen));
+  const totalDistance = purlinTotalOffset(layout.purlinLen);
+  const totalOffset = offsetAlongSlope(totalDistance);
+  // 俯视图仅标一套切段。人字顶归到右坡外檐，避开屋脊和左坡的东西向榀距。
+  const cutPoint = (z: number) => solution.roof ? V(solution.roof.mirrorX, parameters.h0, z) : planePoint(tHigh, z);
+  const cutOffset = (d: number) => solution.roof ? V(d, 0, 0) : offsetAlongSlope(d);
   normalDims.dim(planePoint(tHigh, -halfL), planePoint(tHigh, halfL), totalOffset, `檩条 ×${solution.purlins.length}　${solution.sections.purlin.name}　总长 ${round(layout.purlinLen)}`, 'out', 13);
   if (layout.cuts.valid) {
     for (const seg of layout.cuts.segments) {
       const text = String(Math.round(seg.length * 10) / 10);
       normalDims.dim(planePoint(tHigh, seg.start), planePoint(tHigh, seg.start + seg.length), offsetAlongSlope(350), text, 'out', 13);
-      topCuts.dim(planePoint(tHigh, seg.start), planePoint(tHigh, seg.start + seg.length), offsetAlongSlope(350), text, 'out', 13);
+      topCuts.dim(cutPoint(seg.start), cutPoint(seg.start + seg.length), cutOffset(350), text, 'out', 13);
     }
   }
-  topCuts.dim(planePoint(tHigh, -halfL), planePoint(tHigh, halfL), totalOffset, `檩条总长 ${round(layout.purlinLen)}（接缝${PURLIN_CUT_RULES.gap}）`, 'out', 13);
+  topCuts.dim(cutPoint(-halfL), cutPoint(halfL), cutOffset(totalDistance), `檩条总长 ${round(layout.purlinLen)}（接缝${PURLIN_CUT_RULES.gap}）`, 'out', 13);
 
   const stops = [-halfL, ...layout.zs, halfL];
   const last = stops.length - 2;
@@ -241,7 +307,7 @@ export function createDimensions(context: RuntimeContext, scene: SceneController
   const renderJointAnnotations = createJointAnnotationRenderer(context, graphics);
 
   function build() {
-    const { S: solution, layout } = context.getBuiltState();
+    const { S: solution, layout, right } = context.getBuiltState();
     const key = new DimSet();
     const side = new DimSet();
     const deep = new DimSet();
@@ -253,13 +319,20 @@ export function createDimensions(context: RuntimeContext, scene: SceneController
     const purlinLines = new DimSet();
     const beamLines = new DimSet();
 
-    addFrameDimensions(parameters, solution, layout, { key, side, deep, ref, groundLine });
+    addFrameDimensions(parameters, solution, layout, { key, side, deep, ref, groundLine }, right?.solution);
     addEastWestDimensions(parameters, layout, ew);
     addNormalDimensions(parameters, solution, layout, normalDims, topCuts, purlinLines, beamLines);
 
     const { specs, labelPlaneZ } = buildJointSpecs(parameters, solution, layout);
     layout.jointSpecs = specs;
     const jointG = renderJointAnnotations(specs, labelPlaneZ, layout);
+    let rightJoint: THREE.Group | undefined;
+    if (right && solution.roof) {
+      const mirrored = buildJointSpecs(parameters, right.solution, right.layout);
+      right.layout.jointSpecs = mirrored.specs;
+      rightJoint = renderJointAnnotations(mirrored.specs, mirrored.labelPlaneZ, right.layout);
+      placeRightAnnotations(solution.roof.mirrorX, mirrored.specs, rightJoint);
+    }
     const deepG = deep.finish(dimensionMaterials.line);
     const sideG = new THREE.Group();
     sideG.add(side.finish(dimensionMaterials.line), ref.finish(dimensionMaterials.reference), deepG);
@@ -277,8 +350,9 @@ export function createDimensions(context: RuntimeContext, scene: SceneController
 
     const rootG = new THREE.Group();
     rootG.add(keyG, sideG, ewG, normalG, jointG, topCutsG);
+    if (rightJoint) rootG.add(rightJoint);
     getScene().root.add(rootG);
-    context.state.dims = { root: rootG, key: keyG, side: sideG, deep: deepG, ew: ewG, normal: normalG, joint: jointG, topCuts: topCutsG };
+    context.state.dims = { root: rootG, key: keyG, side: sideG, deep: deepG, ew: ewG, normal: normalG, joint: jointG, rightJoint, topCuts: topCutsG };
   }
 
   // 标注文字保持固定的屏幕像素高度（每帧调用）
@@ -289,7 +363,8 @@ export function createDimensions(context: RuntimeContext, scene: SceneController
 
   function updateLabels(cam: THREE.PerspectiveCamera | THREE.OrthographicCamera, viewport: Pick<HTMLElement, 'clientHeight' | 'clientWidth'> = getScene().canvas) {
     const viewportHeight = viewport.clientHeight || 1;
-    const labelScale = viewport.clientWidth < 520 ? 1 : 1.25;
+    const gableSide = context.state.right && context.state.view === 'side';
+    const labelScale = viewport.clientWidth < 520 || gableSide ? 1 : 1.25;
     context.state.labelK = labelScale;
     const perspective = cam instanceof THREE.PerspectiveCamera;
     const viewHeight = perspective ? 2 * Math.tan(cam.fov * DEG / 2) : (cam.top - cam.bottom) / cam.zoom;

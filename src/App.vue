@@ -131,6 +131,7 @@ async function toggleSheet() {
         <i></i><span>{{ failed ? '3D 模型加载失败，请用最新版 Chrome / Edge 打开后刷新' : '正在加载 3D 模型…' }}</span>
       </div>
       <view-toolbar :snapshot="snapshot" :ready="ready" @view="name => designer.selectView(name)"
+        @roof-side="side => designer.selectRoofSide(side)"
         @joint="(...args) => designer.selectJoint(...args)" @preset="preset => designer.applyPreset(preset)" />
       <tiny-input ref="editor" v-model="dimensionDraft" class="dimension-editor" inputmode="decimal"
         autocomplete="off" spellcheck="false" label="修改尺寸" tabindex="0" />

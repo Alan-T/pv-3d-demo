@@ -4,54 +4,7 @@ import { braceConnection, braceMember, type FramePoint } from './brace-layout.ts
 import { cutPurlin } from './purlin-cut.ts';
 import { FIX, SOLVE_RULES } from '../config/engineering-rules.ts';
 import { solvePostSplices } from './pile-post-splice.ts';
-
-const DEGREES_TO_RADIANS = Math.PI / 180;
-
-/** 框架截面坐标以组件下沿的水平投影为 x 原点，以前柱地面为 y=0，长度为 mm。 */
-function solveBeamAndPosts(parameters: ModelParameters, sections: Pick<MemberSections, 'beam' | 'purlin'>) {
-  const tilt = parameters.tilt * DEGREES_TO_RADIANS;
-  const cosTilt = Math.cos(tilt), sinTilt = Math.sin(tilt);
-  // 安装孔在组件上居中，斜梁取整后的余量平分到两端。
-  const purlinSpan = (parameters.rows - 1) * (parameters.modL + FIX.modGap) + parameters.hole;
-  const minimumBeamLength = purlinSpan + FIX.beamEndOffsets.low + FIX.beamEndOffsets.high;
-  const { beamLengthStep } = SOLVE_RULES;
-  const beamLength = Math.ceil(minimumBeamLength / beamLengthStep) * beamLengthStep;
-  const endAllowance = (beamLength - minimumBeamLength) / 2;
-  // 单柱的支点在斜梁中点，两个方向共用同一柱位和地面基准。
-  const span = parameters.singlePost ? 0 : parameters.span;
-  const overhang = (beamLength - span / cosTilt) / 2;
-  const firstHoleOffset = (parameters.modL - parameters.hole) / 2;
-  const lowerExtension = firstHoleOffset - FIX.beamEndOffsets.low - endAllowance;
-  const frontPostToModuleEdge = overhang + lowerExtension; // 沿斜梁方向量取
-  const beamTopOffset = sections.beam.d / 2;
-  const moduleBottomOffset = beamTopOffset + sections.purlin.d;
-  const frontPostX = frontPostToModuleEdge * cosTilt + moduleBottomOffset * sinTilt;
-  const rearPostX = frontPostX + span;
-  const frontHoleHeight = parameters.h0 + frontPostToModuleEdge * sinTilt - moduleBottomOffset * cosTilt;
-  const rearHoleHeight = frontHoleHeight + span * sinTilt / cosTilt;
-  const frontPostTop = frontHoleHeight + FIX.postTopHole;
-  const rearPostTop = rearHoleHeight + FIX.postTopHole;
-
-  // 顺坡安装以平地作为另一侧基线，双向安装以反向坡作为另一侧基线。
-  const slopeNS = parameters.singlePost ? 0 : parameters.slopeNS / 100;
-  const groundHeightAt = (x: number) => slopeNS * (x - frontPostX);
-  const rearGroundHeight = groundHeightAt(rearPostX);
-  const oppositeRearGround = parameters.alongSlope ? 0 : -rearGroundHeight;
-  const embedLevelR = Math.min(rearGroundHeight, oppositeRearGround);
-  const pileGradeR = Math.max(rearGroundHeight, oppositeRearGround);
-  const frontPostBottom = -parameters.embed, rearPostBottom = embedLevelR - parameters.embed;
-  const along = (distanceFromBeamStart: number) => ({
-    x: frontPostX + (distanceFromBeamStart - overhang) * cosTilt,
-    y: frontHoleHeight + (distanceFromBeamStart - overhang) * sinTilt,
-  });
-  return {
-    singlePost: parameters.singlePost, firstHoleOffset, c: cosTilt, s: sinTilt, beamLen: beamLength, ovh: overhang, extLow: lowerExtension,
-    hBeamTop: beamTopOffset, hModBot: moduleBottomOffset, xf: frontPostX, xr: rearPostX,
-    nodeF: frontHoleHeight, nodeR: rearHoleHeight, topF: frontPostTop, topR: rearPostTop,
-    holeF: frontHoleHeight, holeR: rearHoleHeight, botF: frontPostBottom, botR: rearPostBottom,
-    along, sp: slopeNS, gy: groundHeightAt, gR: rearGroundHeight, embedLevelR, pileGradeR,
-  };
-}
+import { solveBeamAndPosts, type RoofSide } from './roof-layout.ts';
 
 /** 模型与排布材料表按实际安装面选板，分段不可用时二者一同回到连续柱。 */
 export function solveBraceMount(parameters: ModelParameters, sections: Pick<MemberSections, 'beam' | 'purlin' | 'postF' | 'postR' | 'pileF' | 'pileR'>,
@@ -140,10 +93,14 @@ function solveBraces(parameters: ModelParameters, sections: MemberSections, fram
   };
 }
 
-export function solve(parameters: ModelParameters, sections: MemberSections) {
-  const frame = solveBeamAndPosts(parameters, sections);
-  const { firstHoleOffset } = frame;
+export function solve(parameters: ModelParameters, sections: MemberSections, side: RoofSide = 'left') {
+  const frame = solveBeamAndPosts(parameters, sections, side);
+  const { firstHoleOffset, roof } = frame;
   const warnings: string[] = [];
+  if (roof && parameters.innerPostSpacing < roof.minSpacing) {
+    const conflict = roof.ridgeGap < 0 ? '屋脊组件重叠' : roof.beamGap <= 0 ? '屋脊斜梁端部干涉' : '内侧立柱间距不足';
+    warnings.push(`人字顶${conflict}，请将内侧立柱间距调至至少 ${roof.minSpacing} mm`);
+  }
   if (frame.ovh < SOLVE_RULES.warnings.minBeamOverhang) warnings.push(`立柱间距太大：斜梁两端悬挑只剩 ${Math.round(frame.ovh)}`);
   if (!frame.singlePost && !parameters.outer && frame.ovh > SOLVE_RULES.warnings.suggestOuterBraceOverhang) warnings.push(`斜梁两端悬挑 ${Math.round(frame.ovh)}，比较长，建议加外斜撑或加大立柱间距`);
   const mount = solveBraceMount(parameters, sections, frame, warnings);
@@ -233,7 +190,7 @@ export function layoutEW(parameters: ModelParameters, sections: MemberSections) 
 }
 
 /**
- * 南北框架截面的求解结果。x 为南向北的水平距离，y 为相对前柱地面的标高（mm）。
+ * 南北框架截面的求解结果。右坡世界横坐标为 roof.mirrorX - x，y 统一相对左前柱地面（mm）。
  * along(t) 将从斜梁下端量取的轴向距离（mm）转换为截面坐标。c/s 为倾角的余弦/正弦，sp 为地面坡比。
  */
 export type Solution = ReturnType<typeof solve>;

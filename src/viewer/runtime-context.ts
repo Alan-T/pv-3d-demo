@@ -8,9 +8,16 @@ import type { createBracket } from '../model/bracket.ts';
 import type { PresetId } from '../domain/design-types.ts';
 import type { JointType, ViewName } from '../model/joint-view-types.ts';
 import type { Solution } from '../domain/solve.ts';
+import type { RoofSide } from '../domain/roof-layout.ts';
 
 type Bracket = ReturnType<typeof createBracket>;
-type DimensionGroups = Record<'root' | 'key' | 'side' | 'deep' | 'ew' | 'normal' | 'joint' | 'topCuts', THREE.Group>;
+type DimensionGroups = Record<'root' | 'key' | 'side' | 'deep' | 'ew' | 'normal' | 'joint' | 'topCuts', THREE.Group>
+  & { rightJoint?: THREE.Group };
+export type SlopeGroups = Bracket['groups'] & {
+  tieFocus?: ReturnType<typeof createTieJointFocus>;
+  boltThreads?: ReturnType<typeof createJointBoltThreads>;
+  jointCapCache?: Map<string, THREE.Group>;
+};
 export interface RuntimeState {
   preset: PresetId;
   view: ViewName;
@@ -19,12 +26,9 @@ export interface RuntimeState {
   labelK: number;
   S: Solution | null;
   layout: Bracket['layout'] | null;
-  groups: (Bracket['groups'] & {
-    ground: THREE.Mesh;
-    tieFocus?: ReturnType<typeof createTieJointFocus>;
-    boltThreads?: ReturnType<typeof createJointBoltThreads>;
-    jointCapCache?: Map<string, THREE.Group>;
-  }) | null;
+  groups: (SlopeGroups & { ground: THREE.Mesh }) | null;
+  right: { solution: Solution; layout: Bracket['layout']; groups: SlopeGroups } | null;
+  roofSide: RoofSide;
   dims: DimensionGroups | null;
 }
 type Disposable = { dispose(): void };
@@ -35,7 +39,7 @@ export function createRuntimeContext() {
   const labels: THREE.Sprite[] = [];
   const state: RuntimeState = {
     preset: 'A', view: '3d', jointType: 'foot', jointSel: 1, labelK: 1.25,
-    S: null, layout: null, groups: null, dims: null,
+    S: null, layout: null, groups: null, dims: null, right: null, roofSide: 'left',
   };
 
   function track<T extends Disposable>(first: T, ...rest: Disposable[]): T {

@@ -1,6 +1,8 @@
 import { getMaxPurlinLength } from './purlin-cut.ts';
+import { roofSpacing } from './roof-layout.ts';
+import { getSectionSpec } from './specs/section-spec.ts';
 import type {
-  AccessoryKey, DrawingPreset, LayoutMember, LayoutSettings, MaterialKey, ModelParameters, ProjectInfo, PurlinAccessory, TieTypeKey,
+  AccessoryKey, DrawingPreset, LayoutMember, LayoutSettings, MaterialKey, ModelParameters, ProjectInfo, PurlinAccessory, SharedParameters, TieTypeKey,
 } from './design-types.ts';
 
 // 旧图纸可能把小件放在 members 中，或使用独立的规格、材质表及顶层的檩条附件规格。
@@ -16,7 +18,7 @@ export type StoredLayout = StoredLayoutSettings & Partial<Record<PurlinAccessory
   braceOutF?: number;
   braceOutR?: number;
 };
-type OptionalDrawingKeys = 'pilePostSegmented' | TieTypeKey;
+type OptionalDrawingKeys = 'pilePostSegmented' | 'roofType' | 'innerPostSpacing' | TieTypeKey;
 export type StoredDrawingPreset<T extends StoredLayout = StoredLayout> =
   Omit<DrawingPreset, 'layouts' | OptionalDrawingKeys> & Partial<Pick<DrawingPreset, OptionalDrawingKeys>> & { layouts: T[] };
 
@@ -31,13 +33,26 @@ export function clearOuterBraceParameters(parameters: Partial<ModelParameters>) 
   delete parameters.braceOutR;
 }
 
+// 各排布只需读取梁、檩条截面，即可按同一内柱距校核各自的屋脊间隙。
+export function getLayoutRoofSpacing(parameters: SharedParameters, { members, sections }: StoredLayout) {
+  const beam = getSectionSpec(members?.beam?.section ?? sections?.beam ?? '', 'beam');
+  const purlin = getSectionSpec(members?.purlin?.section ?? sections?.purlin ?? '', 'purlin');
+  if (beam?.type !== 'C' || purlin?.type !== 'C') throw new Error('人字顶需要有效的斜梁和檩条截面');
+  return roofSpacing(parameters, { beam, purlin });
+}
+
+export function initializeRoofSpacing(parameters: SharedParameters, layouts: StoredLayout[]) {
+  if (parameters.roofType !== 1 || parameters.innerPostSpacing > 0 || !layouts.length) return;
+  parameters.innerPostSpacing = Math.max(...layouts.map(layout => getLayoutRoofSpacing(parameters, layout).suggestedSpacing));
+}
+
 // 项目信息表单和三维模型分别读取当前图纸的默认值。
 export function splitDrawingPreset<T extends StoredLayout>(preset: StoredDrawingPreset<T>) {
   const ties = defaultTieTypes(preset.productType);
   const {
     number, version, name, customer, productType, tradeTerm, country, longitude, latitude,
     designStandard, designMethod, terrainCategory, buildingCategory, windSpeed, snowPressure,
-    elevation, airDensity, designLife, corrosivityCategory, layouts, pilePostSegmented = false,
+    elevation, airDensity, designLife, corrosivityCategory, layouts, pilePostSegmented = false, roofType = 0, innerPostSpacing = 0,
     braceTieEnabled = ties.braceTieEnabled, postTieEnabled = ties.postTieEnabled, beamTieEnabled = ties.beamTieEnabled, ...sharedParameters
   } = preset;
   if (productType === 111) clearOuterBraceParameters(sharedParameters);
@@ -46,14 +61,13 @@ export function splitDrawingPreset<T extends StoredLayout>(preset: StoredDrawing
     designStandard, designMethod, terrainCategory, buildingCategory, windSpeed, snowPressure,
     elevation, airDensity, designLife, corrosivityCategory,
   };
-  return {
-    projectInfo,
-    sharedParameters: {
-      ...sharedParameters, singlePost: productType === 111, pilePostSegmented, braceTieEnabled, postTieEnabled, beamTieEnabled,
-      maxPurlin: getMaxPurlinLength(tradeTerm, sharedParameters.otherFinish),
-    },
-    layouts,
+  const parameters: SharedParameters = {
+    ...sharedParameters, singlePost: productType === 111, pilePostSegmented, roofType, innerPostSpacing,
+    braceTieEnabled, postTieEnabled, beamTieEnabled,
+    maxPurlin: getMaxPurlinLength(tradeTerm, sharedParameters.otherFinish),
   };
+  initializeRoofSpacing(parameters, layouts);
+  return { projectInfo, sharedParameters: parameters, layouts };
 }
 
 export function withLayoutDefaults<T extends StoredLayoutSettings>(settings: T) {

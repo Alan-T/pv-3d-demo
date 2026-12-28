@@ -36,7 +36,7 @@ export function createParameterEditor(context: RuntimeContext, { currentDrawing,
     if (definition?.type === 'select') {
       const selected = 'numericOptions' in definition
         ? definition.numericOptions.find(option => String(option) === value)
-        : definition.options.find(([option]) => option === value)?.[0];
+        : definition.options.find(([option]) => String(option) === value)?.[0];
       if (selected === undefined) return parameters[key];
       if (selected === 'custom') initializeCustomLayout(parameters, key, getBuiltState().layout, currentSections());
       Object.assign(parameters, { [key]: selected });

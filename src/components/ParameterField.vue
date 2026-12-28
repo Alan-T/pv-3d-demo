@@ -10,23 +10,20 @@ import FieldSelect from './FieldSelect.vue';
 defineProps<{ definition: ParameterDefinition; parameters: ModelParameters; selectDescription?: string; disabled?: boolean }>();
 const emit = defineEmits<{ change: [key: ParameterKey, value: string | boolean, field?: HTMLInputElement] }>();
 const sizeLabels = { modL: '组件长度（沿坡）', modW: '组件宽度（东西向）', modT: '组件厚度' };
-function changeField(key: ParameterKey, event: Event) {
+function changeCheckbox(key: ParameterKey, event: Event) {
   const input = event.currentTarget;
-  if (input instanceof HTMLInputElement) {
-    const value = input.type === 'checkbox' ? input.checked : input.value;
-    emit('change', key, value, input);
-  }
+  if (input instanceof HTMLInputElement) emit('change', key, input.checked, input);
 }
 </script>
 
 <template>
   <div v-show="!definition.when || definition.when(parameters)" class="prow"
     :class="{ pbool: definition.type === 'bool', psize: definition.type === 'size',
-      'select-with-unit-column': definition.type === 'select' && (definition.unit || definition.key === 'fix' || definition.key === 'pileFoundationType') }">
+      'select-with-unit-column': definition.type === 'select' && (definition.unit || ['fix', 'pileFoundationType', 'roofType'].includes(definition.key)) }">
     <div class="pl field-label">
       <label v-if="definition.type === 'bool'" :for="`param-${definition.key}`">
         <input :id="`param-${definition.key}`" type="checkbox" :checked="!!parameters[definition.key]"
-          @change="changeField(definition.key, $event)">
+          @change="changeCheckbox(definition.key, $event)">
         {{ definition.label }}
       </label>
       <span v-else-if="definition.type === 'size'">{{ definition.label }}</span>
@@ -43,7 +40,7 @@ function changeField(key: ParameterKey, event: Event) {
             :value="String(option)" :label="String(option)" />
         </template>
         <template v-else>
-          <tiny-option v-for="[value, label] in definition.options" :key="value" :value="value" :label="label" />
+          <tiny-option v-for="[value, label] in definition.options" :key="value" :value="String(value)" :label="label" />
         </template>
       </field-select>
       <i v-if="definition.unit" class="select-unit">{{ definition.unit }}</i>
@@ -73,9 +70,7 @@ function changeField(key: ParameterKey, event: Event) {
           @commit="emit('change', definition.key, $event.value, $event)" />
         <i>{{ definition.unit }}</i>
       </span>
-      <input v-if="definition.type !== 'number'" type="range" :min="definition.min" :max="definition.max" :step="definition.step"
-        :value="parameters[definition.key]" :aria-label="definition.label"
-        @input="changeField(definition.key, $event)">
+      <slot name="after-input" />
     </template>
   </div>
 </template>

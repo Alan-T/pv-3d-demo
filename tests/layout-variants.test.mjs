@@ -621,6 +621,7 @@ test('重置恢复被删除的模板排布、原始顺序和套数，并选中�
   const emptyAccessories = { purlinClip: '', purlinConnector: '' };
   const expectedFirst = {
     ...emptyAccessories, tilt: 25, maxPurlin: 9000, pilePostSegmented: false, cols: 29, pitch: 2500, offset: 11,
+    roofType: 0, innerPostSpacing: 0,
     singlePost: false, braceTieEnabled: false, postTieEnabled: true, beamTieEnabled: false,
     braceTies: 'ends', braceTieSpans: [],
     beamTies: 'ends', beamTieSpans: [],

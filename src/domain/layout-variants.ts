@@ -2,7 +2,10 @@ import type { AccessoryKey, LayoutMember, LayoutPreset, MemberKey, ModelParamete
 import { DUAL_POST_MEMBER_KEYS } from './design-types.ts';
 import { BRACE_SWITCH_DEFAULTS } from '../config/engineering-rules.ts';
 import { BEAM_TIE_SECTION_LIB, SECTION_LABEL } from '../config/catalogs.ts';
-import { clearOuterBraceParameters, getLayoutParameters, splitDrawingPreset, type StoredDrawingPreset, type StoredLayout } from './model-parameters.ts';
+import {
+  clearOuterBraceParameters, getLayoutParameters, getLayoutRoofSpacing, initializeRoofSpacing, splitDrawingPreset,
+  type StoredDrawingPreset, type StoredLayout,
+} from './model-parameters.ts';
 import { getDefaultPileSection, getSectionSpec, isMemberKey } from './specs/section-spec.ts';
 import { reconcileLayout, updateBraceConnector } from './parameter-rules.ts';
 import { getPurlinDimensions } from './solve.ts';
@@ -109,6 +112,18 @@ export class DrawingLayouts {
     return this.layouts.find(item => item.id === this.activeId)!;
   }
 
+  getRoofSpacingError() {
+    const { roofType, innerPostSpacing } = this.sharedParameters;
+    if (roofType !== 1) return '';
+    const conflicts = this.layouts.map(layout => ({
+      label: layout.label, minSpacing: getLayoutRoofSpacing(this.sharedParameters, layout).minSpacing,
+    })).filter(item => innerPostSpacing < item.minSpacing);
+    if (!conflicts.length) return '';
+    const labels = conflicts.map(item => item.label).join('、');
+    const minimum = Math.max(...conflicts.map(item => item.minSpacing));
+    return `${labels}屋脊处有干涉，内侧立柱间距至少为 ${minimum} mm。`;
+  }
+
   private syncPileDefaults({ members }: LayoutPreset) {
     for (const [pileKey, postKey] of pilePostPairs) {
       const pile = members[pileKey], post = members[postKey];
@@ -193,6 +208,7 @@ export class DrawingLayouts {
       else if (Object.hasOwn(this.sharedParameters, key)) Object.assign(this.sharedParameters, { [key]: value });
     }
     if (wasSingle !== this.sharedParameters.singlePost) this.switchPostCount(this.sharedParameters.singlePost);
+    initializeRoofSpacing(this.sharedParameters, this.layouts);
     if (!wasSegmented && hasSegmentedPiles(this.sharedParameters)) {
       for (const layout of this.layouts) this.syncPileDefaults(layout);
     }

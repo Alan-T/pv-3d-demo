@@ -98,6 +98,10 @@ export const PRODUCT_TYPES = [
   { value: 112, label: '双立柱' },
   { value: 113, label: 'PHC双立柱' },
 ] as const;
+export const ROOF_TYPES = [
+  { value: 0, label: '单坡' },
+  { value: 1, label: '人字顶' },
+] as const;
 export const TRADE_TERMS = [
   { value: 'DDP', label: 'DDP', description: '完税后交货' },
   { value: 'FOB', label: 'FOB', description: '装运港船上交货（离岸价）' },

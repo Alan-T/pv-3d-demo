@@ -1,4 +1,4 @@
-import type { DESIGN_METHODS, DESIGN_STANDARDS, PILE_FOUNDATION_TYPES, PRODUCT_TYPES, TRADE_TERMS } from '../config/catalogs.ts';
+import type { DESIGN_METHODS, DESIGN_STANDARDS, PILE_FOUNDATION_TYPES, PRODUCT_TYPES, ROOF_TYPES, TRADE_TERMS } from '../config/catalogs.ts';
 
 export type PresetId = 'A' | 'B' | 'C';
 export type ToggleValue = boolean | 0 | 1;
@@ -66,6 +66,8 @@ export interface SharedParameters extends Record<SurfaceFinishKey, string>, Reco
   hole: number; rows: number; fix: 'bolt' | 'clamp'; serratedWasher: ToggleValue; clampL: number;
   pileFoundationType: (typeof PILE_FOUNDATION_TYPES)[number]['value'];
   pilePostSegmented: ToggleValue;
+  roofType: (typeof ROOF_TYPES)[number]['value'];
+  innerPostSpacing: number;
   tilt: number; h0: number; span: number; embed: number; slopeNS: number; slopeEW: number;
   alongSlope: ToggleValue;
   maxPurlin: number;
@@ -109,11 +111,12 @@ type ParameterField<Options, NumericOptions> = FieldBase & (
   | { type: 'bool'; key: 'serratedWasher' | 'outer' | 'alongSlope' | 'pilePostSegmented' | TieTypeKey; keys?: never }
   | { type?: 'number'; key: NumericParameterKey; keys?: never }
 );
-type SelectOptionConfig = string | [string, string] | { label: string; value: string };
+type SelectOptionConfig = string | [string, string] | { label: string; value: string | number };
 export type ParameterFieldConfig = ParameterField<readonly SelectOptionConfig[], 'clampLengths' | readonly number[]> & {
   showWhen?: { key: 'fix'; values: readonly ModelParameters['fix'][] }
+    | { key: 'roofType'; values: readonly ModelParameters['roofType'][] }
     | { key: 'pileFoundationType'; values: readonly ModelParameters['pileFoundationType'][] };
 };
-export type ParameterDefinition = ParameterField<[string, string][], readonly number[]> & {
+export type ParameterDefinition = ParameterField<[string | number, string][], readonly number[]> & {
   when?: (parameters: ModelParameters) => boolean;
 };

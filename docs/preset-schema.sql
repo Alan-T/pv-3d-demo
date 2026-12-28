@@ -55,6 +55,8 @@ CREATE TABLE dbo.FT_Project (
     pileFoundationType char(1) NOT NULL,
     pilePostSegmented bit NOT NULL DEFAULT (0), -- 桩柱是否分段
     tilt decimal(6,3) NOT NULL CHECK (tilt BETWEEN 5 AND 60),
+    roofType tinyint NOT NULL DEFAULT (0) CHECK (roofType IN (0,1)), -- 0 单坡，1 人字顶
+    innerPostSpacing int NOT NULL DEFAULT (0), -- 两坡内侧立柱水平中心距，单坡可保留上次间距
     h0 int NOT NULL,
     span int NOT NULL,
     embed int NOT NULL,
@@ -72,6 +74,7 @@ CREATE TABLE dbo.FT_Project (
 
     updatedAt datetime2(3) NOT NULL DEFAULT SYSUTCDATETIME(),
     rowVer rowversion NOT NULL,
+    CONSTRAINT CK_FT_Project_InnerPostSpacing CHECK (innerPostSpacing > 0 OR (roofType = 0 AND innerPostSpacing = 0)),
     CONSTRAINT UQ_FT_Project_BusinessKey UNIQUE ([number], [version], presetCode)
 );
 

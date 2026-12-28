@@ -22,6 +22,7 @@ export function createLayoutController({ parameters, state }: RuntimeContext, { 
   function syncParameters() {
     const drawing = currentDrawing();
     drawing.captureParameters(parameters);
+    parameters.innerPostSpacing = drawing.sharedParameters.innerPostSpacing;
     // 总长或最大料长变化后，在下一次重建或编辑前同步分段方式。
     const { purlinCutMode = 'auto', purlinCutLengths = [] } = drawing.active;
     parameters.maxPurlin = drawing.sharedParameters.maxPurlin;

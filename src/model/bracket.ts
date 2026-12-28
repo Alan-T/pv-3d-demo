@@ -1,4 +1,5 @@
 import type { MemberSections, ModelParameters } from '../domain/design-types.ts';
+import type { RoofSide } from '../domain/roof-layout.ts';
 import type { JointSpecs } from './joint-view-types.ts';
 import type { PartOptions, BuildContext } from './part-types.ts';
 import type { solve as solveSupport, layoutEW as layoutSupport, EWLayout, Solution } from '../domain/solve.ts';
@@ -22,7 +23,7 @@ import { captureFramePose } from './geometry/frame-projection.ts';
 type BracketGroups = ReturnType<typeof createBracketGroups>;
 type BracketParts = ReturnType<typeof createBracketParts>;
 
-interface BracketDependencies {
+export interface BracketDependencies {
   sections: MemberSections;
   partOptions: PartOptions;
   solvers: { solve: typeof solveSupport; layoutEW: typeof layoutSupport };
@@ -171,12 +172,12 @@ function buildPostTies(
   return { frontPostTie, rearPostTie, postTieBolts };
 }
 
-/** 创建一套支架的模型、布置与构件实例，由调用方挂载场景并管理资源。 */
-export function createBracket(parameters: ModelParameters, { sections, partOptions, solvers }: BracketDependencies) {
+/** 装配一个坡面。两坡沿用同一份东西向榀位和切段，柱脚与安装孔分别求解。 */
+export function createBracket(parameters: ModelParameters, { sections, partOptions, solvers }: BracketDependencies,
+  frame = solvers.layoutEW(parameters, sections), side: RoofSide = 'left') {
   const P = { ...parameters };
-  const { solve, layoutEW } = solvers;
-  const S = solve(P, sections);
-  const layout = createMemberLayout(P, S, layoutEW(P, sections), partOptions.braceConnector.plates);
+  const S = solvers.solve(P, sections, side);
+  const layout = createMemberLayout(P, S, frame, partOptions.braceConnector.plates);
   const parts = createBracketParts(layout, partOptions);
   const frameParts = createFrameParts(layout.joints, S, partOptions);
   const groups = createBracketGroups(layout.ew);

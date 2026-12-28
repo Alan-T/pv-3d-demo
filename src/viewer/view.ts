@@ -1,4 +1,5 @@
-import type { RuntimeContext } from './runtime-context.ts';
+import type { RuntimeContext, SlopeGroups } from './runtime-context.ts';
+import { selectedSlope } from './roof-view.ts';
 import type { SceneController } from './scene.ts';
 import type { ViewerMaterials } from './materials.ts';
 import { SIDE_FRAME_MARGIN } from '../config/engineering-rules.ts';
@@ -55,8 +56,10 @@ export function createView(context: RuntimeContext, scene: SceneController, mate
     d.ew.visible = view === '3d' || view === 'front' || view === 'top';
     d.normal.visible = view === 'normal';
     d.topCuts.visible = view === 'top';
-    d.joint.visible = view.startsWith('joint');
-    for (const joint of d.joint.children) {
+    const jointGroup = selectedSlope(state) && d.rightJoint ? d.rightJoint : d.joint;
+    d.joint.visible = view.startsWith('joint') && jointGroup === d.joint;
+    if (d.rightJoint) d.rightJoint.visible = view.startsWith('joint') && jointGroup === d.rightJoint;
+    for (const joint of jointGroup.children) {
       joint.visible = joint.userData.joint === state.jointType + state.jointSel;
       if (!joint.visible) continue;
       for (const child of joint.children) {
@@ -84,9 +87,8 @@ export function createView(context: RuntimeContext, scene: SceneController, mate
     }
   }
 
-  function applyClipping(groups: NonNullable<typeof state.groups>, layout: NonNullable<typeof state.layout>, view: ViewName) {
+  function applyClipping(groups: SlopeGroups, layout: NonNullable<typeof state.layout>, view: ViewName) {
     const { renderer, root } = getScene();
-    for (const caps of groups.jointCapCache?.values() ?? []) caps.visible = false;
     const spec = view.startsWith('joint') && layout.jointSpecs?.[state.jointType][state.jointSel];
     if (!spec) {
       // 普通侧视图只保留最东一榀，使用未施加东西坡度的坐标。
@@ -125,21 +127,11 @@ export function createView(context: RuntimeContext, scene: SceneController, mate
     focus.apply(isTieJoint(state.jointType) ? state.jointType : null);
   }
 
-  function applyVisibility() {
-    const { root, renderer, sun } = getScene();
-    const { groups: g, dims: d, layout, view } = state;
-    if (!g || !d || !layout) return;
-
-    // 垂直组件为展开对照视图：抵消东西顺坡变换，组件及尺寸保持固定。
-    root.matrixAutoUpdate = false;
-    root.matrix.copy(view === 'normal' ? ewMatrix(layout.ew).invert() : new THREE.Matrix4());
-    root.matrixWorldNeedsUpdate = true;
-
+  function applySlopeVisibility(g: SlopeGroups, layout: NonNullable<typeof state.layout>, view: ViewName) {
     // 先还原完整的螺栓实例，再切换侧视榀位或筛选下一个节点。
     g.boltThreads?.restore();
     g.tieFocus?.restore();
-    syncShadows(renderer, sun, root);
-    applyDimensionVisibility(d, view);
+    for (const caps of g.jointCapCache?.values() ?? []) caps.visible = false;
 
     const inJoint = view.startsWith('joint');
     const mod = ['mod', 'side', 'splice'].includes(state.jointType);
@@ -159,7 +151,6 @@ export function createView(context: RuntimeContext, scene: SceneController, mate
     g.purlinTies.visible = inJoint ? state.jointType === 'purlinTie' : display.purlinTies && !sideView;
     g.purlinTieHardware.visible = display.bolts;
     g.hw.visible = display.bolts;
-    g.ground.visible = !inJoint;
 
     // 侧视使用未施加东西坡度的单榀截面；通长构件与标注保持原始安装高度。
     setFlatFrameDisplay(g.model, sideView);
@@ -167,6 +158,33 @@ export function createView(context: RuntimeContext, scene: SceneController, mate
       g[k].matrix.copy(sideView ? new THREE.Matrix4() : ewMatrix(layout.ew));
       g[k].matrixWorldNeedsUpdate = true;
     }
+  }
+
+  function applyVisibility() {
+    const { root, renderer, sun } = getScene();
+    const { groups: g, dims: d, layout, view, right } = state;
+    if (!g || !d || !layout) return;
+    const inJoint = view.startsWith('joint');
+    const mod = ['mod', 'side', 'splice'].includes(state.jointType);
+    const sideView = view === 'side';
+    const detail = FOLLOW_VIEWS.has(view) ? selectedSlope(state) : null;
+
+    // 垂直组件展开当前坡面的东西坡度，整体视图则同时显示两坡。
+    root.matrixAutoUpdate = false;
+    root.matrix.copy(view === 'normal' ? ewMatrix(layout.ew).invert() : new THREE.Matrix4());
+    root.matrixWorldNeedsUpdate = true;
+    g.model.visible = !detail;
+    applySlopeVisibility(g, layout, view);
+    if (right) {
+      right.groups.model.visible = !FOLLOW_VIEWS.has(view) || !!detail;
+      applySlopeVisibility(right.groups, right.layout, view);
+      d.normal.matrix.copy(ewMatrix(layout.ew));
+      if (detail) d.normal.matrix.premultiply(detail.groups.model.matrix);
+      d.normal.matrixWorldNeedsUpdate = true;
+    }
+    syncShadows(renderer, sun, root);
+    applyDimensionVisibility(d, view);
+    g.ground.visible = !inJoint;
     for (const group of [d.key, d.side]) {
       group.matrix.copy(sideView ? new THREE.Matrix4() : ewMatrix(layout.ew, layout.zs.at(-1)));
       group.matrixWorldNeedsUpdate = true;
@@ -177,7 +195,7 @@ export function createView(context: RuntimeContext, scene: SceneController, mate
 
     applyTransparency(view, inJoint, mod);
     applyPalette();
-    applyClipping(g, layout, view);
+    applyClipping(detail?.groups ?? g, detail?.layout ?? layout, view);
   }
 
   // ---------- 相机取景与包围盒 ----------
@@ -185,7 +203,8 @@ export function createView(context: RuntimeContext, scene: SceneController, mate
   function normalViewPose(canvas: HTMLCanvasElement): CameraPose {
     const { S, layout } = getBuiltState();
     const n = new V3(-S.s, S.c, 0);
-    const dir = n.clone().normalize();
+    const transform = selectedSlope(state)?.groups.model.matrix;
+    const dir = transform ? n.clone().transformDirection(transform) : n.clone();
     const [right, up] = screenAxes(dir);
     const low = S.modStarts[0] - 500;
     const high = S.modStarts.at(-1)! + parameters.modL + purlinTotalOffset(layout.purlinLen) + 250;
@@ -194,7 +213,8 @@ export function createView(context: RuntimeContext, scene: SceneController, mate
     for (const t of [low, high]) {
       for (const z of [-halfW, halfW]) {
         const q = S.along(t);
-        points.push(V(q.x, q.y, z).addScaledVector(n, (S.hModBot + parameters.modT) * MM));
+        const point = V(q.x, q.y, z).addScaledVector(n, (S.hModBot + parameters.modT) * MM);
+        points.push(transform ? point.applyMatrix4(transform) : point);
       }
     }
     const { target, size } = projectedFrame(points, right, up);
@@ -225,12 +245,16 @@ export function createView(context: RuntimeContext, scene: SceneController, mate
     const { canvas, controls } = getScene();
     if (name === 'normal') return normalViewPose(canvas);
     const { layout, dims } = getBuiltState();
-    const spec = layout.jointSpecs?.[state.jointType][state.jointSel];
+    const slope = selectedSlope(state);
+    const spec = (slope?.layout ?? layout).jointSpecs?.[state.jointType][state.jointSel];
     if (!spec) throw new Error('连接节点尚未构建');
+    const joint = slope ? dims?.rightJoint : dims?.joint;
     const annotations = display.dims
-      ? dims?.joint.children.find(group => group.userData.joint === state.jointType + state.jointSel)
+      ? joint?.children.find(group => group.userData.joint === state.jointType + state.jointSel)
       : undefined;
-    lastJointPose = jointPose(spec.clip, jointDirection(spec, name), canvas, annotations, controls.maxZoom);
+    const dir = jointDirection(spec, name);
+    if (slope) dir.transformDirection(slope.groups.model.matrix);
+    lastJointPose = jointPose(spec.clip, dir, canvas, annotations, controls.maxZoom);
     return lastJointPose;
   }
 
@@ -257,15 +281,19 @@ export function createView(context: RuntimeContext, scene: SceneController, mate
       for (const ch of o.children) visit(ch);
     };
     for (const o of objs) {
-      o.updateMatrixWorld(true);
+      o.updateWorldMatrix(true, true);
       visit(o);
     }
     return box;
   }
 
-  function placeSun() {
+  function roofModels() {
+    const { groups, right } = getBuiltState();
+    return right ? [groups.model, right.groups.model] : [groups.model];
+  }
+
+  function placeSun(box = visibleBox(roofModels())) {
     const { sun } = getScene();
-    const box = visibleBox([getBuiltState().groups.model]);
     const ctr = box.getCenter(new V3());
     const rad = box.getSize(new V3()).length() / 2 + 2;
     sun.position.copy(ctr).addScaledVector(new V3(-0.55, 0.78, 0.32).normalize(), rad + 12);
@@ -332,9 +360,12 @@ export function createView(context: RuntimeContext, scene: SceneController, mate
       goTo(ortho, p.target.clone().addScaledVector(p.dir, 60), p.target, p.zoom, instant);
       return;
     }
-    const { groups: { model }, dims: d } = getBuiltState();
-    const objs = name === 'side' && display.dims && d ? [model, d.key, d.side] : [model];
+    const { dims: d } = getBuiltState();
+    const objs = roofModels();
+    if (name === 'side' && display.dims && d) objs.push(d.key, d.side);
     const box = visibleBox(objs);
+    // 仅查看单侧节点时也可能重建模型，回到 3D 后让阴影再次覆盖两侧。
+    if (state.right && name === '3d') placeSun(box);
     const ctr = box.getCenter(new V3());
     const size = box.getSize(new V3());
     const aspect = persp.aspect;

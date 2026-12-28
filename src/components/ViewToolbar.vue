@@ -7,12 +7,14 @@ import { getClampSpec } from '../domain/specs/clamp-spec.ts';
 import FieldSelect from './FieldSelect.vue';
 import type { DesignerSnapshot } from '../app/designer-snapshot.ts';
 import type { PresetId } from '../domain/design-types.ts';
+import type { RoofSide } from '../domain/roof-layout.ts';
 import { isTieJoint, type JointType, type ViewName } from '../model/joint-view-types.ts';
 const props = defineProps<{ snapshot: DesignerSnapshot; ready?: boolean }>();
 const clampSpec = computed(() => getClampSpec(props.snapshot.parameters.modT, props.snapshot.parameters.clampL));
 const singlePost = computed(() => props.snapshot.parameters.singlePost);
 const showSides = computed(() => !singlePost.value || !['foot', 'top'].includes(props.snapshot.jointType));
-defineEmits<{ view: [name: ViewName]; joint: [kind: 'side' | 'type', value: JointType | number]; preset: [id: PresetId] }>();
+defineEmits<{ view: [name: ViewName]; joint: [kind: 'side' | 'type', value: JointType | number]; preset: [id: PresetId]; roofSide: [side: RoofSide] }>();
+const roofSides = [['left', '左坡'], ['right', '右坡']] as const;
 
 const views: [ViewName, string, string?][] = [
   ['3d', '3D 视图'], ['side', '侧视图'], ['front', '正视图'], ['top', '俯视图'],
@@ -119,6 +121,12 @@ function isoTitle() {
     <nav class="views" aria-label="视角">
       <button v-for="[value, label, title] in views" :key="value" :data-view="value" :title="title" :disabled="!ready"
         :class="{ on: snapshot.view === value }" @click="$emit('view', value)">{{ label }}</button>
+      <div v-if="snapshot.roof && (snapshot.view === 'normal' || snapshot.view.startsWith('joint'))"
+        class="roof-sides" role="group" aria-label="查看坡面">
+        <button v-for="[side, label] in roofSides" :key="side" :data-roof-side="side" :disabled="!ready"
+          class="chip" :aria-pressed="snapshot.roofSide === side" :class="{ on: snapshot.roofSide === side }"
+          @click="$emit('roofSide', side)">{{ label }}</button>
+      </div>
     </nav>
     <nav class="views vgroup" :class="{ compact: visibleJoints.length > 8 }" aria-label="连接节点详图">
       <span class="glabel">连接节点</span>
@@ -151,6 +159,7 @@ function isoTitle() {
 </template>
 
 <style scoped>
+.roof-sides { display: flex; gap: 4px; margin-left: 4px; border-left: 1px solid var(--line); padding-left: 10px; }
 .vgroup.compact { column-gap: 3px; }
 .vgroup.compact button { padding-inline: 5px; }
 </style>

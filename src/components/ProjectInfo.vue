@@ -169,7 +169,7 @@ function changeField(field: Field, input: HTMLInputElement) {
           @commit="changeField(field, $event)" />
         <span v-if="field.unit" class="project-unit">{{ field.unit }}</span>
       </div>
-      <parameter-field v-if="field.key === 'slopeNS' && parameters.slopeNS !== 0 && !parameters.singlePost" class="slope-option"
+      <parameter-field v-if="field.key === 'slopeNS' && parameters.slopeNS !== 0 && !parameters.singlePost && parameters.roofType === 0" class="slope-option"
         :definition="alongSlopeField" :parameters="parameters" :disabled="disabled"
         @change="(_, value, input) => emit('parameter', 'alongSlope', value, input)" />
     </div>

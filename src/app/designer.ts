@@ -2,6 +2,8 @@ import { Quaternion, type Camera } from 'three';
 import type { ModelParameters } from '../domain/design-types.ts';
 import type { ViewName, JointType } from '../model/joint-view-types.ts';
 import type { DrawingLayout } from '../domain/layout-variants.ts';
+import type { RoofSide } from '../domain/roof-layout.ts';
+import { ensureJointSelection, selectedSlope } from '../viewer/roof-view.ts';
 import { createRuntimeContext, type RuntimeContext, type RuntimeState } from '../viewer/runtime-context.ts';
 import { createSceneController, type SceneController } from '../viewer/scene.ts';
 import { createMaterials } from '../viewer/materials.ts';
@@ -39,7 +41,7 @@ interface DesignerDebug {
   pickLabel: EditorController['pickLabel'];
   readonly layouts: DrawingLayout[];
   readonly camera: ReturnType<ViewController['getCamera']>;
-  readonly state: Pick<RuntimeState, 'S' | 'layout' | 'view'> & { cam: string };
+  readonly state: Pick<RuntimeState, 'S' | 'layout' | 'view' | 'roofSide'> & { right: RuntimeState['S']; cam: string };
 }
 declare global { interface Window { pvDemo?: DesignerDebug } }
 
@@ -76,8 +78,10 @@ export function createDesigner({
     buildFrame = 0;
     editing.closeEdit(false);
     syncParameters();
+    const oldWidth = state.S?.roof?.mirrorX;
     model.build(currentSections());
-    if (refit) view.setView(state.view);
+    const widthChanged = oldWidth !== state.S?.roof?.mirrorX;
+    if (refit || (widthChanged && state.view !== 'normal' && !state.view.startsWith('joint'))) view.setView(state.view);
     publish();
   }
 
@@ -138,7 +142,7 @@ export function createDesigner({
     if (!['side', 'type'].includes(kind)) return;
     const type = kind === 'side' ? state.jointType : value;
     if (typeof type !== 'string') return;
-    const specs = state.layout?.jointSpecs?.[type];
+    const specs = (selectedSlope(state)?.layout ?? state.layout)?.jointSpecs?.[type];
     if (!Array.isArray(specs) || !specs.some(Boolean) || (type === 'side' && parameters.fix !== 'clamp')
       || (type === 'splice' && !state.layout?.cuts.positions.length)) return;
     let side = kind === 'side' ? Number(value) : state.jointSel;
@@ -150,6 +154,14 @@ export function createDesigner({
     state.jointType = type;
     state.jointSel = side;
     selectView(state.view.startsWith('joint') ? state.view : 'joint-iso');
+  }
+
+  function selectRoofSide(side: RoofSide) {
+    if (buildFrame) rebuild();
+    if (!state.right || side === state.roofSide) return;
+    state.roofSide = side;
+    ensureJointSelection(state);
+    selectView(state.view, true);
   }
 
   function changeDisplay(key: keyof typeof display, enabled: boolean) {
@@ -172,7 +184,7 @@ export function createDesigner({
     dimensions.disposeDimensions();
     materials.disposeMaterials();
     sceneController.disposeScene();
-    Object.assign(state, { S: null, layout: null, groups: null, dims: null });
+    Object.assign(state, { S: null, layout: null, groups: null, right: null, dims: null });
     if (window.pvDemo === debug) delete window.pvDemo;
   }
 
@@ -195,7 +207,8 @@ export function createDesigner({
       labels: context.labels, pickLabel: editing.pickLabel,
       get layouts() { return structuredClone(currentDrawing().layouts); },
       get camera() { return view.getCamera(); },
-      get state() { return { S: state.S, layout: state.layout, view: state.view, cam: view.getCamera().type }; },
+      get state() { return { S: state.S, right: state.right?.solution ?? null, roofSide: state.roofSide,
+        layout: state.layout, view: state.view, cam: view.getCamera().type }; },
     };
     animationFrame = requestAnimationFrame(frame);
   } catch (error) {
@@ -206,6 +219,6 @@ export function createDesigner({
   return {
     ...createParameterEditor(context, { currentDrawing, currentSections, syncParameters, scheduleBuild, publish }),
     ...layoutActions,
-    changeDisplay, selectView, selectJoint, fitCanvas, dispose,
+    changeDisplay, selectView, selectJoint, selectRoofSide, fitCanvas, dispose,
   };
 }

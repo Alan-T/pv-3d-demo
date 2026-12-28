@@ -8,7 +8,7 @@ defineProps<{ snapshot: DesignerSnapshot; layoutLabel: string }>();
 <template>
   <div class="pbody report-body">
     <section>
-      <h3>计算结果 <small>{{ layoutLabel }} · 单套</small></h3>
+      <h3>计算结果 <small>{{ layoutLabel }} · 单套{{ snapshot.roof ? ' · 两坡合计' : '' }}</small></h3>
       <ul id="warnings"><li v-for="(warning, index) in snapshot.report?.warnings" :key="index">{{ warning }}</li></ul>
       <dl id="results">
         <template v-for="[label, value] in snapshot.report?.rows" :key="label"><dt>{{ label }}</dt><dd>{{ value }}</dd></template>
@@ -27,6 +27,6 @@ defineProps<{ snapshot: DesignerSnapshot; layoutLabel: string }>();
         </tbody>
       </table>
     </section>
-    <design-notes :single-post="snapshot.parameters.singlePost" />
+    <design-notes v-if="!snapshot.roof" :single-post="snapshot.parameters.singlePost" />
   </div>
 </template>

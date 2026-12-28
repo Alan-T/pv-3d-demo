@@ -230,7 +230,6 @@ section:last-child { border-bottom: 0; }
 .prow .pv > .tiny-input, .design-parameters .prow > .tiny-select { width: 124px; max-width: 100%; }
 .prow .pv .tiny-input__inner { text-align: right; }
 .prow .pv > i, .prow > .select-unit { font-style: normal; color: var(--muted); font-size: 12px; min-width: var(--field-unit-width); }
-.prow input[type=range] { grid-column: 1 / -1; width: 100%; accent-color: var(--blue); margin: 0; }
 .prow small { grid-column: 1 / -1; color: var(--muted); font-size: 12px; margin-top: -2px; }
 .prow .field-description { margin-top: 0; color: #697685; line-height: 1.45; font-variant-numeric: tabular-nums; }
 .prow.pbool .pl { grid-column: 1 / -1; }

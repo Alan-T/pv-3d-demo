@@ -117,7 +117,7 @@ function postLayout(s: Solution, joint: BraceJoint, splice: PostSplice | undefin
   const { rear } = ties;
   const { top, postHoles, pileHoles, sideMounts } = postMounts(s, joint, splice, rear);
   const tieHoles = postTieHoles(ties, zs, s.postWebZ, joint.postSection);
-  const ground = rear ? s.gR : s.gy(s.xf);
+  const ground = rear ? s.gR : s.gF;
   const bottom = rear ? s.botR : s.botF;
   const postTop = rear ? s.topR : s.topF;
   const pileGrade = rear ? s.pileGradeR : ground;

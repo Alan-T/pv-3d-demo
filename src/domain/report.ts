@@ -4,6 +4,7 @@ import { PRESET_BENCHMARKS, type PresetBenchmark } from '../config/presets.ts';
 import { PURLIN_CUT_RULES, TIE_RULES } from '../config/engineering-rules.ts';
 import { fastenerLabel, JOINT_FASTENER_RULES } from './specs/fastener-spec.ts';
 import type { EWLayout, Solution } from './solve.ts';
+import { postCutLength } from './roof-layout.ts';
 import type { PostTieRow } from './post-tie-layout.ts';
 import type { BraceTieRow } from './brace-tie-layout.ts';
 import type { BeamTies } from './beam-tie-layout.ts';
@@ -33,6 +34,7 @@ type ReportLayout = EWLayout & {
     clamps: { mid: number; side: number } | null;
   };
 };
+type ReportSlope = { solution: Solution; layout: ReportLayout };
 
 function kgPerM(sec: Section | RoundBarSection) {
   if (sec.type === 'roundBar') return Math.PI * (sec.d / 2) ** 2 * 7.85 / 1000;
@@ -131,53 +133,78 @@ function tieRow(label: string, rods: { length: number }[]): ReportRow {
   return [label, summary || '无'];
 }
 
-function postRows(solution: Solution, frames: number): ReportRow[] {
+function postRows(solution: Solution, frames: number, slope = '', left = solution): ReportRow[] {
+  const front = solution.singlePost ? slope : slope ? slope + '外' : '前';
+  const rear = slope ? slope + '内' : '后';
   if (solution.postSplices) {
     const rows: ReportRow[] = [];
-    for (const [side, postSection, splice] of [
-      [solution.singlePost ? '' : '前', solution.sections.postF, solution.postSplices.front],
-      ['后', solution.sections.postR, solution.postSplices.rear],
+    for (const [side, postSection, splice, reference] of [
+      [front, solution.sections.postF, solution.postSplices.front, left.postSplices?.front],
+      [rear, solution.sections.postR, solution.postSplices.rear, left.postSplices?.rear],
     ] as const) {
-      if (side === '后' && solution.singlePost) continue;
+      if (side === rear && solution.singlePost) continue;
       rows.push(
         [side + '立柱', `${postSection.name} · ${Math.round(splice.postLength)} mm × ${frames}`],
-        [side + '钢桩', `${splice.pileSection.name} · ${Math.round(splice.pileLength)} mm × ${frames}`],
+        [side + '钢桩', `${splice.pileSection.name} · ${postCutLength(splice.pileLength, reference?.pileLength)} mm × ${frames}`],
       );
     }
     return rows;
   }
+  const firstLabel = front + (solution.singlePost ? '立柱' : '柱');
+  const lengthF = postCutLength(solution.lenF, left.lenF);
+  const exposedF = lengthF - (solution.gF - solution.botF);
   const rows: ReportRow[] = [
-    [solution.singlePost ? '立柱 总长（露出）' : '前柱 总长（露出）', `${Math.round(solution.lenF)}（${Math.round(solution.topF)}）× ${frames}`],
+    [firstLabel + ' 总长（露出）', `${lengthF}（${Math.round(exposedF)}）× ${frames}`],
   ];
-  if (!solution.singlePost) rows.push(['后柱 总长（顶高）', `${Math.round(solution.lenR)}（${Math.round(solution.topR)}）× ${frames}`]);
+  if (!solution.singlePost) {
+    const lengthR = postCutLength(solution.lenR, left.lenR);
+    const height = slope ? lengthR - (solution.gR - solution.botR) : solution.topR;
+    rows.push([rear + (slope ? '柱 总长（露出）' : '柱 总长（顶高）'), `${lengthR}（${Math.round(height)}）× ${frames}`]);
+  }
   return rows;
 }
 
-function frameMemberRows(solution: Solution, layout: ReportLayout): ReportRow[] {
+function frameMemberRows(slopes: ReportSlope[]): ReportRow[] {
+  const { solution, layout } = slopes[0];
   const { outer } = solution;
-  const { frames } = layout;
+  const frames = slopes.reduce((total, slope) => total + slope.layout.frames, 0);
   const rows: ReportRow[] = [
     ['斜梁', `${Math.round(solution.beamLen)} × ${frames}（两端悬挑 ${Math.round(solution.ovh)}）`],
-    ...postRows(solution, frames),
+    ...slopes.flatMap((slope, i) => postRows(slope.solution, slope.layout.frames, slopes.length > 1 ? ['左', '右'][i] : '', solution)),
     ['前 / 后斜撑', `${Math.round(solution.braceF)} / ${Math.round(solution.braceR)} × ${frames}`],
   ];
-  for (const row of layout.braceTies) {
-    if (row.rods.length) rows.push(tieRow(row.rear ? '后斜撑拉杆' : '前斜撑拉杆', row.rods));
+  // 两坡的柱脚标高不同，按各自生成的拉杆实际料长合并数量。
+  for (const [index, row] of layout.braceTies.entries()) {
+    const rods = slopes.flatMap(slope => slope.layout.braceTies[index].rods);
+    if (rods.length) rows.push(tieRow(row.rear ? '后斜撑拉杆' : '前斜撑拉杆', rods));
   }
-  for (const row of layout.postTies) {
-    if (solution.singlePost && !row.rods.length) continue;
-    rows.push(tieRow(solution.singlePost ? '立柱拉杆' : row.rear ? '后排立柱拉杆' : '前排立柱拉杆', row.rods));
+  for (const [index, row] of layout.postTies.entries()) {
+    const rods = slopes.flatMap(slope => slope.layout.postTies[index].rods);
+    if (solution.singlePost && !rods.length) continue;
+    rows.push(tieRow(solution.singlePost ? '立柱拉杆' : row.rear ? '后排立柱拉杆' : '前排立柱拉杆', rods));
   }
-  if (layout.beamTies.count) {
-    rows.push(tieRow(`斜梁拉杆（${solution.sections.beamTie.name}）`, layout.beamTies.rods));
+  const beamTies = slopes.flatMap(slope => slope.layout.beamTies.rods);
+  if (beamTies.length) {
+    rows.push(tieRow(`斜梁拉杆（${solution.sections.beamTie.name}）`, beamTies));
   }
   if (outer) rows.push(['前 / 后外斜撑', `${Math.round(outer.braceOF)} / ${Math.round(outer.braceOR)} × ${frames}`]);
   return rows;
 }
 
-function hardwareRows(parameters: ModelParameters, layout: ReportLayout, rodDiameter: number): ReportRow[] {
-  const { joints, counts } = layout;
-  const plateCount = joints.reduce((sum, joint) => sum + joint.plateCount, 0) * layout.frames;
+function hardwareRows(parameters: ModelParameters, slopes: ReportSlope[], rodDiameter: number): ReportRow[] {
+  const { layout } = slopes[0];
+  const { joints } = layout;
+  const plateCount = slopes.reduce((total, { layout }) =>
+    total + layout.joints.reduce((sum, joint) => sum + joint.plateCount, 0) * layout.frames, 0);
+  const counts = { ...layout.counts };
+  for (const { layout: other } of slopes.slice(1)) {
+    for (const key of Object.keys(counts) as (keyof typeof counts)[]) {
+      if (key !== 'clamps') counts[key] += other.counts[key];
+    }
+    if (counts.clamps && other.counts.clamps) {
+      counts.clamps = { mid: counts.clamps.mid + other.counts.clamps.mid, side: counts.clamps.side + other.counts.clamps.side };
+    }
+  }
   const rows: ReportRow[] = [
     ['斜撑连接板', `${plateCount} 块 · ${joints[0].specLabel}`],
     ['檩托', `${counts.clip} 个（${layout.purlinClip.name}）`],
@@ -207,36 +234,60 @@ function hardwareRows(parameters: ModelParameters, layout: ReportLayout, rodDiam
   return rows;
 }
 
-function purlinRows(layout: ReportLayout, purlinCount: number): ReportRow[] {
+function purlinRows(slopes: ReportSlope[]): ReportRow[] {
+  const { layout } = slopes[0];
+  const purlinCount = slopes.reduce((total, { solution }) => total + solution.purlins.length, 0);
+  const tieCount = slopes.reduce((total, { layout }) => total + layout.purlinTies.count, 0);
+  const spliceBolts = slopes.reduce((total, { layout }) => total + layout.counts.spliceBolts, 0);
   const { cuts, purlinConnector, purlinTies } = layout;
   return [
     ['檩条切割（每根）', cuts.valid ? cuts.segments.map(segment => segment.length).join(' / ') + ` mm（缝${PURLIN_CUT_RULES.gap}）` : '无可行方案'],
-    ['檩条连接件', purlinConnector ? `${purlinConnector.name}，${cuts.positions.length * purlinCount} 个；${fastenerLabel('splice')} ${layout.counts.spliceBolts} 套` : '未选择有效规格'],
+    ['檩条连接件', purlinConnector ? `${purlinConnector.name}，${cuts.positions.length * purlinCount} 个；${fastenerLabel('splice')} ${spliceBolts} 套` : '未选择有效规格'],
     ['檩条', `${Math.round(layout.purlinLen)} × ${purlinCount}`],
-    ['檩条拉杆', purlinTies.count ? `${purlinTies.length} mm × ${purlinTies.count} 套` : '无'],
+    ['檩条拉杆', tieCount ? `${purlinTies.length} mm × ${tieCount} 套` : '无'],
   ];
 }
 
-export function createReport(parameters: ModelParameters, solution: Solution, layout: ReportLayout, preset: PresetBenchmark | PresetId) {
+function collectWarnings(slopes: ReportSlope[]) {
+  const warnings = slopes.map(({ solution, layout }) => [...solution.warn, ...layout.warn]);
+  if (warnings.length === 1) return warnings[0];
+  const [left, right] = warnings.map(messages => new Set(messages));
+  return [...new Set(warnings.flat())].map(message =>
+    left.has(message) && right.has(message) ? message : (left.has(message) ? '左坡 · ' : '右坡 · ') + message);
+}
+
+export function createReport(parameters: ModelParameters, solution: Solution, layout: ReportLayout,
+  preset: PresetBenchmark | PresetId, right: ReportSlope | null = null) {
   const benchmark = typeof preset === 'string' ? PRESET_BENCHMARKS[preset] : preset;
-  const moduleCount = parameters.rows * layout.cols;
+  const slopes = [{ solution, layout }];
+  if (right) slopes.push(right);
+  const moduleCount = parameters.rows * layout.cols * slopes.length;
+  const steelWeight = slopes.reduce((weight, slope) => weight + computeSteelWeightKg(slope.solution, slope.layout), 0);
   const rows: ReportRow[] = [
     ...frameSpacingRows(parameters, layout),
-    ...frameMemberRows(solution, layout),
-    ...hardwareRows(parameters, layout, solution.sections.beamTie.d),
-    ...purlinRows(layout, solution.purlins.length),
-    ['组件', `${moduleCount} 块（${parameters.rows} × ${layout.cols}）`],
+    ...frameMemberRows(slopes),
+    ...hardwareRows(parameters, slopes, solution.sections.beamTie.d),
+    ...purlinRows(slopes),
+    ['组件', `${moduleCount} 块（${parameters.rows} × ${layout.cols}${right ? ' × 2 坡' : ''}）`],
     ['组件总功率', `${(moduleCount * parameters.modPower) / 1000} kWp`],
     ['组件总重', `${roundToTenth(moduleCount * parameters.modWeight)} kg`],
-    ['钢材估重', `${Math.round(computeSteelWeightKg(solution, layout))} kg`],
-    ['前沿实际离地', `${Math.round(solution.clearEdge)}`],
+    ['钢材估重', `${Math.round(steelWeight)} kg`],
   ];
-  if (!solution.singlePost) rows.push(['后柱处地面（相对 ±0）', `${solution.gR > 0 ? '+' : ''}${Math.round(solution.gR)}`]);
+  if (right && solution.roof) {
+    rows.unshift(['内侧立柱间距', String(parameters.innerPostSpacing)], ['屋脊间隙', String(Math.round(solution.roof.ridgeGap))]);
+    rows.push(['左 / 右前沿实际离地', `${Math.round(solution.clearEdge)} / ${Math.round(right.solution.clearEdge)}`]);
+    const levels = solution.singlePost
+      ? [solution.gF, right.solution.gF] : [solution.gF, solution.gR, right.solution.gR, right.solution.gF];
+    rows.push(['柱位地面标高（从左至右）', levels.map(value => Math.round(value * 100) / 100).join(' / ')]);
+  } else {
+    rows.push(['前沿实际离地', `${Math.round(solution.clearEdge)}`]);
+    if (!solution.singlePost) rows.push(['后柱处地面（相对 ±0）', `${solution.gR > 0 ? '+' : ''}${Math.round(solution.gR)}`]);
+  }
 
   return {
-    title: `固定倾角 · ${solution.singlePost ? '单立柱' : '双立柱'} · 组件竖排 ${parameters.rows} 块${solution.outer ? ' · 带外斜撑' : ''}（单位 mm）`,
-    warnings: [...solution.warn, ...layout.warn],
+    title: `固定倾角 · ${solution.singlePost ? '单立柱' : '双立柱'} · ${right ? '人字顶 · 每坡' : ''}组件竖排 ${parameters.rows} 块${solution.outer ? ' · 带外斜撑' : ''}（单位 mm）`,
+    warnings: collectWarnings(slopes),
     rows,
-    checks: buildPresetChecks(solution, layout, benchmark),
+    checks: right ? [] : buildPresetChecks(solution, layout, benchmark),
   };
 }

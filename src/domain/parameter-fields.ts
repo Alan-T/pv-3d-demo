@@ -12,7 +12,7 @@ function resolveField({ showWhen, ...field }: ParameterFieldConfig): ParameterDe
     const options = field.numericOptions;
     return { ...field, when, numericOptions: typeof options === 'string' ? numericOptionLists[options] : options };
   }
-  const options = field.options.map((option): [string, string] => {
+  const options = field.options.map((option): [string | number, string] => {
     if (typeof option === 'string') return [option, option];
     return Array.isArray(option) ? option : [option.value, option.label];
   });

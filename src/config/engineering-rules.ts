@@ -27,6 +27,7 @@ export const BRACE_SWITCH_DEFAULTS = {
 /** 框架断面求解。长度与告警阈值为 mm，端悬挑系数为比例。 */
 export const SOLVE_RULES = {
   beamLengthStep: 10,
+  targetRidgeGap: 200, // 人字顶首次启用时按此屋脊间隙反算内侧立柱间距（mm）
   braceTopMinSpacing: 150,
   bracePostClearance: 100,
   warnings: {

@@ -53,6 +53,8 @@ export const PRESETS: Record<PresetId, DrawingPreset> = {
     pileFoundationType: "b", // 锤入桩
     pilePostSegmented: false, // 桩柱是否分段
     tilt: 20, // 组件倾角（°）
+    roofType: 0, // 屋面形式：0 单坡，1 人字顶
+    innerPostSpacing: 0, // 人字顶内侧柱中心距，0 表示首次启用时按屋脊间隙反算
     h0: 620, // 组件前沿离地高度
     span: 3000, // 前后立柱水平间距
     embed: 1500, // 立柱埋深
@@ -205,6 +207,8 @@ export const PRESETS: Record<PresetId, DrawingPreset> = {
     pileFoundationType: "b", // 锤入桩
     pilePostSegmented: false, // 桩柱是否分段
     tilt: 14, // 组件倾角（°）
+    roofType: 0, // 屋面形式：0 单坡，1 人字顶
+    innerPostSpacing: 0, // 人字顶内侧柱中心距，0 表示首次启用时按屋脊间隙反算
     h0: 700, // 组件前沿离地高度
     span: 3700, // 前后立柱水平间距
     embed: 1500, // 立柱埋深
@@ -350,6 +354,8 @@ export const PRESETS: Record<PresetId, DrawingPreset> = {
     pileFoundationType: "b",
     pilePostSegmented: false,
     tilt: 10,
+    roofType: 0,
+    innerPostSpacing: 0,
     h0: 800,
     embed: 1500,
     slopeNS: 8.75,
