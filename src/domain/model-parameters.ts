@@ -1,12 +1,15 @@
 import { getMaxPurlinLength } from './purlin-cut.ts';
-import type { DrawingPreset, LayoutMember, LayoutSettings, MaterialKey, ModelParameters, ProjectInfo, PurlinAccessory, TieTypeKey } from './design-types.ts';
+import type {
+  AccessoryKey, DrawingPreset, LayoutMember, LayoutSettings, MaterialKey, ModelParameters, ProjectInfo, PurlinAccessory, TieTypeKey,
+} from './design-types.ts';
 
-// 加载旧图纸时，同时接受独立的规格、材质表及顶层的檩条附件规格。
+// 旧图纸可能把小件放在 members 中，或使用独立的规格、材质表及顶层的檩条附件规格。
 type OptionalLayoutKeys = 'beamTies' | 'beamTieSpans';
 type StoredLayoutSettings = Omit<LayoutSettings, OptionalLayoutKeys> & Partial<Pick<LayoutSettings, OptionalLayoutKeys>>;
 export type StoredLayout = StoredLayoutSettings & Partial<Record<PurlinAccessory, string>> & {
   quantity: number;
   members?: Partial<Record<MaterialKey, Partial<LayoutMember>>>;
+  accessories?: Partial<Record<AccessoryKey, Partial<LayoutMember>>>;
   sections?: Partial<Record<MaterialKey | 'braceConnectorF' | 'braceConnectorR', string>>;
   materials?: Partial<Record<MaterialKey | 'braceConnectorF' | 'braceConnectorR', string>>;
   outer?: ModelParameters['outer'];
@@ -48,12 +51,14 @@ export function withLayoutDefaults<T extends StoredLayoutSettings>(settings: T) 
   return { ...settings, beamTies: settings.beamTies ?? 'ends', beamTieSpans: settings.beamTieSpans ?? [] };
 }
 
-export function getLayoutParameters({ id, label, quantity, members, sections, materials, ...parameters }:
-  StoredLayout & { id?: string; label?: string }) {
+export function getLayoutParameters(layout: StoredLayout & { id?: string; label?: string }) {
+  const { id, label, quantity, members, accessories, sections, materials, ...parameters } = layout;
+  const accessorySection = (key: PurlinAccessory) =>
+    accessories?.[key]?.section ?? members?.[key]?.section ?? sections?.[key] ?? parameters[key] ?? '';
   return {
     ...withLayoutDefaults(parameters),
-    purlinClip: members?.purlinClip?.section ?? sections?.purlinClip ?? parameters.purlinClip ?? '',
-    purlinConnector: members?.purlinConnector?.section ?? sections?.purlinConnector ?? parameters.purlinConnector ?? '',
+    purlinClip: accessorySection('purlinClip'),
+    purlinConnector: accessorySection('purlinConnector'),
   };
 }
 

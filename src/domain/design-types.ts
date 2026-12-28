@@ -7,12 +7,13 @@ type ProfileTieKey = 'postTie' | 'purlinTie';
 export type MemberKey = 'postF' | 'postR' | 'pileF' | 'pileR' | 'beam' | 'purlin' | 'braceF' | 'braceR'
   | 'braceOF' | 'braceOR' | ProfileTieKey | 'beamTie';
 export type PurlinAccessory = 'purlinClip' | 'purlinConnector';
+export type AccessoryKey = PurlinAccessory | 'braceConnector';
 type ClampSpecsByLength = Readonly<Record<number, `${number}-L${number}*Φ${number}`>>;
 export interface ClampCatalog {
   mid: ClampSpecsByLength;
   byThickness: Readonly<Record<number, { edge: ClampSpecsByLength; bolt: `M8*${number}` }>>;
 }
-export type MaterialKey = MemberKey | PurlinAccessory | 'braceConnector';
+export type MaterialKey = MemberKey | AccessoryKey;
 export type ChannelSection = { type: 'C'; d: number; f: number; l: number; t: number };
 export type AngleSection = { type: 'L'; d: number; f: number; t: number; l?: never };
 export type Section = ChannelSection | AngleSection;
@@ -80,7 +81,10 @@ export interface LayoutMember {
 }
 export interface LayoutPreset extends LayoutSettings {
   quantity: number;
-  members: Record<MaterialKey, LayoutMember>;
+  /** 大件，按排布计算下料长度。 */
+  members: Record<MemberKey, LayoutMember>;
+  /** 小件，按固定规格计件。 */
+  accessories: Record<AccessoryKey, LayoutMember>;
 }
 export interface DrawingPreset extends ProjectInfo, Omit<SharedParameters, 'maxPurlin'> {
   layouts: LayoutPreset[];

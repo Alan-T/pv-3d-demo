@@ -25,7 +25,7 @@ test('檩托规格保留四个尺寸，预设可用，未知名称不回退', ()
     assert.equal(getPurlinClipSpec(name).t, expected[index][2], '修改实例不能污染规格库');
   });
   for (const preset of Object.values(PRESETS)) {
-    for (const layout of preset.layouts) assert.ok(getPurlinClipSpec(layout.members.purlinClip.section));
+    for (const layout of preset.layouts) assert.ok(getPurlinClipSpec(layout.accessories.purlinClip.section));
   }
   assert.equal(getPurlinClipSpec('L80*64*4*50'), null);
 });
@@ -111,7 +111,7 @@ test('东西坡度下檩托立边孔贯通檩条腹板，零坡度额外开上�
   const material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
   const track = resource => { t.after(() => resource.dispose()); return resource; };
   track(material);
-  const CLIP = getPurlinClipSpec(PRESETS.A.layouts[0].members.purlinClip.section);
+  const CLIP = getPurlinClipSpec(PRESETS.A.layouts[0].accessories.purlinClip.section);
   for (const slopeEW of [-20, 0, 20]) {
     const parameters = { ...getPresetParameters(PRESETS.A), slopeEW, cols: 3 };
     const S = solve(parameters, sections), layout = layoutEW(parameters, sections);

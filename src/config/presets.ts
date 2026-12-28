@@ -103,6 +103,8 @@ export const PRESETS: Record<PresetId, DrawingPreset> = {
           postTie: { section: 'C59*39*8*1.6', material: 'S420GD' },
           beamTie: { section: 'M10', material: 'Q235B' },
           purlinTie: { section: 'L35*35*1.6', material: 'S420GD' },
+        },
+        accessories: {
           purlinClip: { section: 'L100*63*6.0*50', material: 'Q235B' },
           purlinConnector: { section: 'U108*55*3.0*240', material: 'Q235B' },
           braceConnector: { section: '160*120*5.75', material: 'Q235B' }, // 前后柱共用，保存单块板规格
@@ -135,6 +137,8 @@ export const PRESETS: Record<PresetId, DrawingPreset> = {
           postTie: { section: 'C59*39*8*1.6', material: 'S420GD' },
           beamTie: { section: 'M10', material: 'Q235B' },
           purlinTie: { section: 'L35*35*1.6', material: 'S420GD' },
+        },
+        accessories: {
           purlinClip: { section: 'L100*63*6.0*50', material: 'Q235B' },
           purlinConnector: { section: 'U108*55*3.0*240', material: 'Q235B' },
           braceConnector: { section: '160*120*5.75', material: 'Q235B' },
@@ -242,6 +246,8 @@ export const PRESETS: Record<PresetId, DrawingPreset> = {
           postTie: { section: 'C59*39*8*1.6', material: 'S420GD' },
           beamTie: { section: 'M10', material: 'Q235B' },
           purlinTie: { section: 'L35*35*1.6', material: 'S420GD' },
+        },
+        accessories: {
           purlinClip: { section: 'L90*56*5.0*50', material: 'Q235B' },
           purlinConnector: { section: 'U98*55*3.0*220', material: 'Q235B' },
           braceConnector: { section: '280*120*5.75', material: 'Q235B' },
@@ -274,6 +280,8 @@ export const PRESETS: Record<PresetId, DrawingPreset> = {
           postTie: { section: 'C59*39*8*1.6', material: 'S420GD' },
           beamTie: { section: 'M10', material: 'Q235B' },
           purlinTie: { section: 'L35*35*1.6', material: 'S420GD' },
+        },
+        accessories: {
           purlinClip: { section: 'L90*56*5.0*50', material: 'Q235B' },
           purlinConnector: { section: 'U98*55*3.0*220', material: 'Q235B' },
           braceConnector: { section: '280*120*5.75', material: 'Q235B' },

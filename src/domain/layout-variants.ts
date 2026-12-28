@@ -1,6 +1,6 @@
-import type { LayoutMember, LayoutPreset, ModelParameters, ProjectInfo, SharedParameters, MaterialKey } from './design-types.ts';
-import { BEAM_TIE_SECTION_LIB, PURLIN_ACCESSORY_KEYS, SECTION_LABEL } from '../config/catalogs.ts';
-import { getLayoutParameters, splitDrawingPreset, withLayoutDefaults, type StoredDrawingPreset, type StoredLayout } from './model-parameters.ts';
+import type { AccessoryKey, LayoutMember, LayoutPreset, MemberKey, ModelParameters, ProjectInfo, SharedParameters } from './design-types.ts';
+import { BEAM_TIE_SECTION_LIB, SECTION_LABEL } from '../config/catalogs.ts';
+import { getLayoutParameters, splitDrawingPreset, type StoredDrawingPreset, type StoredLayout } from './model-parameters.ts';
 import { getDefaultPileSection, getSectionSpec, isMemberKey } from './specs/section-spec.ts';
 import { reconcileLayout, updateBraceConnector } from './parameter-rules.ts';
 import { getPurlinDimensions } from './solve.ts';
@@ -10,8 +10,13 @@ import { hasSegmentedPiles } from './pile-post-splice.ts';
 export { getLayoutParameters };
 
 export type DrawingLayout = LayoutPreset & { id: string; label: string };
-const memberKeys = [...Object.keys(SECTION_LABEL), ...PURLIN_ACCESSORY_KEYS, 'braceConnector'] as MaterialKey[];
+const memberKeys = Object.keys(SECTION_LABEL) as MemberKey[];
 const pilePostPairs = [['pileF', 'postF'], ['pileR', 'postR']] as const;
+
+export function getLayoutPart({ members, accessories }: LayoutPreset, key: string) {
+  if (isMemberKey(key)) return members[key];
+  return Object.hasOwn(accessories, key) ? accessories[key as AccessoryKey] : undefined;
+}
 
 function defaultPileMember(post: LayoutMember): LayoutMember {
   const section = getSectionSpec(post.section, 'postF');
@@ -19,25 +24,21 @@ function defaultPileMember(post: LayoutMember): LayoutMember {
 }
 
 function normalizeLayout(stored: StoredLayout, sharedParameters: SharedParameters, defaults: WeakMap<LayoutMember, LayoutMember>) {
-  const { members, sections, materials, purlinClip, purlinConnector, ...layout } = stored;
-  const legacySections = { purlinClip, purlinConnector, ...sections };
-  const legacyMaterials = {
-    ...materials,
-    braceConnector: materials?.braceConnector ?? materials?.braceConnectorF ?? materials?.braceConnectorR,
-  };
+  const { members, sections, materials, accessories, quantity } = stored;
+  const { purlinClip, purlinConnector, ...settings } = getLayoutParameters(stored);
   const normalizedMembers = {} as LayoutPreset['members'];
   for (const key of memberKeys) {
     normalizedMembers[key] = {
-      section: members?.[key]?.section ?? legacySections[key] ?? '',
-      material: members?.[key]?.material ?? legacyMaterials[key] ?? '',
+      section: members?.[key]?.section ?? sections?.[key] ?? '',
+      material: members?.[key]?.material ?? materials?.[key] ?? '',
     };
   }
   for (const [pile, post] of pilePostPairs) {
     const initial = defaultPileMember(normalizedMembers[post]);
-    if (!members?.[pile]?.section && !legacySections[pile]) {
+    if (!members?.[pile]?.section && !sections?.[pile]) {
       normalizedMembers[pile].section = initial.section;
     }
-    if (members?.[pile]?.material == null && legacyMaterials[pile] == null) {
+    if (members?.[pile]?.material == null && materials?.[pile] == null) {
       normalizedMembers[pile].material = initial.material;
     }
     defaults.set(normalizedMembers[pile], initial);
@@ -46,8 +47,21 @@ function normalizeLayout(stored: StoredLayout, sharedParameters: SharedParameter
   const { beamTie } = normalizedMembers;
   if (!beamTie.section) beamTie.section = BEAM_TIE_SECTION_LIB[0];
   else if (beamTie.section === 'Φ10') beamTie.section = 'M10';
-  if (members?.beamTie?.material == null && legacyMaterials.beamTie == null) beamTie.material = 'Q235B';
-  const normalized = { ...withLayoutDefaults(layout), members: normalizedMembers };
+  if (members?.beamTie?.material == null && materials?.beamTie == null) beamTie.material = 'Q235B';
+
+  const accessoryMaterial = (key: AccessoryKey) =>
+    accessories?.[key]?.material ?? members?.[key]?.material ?? materials?.[key];
+  const normalized = {
+    ...settings, quantity, members: normalizedMembers,
+    accessories: {
+      purlinClip: { section: purlinClip, material: accessoryMaterial('purlinClip') ?? '' },
+      purlinConnector: { section: purlinConnector, material: accessoryMaterial('purlinConnector') ?? '' },
+      braceConnector: {
+        section: '', // 根据当前排布重新匹配单块连接板规格。
+        material: accessoryMaterial('braceConnector') ?? materials?.braceConnectorF ?? materials?.braceConnectorR ?? '',
+      },
+    },
+  };
   updateBraceConnector(normalized, sharedParameters);
   return normalized;
 }
@@ -124,7 +138,7 @@ export class DrawingLayouts {
     for (const [key, value] of Object.entries(structuredClone(parameters))) {
       if (key === 'maxPurlin') continue;
       if (key === 'purlinClip' || key === 'purlinConnector') {
-        if (typeof value === 'string') active.members[key].section = value;
+        if (typeof value === 'string') active.accessories[key].section = value;
       }
       else if (Object.hasOwn(local, key)) Object.assign(active, { [key]: value });
       else if (Object.hasOwn(this.sharedParameters, key)) Object.assign(this.sharedParameters, { [key]: value });
@@ -179,11 +193,11 @@ export class DrawingLayouts {
   }
 
   setMaterialGrade(key: string, value: string) {
-    const { members } = this.active;
-    if (!Object.hasOwn(members, key)) return undefined;
-    const member = members[key as MaterialKey];
-    if (typeof value === 'string') member.material = value.trim();
-    if (key === 'postF' || key === 'postR') this.syncPileDefaults(this.active);
-    return member.material;
+    const layout = this.active;
+    const part = getLayoutPart(layout, key);
+    if (!part) return undefined;
+    if (typeof value === 'string') part.material = value.trim();
+    if (key === 'postF' || key === 'postR') this.syncPileDefaults(layout);
+    return part.material;
   }
 }

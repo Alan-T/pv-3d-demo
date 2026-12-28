@@ -110,17 +110,25 @@ CREATE TABLE dbo.FT_Layout (
     CONSTRAINT UQ_FT_Layout_Order UNIQUE (drawingId, layoutNo)
 );
 
--- 每行对应排布中的 members[memberKey]，保存截面和材质。
+-- 每行对应 layout[category][memberKey] = { section, material }。
+-- members 为计算下料长度的大件，accessories 为按规格计件的小件。
+-- 导入时分别遍历两组，导出时按 category 还原。构件下料长度和用量由排布计算。
 -- 前桩、后桩分别使用 pileF、pileR，与 postF、postR 独立保存。
 -- 斜梁拉杆使用 beamTie，与立柱拉杆 postTie 独立保存。
--- 导入图纸时遍历每个排布的 members（含未启用分段时的桩规格）。
--- 导出时按 layoutId 取全部构件行，还原为 members[memberKey] = { section, material }。
 CREATE TABLE dbo.FT_Member (
     layoutId bigint NOT NULL REFERENCES dbo.FT_Layout(layoutId) ON DELETE CASCADE,
     memberKey varchar(32) NOT NULL,
     section nvarchar(100) NOT NULL,
     material nvarchar(100) NOT NULL,
-    PRIMARY KEY (layoutId, memberKey)
+    category varchar(16) NOT NULL,
+    PRIMARY KEY (layoutId, memberKey),
+    CONSTRAINT CK_FT_Member_Category CHECK (
+        (category = 'members' AND memberKey IN (
+            'postF', 'postR', 'pileF', 'pileR', 'beam', 'purlin',
+            'braceF', 'braceR', 'braceOF', 'braceOR', 'postTie', 'beamTie', 'purlinTie'
+        )) OR
+        (category = 'accessories' AND memberKey IN ('purlinClip', 'purlinConnector', 'braceConnector'))
+    )
 );
 
 COMMIT TRANSACTION;

@@ -144,18 +144,20 @@ test('复制排布独立保留自定义段长，重置后恢复各模板排布�
 const singlePlate = '160*120*5.75', doublePlate = '280*120*5.75';
 const accessoryKeys = ['purlinClip', 'purlinConnector', 'braceConnector'];
 
-test('所有预设排布按构件保存规格和材质，斜撑连接件保存单块板尺寸', () => {
+test('所有预设排布分别保存 13 种大件和 3 种小件的规格、材质，斜撑连接件保存单块板尺寸', () => {
   for (const [preset, spec] of [[PRESETS.A, singlePlate], [PRESETS.B, doublePlate]]) {
     for (const layout of [...preset.layouts, ...new DrawingLayouts(preset).layouts]) {
       assert.ok(!Object.hasOwn(layout, 'sections'));
       assert.ok(!Object.hasOwn(layout, 'materials'));
-      assert.deepEqual(Object.keys(layout.members).sort(), [...Object.keys(SECTION_LABEL), ...accessoryKeys].sort());
-      for (const member of Object.values(layout.members)) {
+      assert.equal(Object.keys(layout.members).length, 13);
+      assert.deepEqual(Object.keys(layout.members).sort(), Object.keys(SECTION_LABEL).sort());
+      assert.deepEqual(Object.keys(layout.accessories).sort(), [...accessoryKeys].sort());
+      for (const member of [...Object.values(layout.members), ...Object.values(layout.accessories)]) {
         assert.ok(member.section);
         assert.deepEqual(Object.keys(member).sort(), ['material', 'section']);
       }
-      assert.equal(layout.members.braceConnector.section, spec);
-      for (const key of accessoryKeys) assert.equal(layout.members[key].material, 'Q235B');
+      assert.equal(layout.accessories.braceConnector.section, spec);
+      for (const key of accessoryKeys) assert.equal(layout.accessories[key].material, 'Q235B');
       assert.equal(layout.members.beamTie.section, 'M10');
       for (const key of Object.keys(SECTION_LABEL)) {
         assert.equal(layout.members[key].material, key === 'beamTie' ? 'Q235B' : 'S420GD');
@@ -168,38 +170,68 @@ test('所有预设排布按构件保存规格和材质，斜撑连接件保存�
 
 test('修改柱截面与共用外斜撑时同步各排布连接板尺寸，材质独立保留', () => {
   const preset = structuredClone(PRESETS.B);
-  preset.layouts[0].members.braceConnector.section = 'auto';
-  preset.layouts[1].members.braceConnector.section = singlePlate;
+  preset.layouts[0].accessories.braceConnector.section = 'auto';
+  preset.layouts[1].accessories.braceConnector.section = singlePlate;
   const drawing = new DrawingLayouts(preset);
-  const specs = () => drawing.layouts.map(layout => layout.members.braceConnector.section);
+  const specs = () => drawing.layouts.map(layout => layout.accessories.braceConnector.section);
   assert.deepEqual(specs(), [doublePlate, doublePlate]);
   drawing.setMaterialGrade('braceConnector', 'Q355B');
   drawing.setSection('postR', 'C140*60*20*3.0');
   assert.deepEqual(specs(), [singlePlate, doublePlate]);
 
   drawing.add();
-  assert.equal(drawing.active.members.braceConnector.material, 'Q355B');
-  assert.equal(drawing.active.members.braceConnector.section, singlePlate);
+  assert.equal(drawing.active.accessories.braceConnector.material, 'Q355B');
+  assert.equal(drawing.active.accessories.braceConnector.section, singlePlate);
   drawing.setMaterialGrade('braceConnector', 'S350GD');
   drawing.setSection('postR', preset.layouts[0].members.postR.section);
   assert.deepEqual(specs(), [singlePlate, doublePlate, doublePlate]);
   drawing.captureParameters({ outer: 0 });
   assert.deepEqual(specs(), [singlePlate, singlePlate, singlePlate]);
+  assert.deepEqual(drawing.layouts.map(layout => layout.accessories.braceConnector.material), ['Q355B', 'Q235B', 'S350GD']);
 
   drawing.select('2');
   drawing.reset();
   assert.deepEqual(specs(), [doublePlate, doublePlate]);
-  assert.deepEqual(drawing.layouts.map(layout => layout.members.braceConnector.material), ['Q235B', 'Q235B']);
+  assert.deepEqual(drawing.layouts.map(layout => layout.accessories.braceConnector.material), ['Q235B', 'Q235B']);
+});
+
+test('旧 members 中的小件迁入 accessories，保留独立材质和檩条附件规格，连接板仍自动选型', () => {
+  const preset = structuredClone(PRESETS.B);
+  const legacy = preset.layouts[0];
+  const accessories = {
+    purlinClip: { section: 'L100*63*6.0*50', material: 'S450GD' },
+    purlinConnector: { section: 'U108*55*3.0*240', material: '' },
+    braceConnector: { section: singlePlate, material: 'Q355B' },
+  };
+  Object.assign(legacy.members, accessories);
+  delete legacy.accessories;
+  // 混合数据优先读取已拆分的小件，避免旧值反过来覆盖用户的新选择。
+  Object.assign(preset.layouts[1].members, accessories);
+  const drawing = new DrawingLayouts(preset);
+  assert.deepEqual(drawing.active.members, PRESETS.B.layouts[0].members);
+  assert.deepEqual(drawing.active.accessories, {
+    ...accessories, braceConnector: { section: doublePlate, material: 'Q355B' },
+  });
+  const parameters = drawing.getModelParameters();
+  assert.deepEqual(parameters, getPresetParameters(preset, legacy));
+  assert.equal(parameters.purlinClip, accessories.purlinClip.section);
+  assert.equal(parameters.purlinConnector, accessories.purlinConnector.section);
+  assert.ok(!Object.hasOwn(parameters, 'braceConnector'));
+  drawing.select('2');
+  assert.deepEqual(drawing.active.members, PRESETS.B.layouts[1].members);
+  assert.deepEqual(drawing.active.accessories, PRESETS.B.layouts[1].accessories);
+  assert.deepEqual(drawing.getModelParameters(), getPresetParameters(preset, preset.layouts[1]));
 });
 
 function useLegacyMemberMaps(layout) {
-  const entries = Object.entries(layout.members);
+  const entries = Object.entries({ ...layout.members, ...layout.accessories });
   layout.sections = Object.fromEntries(entries.map(([key, item]) => [key, item.section]));
   layout.materials = Object.fromEntries(entries.map(([key, item]) => [key, item.material]));
   delete layout.members;
+  delete layout.accessories;
 }
 
-test('旧顶层附件及独立规格和材质迁入 members，编辑和重置后按当前排布生成扁平参数', () => {
+test('旧顶层附件及独立规格和材质迁入新分组，编辑和重置后按当前排布生成扁平参数', () => {
   const preset = structuredClone(PRESETS.A);
   const [legacy, mixed] = preset.layouts;
   const oldSpecs = { purlinClip: 'L90*56*5.0*50', purlinConnector: 'U98*55*3.0*220' };
@@ -216,13 +248,14 @@ test('旧顶层附件及独立规格和材质迁入 members，编辑和重置后
   function check(expected) {
     const parameters = drawing.getModelParameters();
     for (const [key, spec] of Object.entries(expected)) {
-      assert.equal(drawing.active.members[key].section, spec);
+      assert.equal(drawing.active.accessories[key].section, spec);
       assert.equal(parameters[key], spec);
       assert.ok(!Object.hasOwn(drawing.active, key));
     }
     assert.ok(!Object.hasOwn(drawing.active, 'sections'));
     assert.ok(!Object.hasOwn(drawing.active, 'materials'));
     assert.ok(!Object.hasOwn(parameters, 'members'));
+    assert.ok(!Object.hasOwn(parameters, 'accessories'));
     assert.ok(!Object.hasOwn(parameters, 'sections'));
   }
   for (const key of Object.keys(oldSpecs)) {
@@ -230,7 +263,7 @@ test('旧顶层附件及独立规格和材质迁入 members，编辑和重置后
     assert.equal(getPresetParameters(preset, mixed)[key], newSpecs[key]);
   }
   check(oldSpecs);
-  assert.deepEqual(drawing.active.members.purlinConnector, {
+  assert.deepEqual(drawing.active.accessories.purlinConnector, {
     section: oldSpecs.purlinConnector, material: 'S450GD',
   });
   drawing.select('2');
@@ -346,44 +379,64 @@ test('斜撑连接件实际孔形：单面和分装为 14×26，双面为 14×25
 
 test('构件材质与截面独立，复制、切换和恢复排布均保留正确牌号', () => {
   const preset = structuredClone(PRESETS.A);
-  const second = preset.layouts[1].members;
-  second.beam.material = 'S350GD';
-  second.purlinClip.material = '';
-  second.purlinConnector.material = 'Q355B';
+  const second = preset.layouts[1];
+  second.members.beam.material = 'S350GD';
+  second.accessories.purlinClip.material = '';
+  second.accessories.purlinConnector.material = 'Q355B';
   const drawing = new DrawingLayouts(preset);
   const first = drawing.active;
   assert.deepEqual(first.members, preset.layouts[0].members);
+  assert.deepEqual(first.accessories, preset.layouts[0].accessories);
   assert.equal(drawing.setMaterialGrade('postF', '  S390GD+ZM  '), 'S390GD+ZM');
   assert.equal(drawing.setMaterialGrade('postR', '  '), '');
   assert.equal(drawing.setMaterialGrade('unknown', 'grade'), undefined);
   assert.ok(!Object.hasOwn(first.members, 'unknown'));
+  assert.ok(!Object.hasOwn(first.accessories, 'unknown'));
   assert.equal(first.members.postF.section, preset.layouts[0].members.postF.section);
-  assert.ok(!Object.hasOwn(drawing.getModelParameters(), 'members'));
-  assert.ok(!Object.hasOwn(getPresetParameters(preset, first), 'members'));
-  drawing.captureParameters({ members: { postF: { section: 'C140*60*20*3.0', material: 'S450GD' } } });
+  for (const parameters of [drawing.getModelParameters(), getPresetParameters(preset, first)]) {
+    assert.ok(!Object.hasOwn(parameters, 'members'));
+    assert.ok(!Object.hasOwn(parameters, 'accessories'));
+    assert.equal(parameters.purlinClip, first.accessories.purlinClip.section);
+    assert.equal(parameters.purlinConnector, first.accessories.purlinConnector.section);
+  }
+  drawing.captureParameters({
+    members: { postF: { section: 'C140*60*20*3.0', material: 'S450GD' } },
+    accessories: { purlinClip: { section: 'L90*56*5.0*50', material: 'S450GD' } },
+  });
   assert.equal(first.members.postF.material, 'S390GD+ZM');
+  assert.deepEqual(first.accessories, preset.layouts[0].accessories);
   drawing.setSection('postF', 'C140*60*20*3.0');
   assert.deepEqual(first.members.postF, { section: 'C140*60*20*3.0', material: 'S390GD+ZM' });
 
   drawing.add();
   assert.deepEqual(drawing.active.members, first.members);
   assert.notEqual(drawing.active.members.postF, first.members.postF);
+  assert.deepEqual(drawing.active.accessories, first.accessories);
+  assert.notEqual(drawing.active.accessories.purlinClip, first.accessories.purlinClip);
   drawing.setMaterialGrade('postF', 'S550GD');
+  drawing.setMaterialGrade('purlinClip', 'Q355B');
+  drawing.captureParameters({ purlinClip: 'L90*56*5.0*50' });
+  assert.deepEqual(drawing.active.accessories.purlinClip, { section: 'L90*56*5.0*50', material: 'Q355B' });
   assert.equal(first.members.postF.material, 'S390GD+ZM');
+  assert.deepEqual(first.accessories, preset.layouts[0].accessories);
   drawing.select('2');
-  assert.deepEqual(drawing.active.members, second);
+  assert.deepEqual(drawing.active.members, second.members);
+  assert.deepEqual(drawing.active.accessories, second.accessories);
   drawing.setMaterialGrade('purlinConnector', 'S450GD');
   drawing.setMaterialGrade('purlinClip', 'Q235B');
   drawing.reset();
   assert.deepEqual(drawing.active.members, preset.layouts[0].members);
+  assert.deepEqual(drawing.active.accessories, preset.layouts[0].accessories);
   drawing.select('2');
-  assert.deepEqual(drawing.active.members, second);
-  assert.equal(drawing.active.members.purlinClip.material, '');
+  assert.deepEqual(drawing.active.members, second.members);
+  assert.deepEqual(drawing.active.accessories, second.accessories);
+  assert.equal(drawing.active.accessories.purlinClip.material, '');
   drawing.select('1');
   for (const key of accessoryKeys) assert.equal(drawing.setMaterialGrade(key, ''), '');
   drawing.reset();
-  for (const key of accessoryKeys) assert.equal(drawing.active.members[key].material, 'Q235B');
+  for (const key of accessoryKeys) assert.equal(drawing.active.accessories[key].material, 'Q235B');
   assert.deepEqual(preset.layouts[0].members, PRESETS.A.layouts[0].members);
+  assert.deepEqual(preset.layouts[0].accessories, PRESETS.A.layouts[0].accessories);
 });
 
 test('旧前后斜撑连接件规格迁入共用规格，几何计算仍使用实际截面', () => {
@@ -393,9 +446,10 @@ test('旧前后斜撑连接件规格迁入共用规格，几何计算仍使用�
   delete sections.braceConnector;
   Object.assign(sections, { braceConnectorF: 'auto', braceConnectorR: 'auto' });
   const drawing = new DrawingLayouts(preset);
-  assert.equal(drawing.active.members.braceConnector.section, singlePlate);
+  assert.equal(drawing.active.accessories.braceConnector.section, singlePlate);
   for (const key of ['braceConnectorF', 'braceConnectorR']) {
     assert.ok(!Object.hasOwn(drawing.active.members, key));
+    assert.ok(!Object.hasOwn(drawing.active.accessories, key));
     assert.ok(!Object.hasOwn(drawing.getModelParameters(), key));
   }
   assert.deepEqual(resolveMemberSections(PRESETS.A.layouts[0].members), resolveMemberSections(drawing.active.members));
@@ -516,7 +570,7 @@ test('重置恢复被删除的模板排布、原始顺序和套数，并选中�
   const drawing = new DrawingLayouts(preset);
   for (const [index, layout] of drawing.layouts.entries()) {
     assert.equal(layout.members.beam.section, layouts[index].sections.beam);
-    assert.equal(layout.members.braceConnector.section, singlePlate);
+    assert.equal(layout.accessories.braceConnector.section, singlePlate);
     assert.equal(layout.quantity, layouts[index].quantity);
   }
   const emptyAccessories = { purlinClip: '', purlinConnector: '' };

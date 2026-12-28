@@ -135,7 +135,7 @@ test('带外斜撑时按前后较宽的钢桩选板，140 mm 起每柱用两块�
       assert.equal(!!solution.postSplices, hasSplice);
       if (hasSplice) assert.equal(solution.postSplices.rear.pileSection.d, expectedPileWidth);
       const twoPlates = hasSplice && expectedPileWidth >= 140;
-      assert.equal(drawing.active.members.braceConnector.section,
+      assert.equal(drawing.active.accessories.braceConnector.section,
         (twoPlates ? braceConnectorPlates.single : braceConnectorPlates.double).name);
       for (const joint of layout.joints) {
         assert.equal(joint.plateCount, twoPlates ? 2 : 1);

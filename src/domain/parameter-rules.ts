@@ -42,7 +42,7 @@ function splitConnectorForLayout(parameters: ModelParameters, members: LayoutPre
 export function updateBraceConnector(layout: LayoutPreset, sharedParameters: SharedParameters) {
   const parameters = { ...sharedParameters, ...getLayoutParameters(layout) };
   const split = splitConnectorForLayout(parameters, layout.members);
-  layout.members.braceConnector.section = getBraceConnectorPlate(parameters.outer, split).name;
+  layout.accessories.braceConnector.section = getBraceConnectorPlate(parameters.outer, split).name;
 }
 
 export function reconcileLayout(layout: LayoutPreset, sharedParameters: SharedParameters, purlinLengthChanged: boolean) {

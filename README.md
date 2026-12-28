@@ -86,9 +86,18 @@ ES Modules 需要通过 HTTP 加载，直接双击 `index.html` 使用 `file://`
 
 各图纸的默认排布在 `src/config/presets.ts` 的 `PRESETS.A.layouts` 和 `PRESETS.B.layouts` 中维护。每项直接填写套数（`quantity`）、列数（`cols`）、跨距（`pitchEnd`、`pitch`）和拉杆布置等参数。数组顺序决定初始标签编号。
 
-每种排布通过 `members` 保存构件。每个构件的 `section` 是截面规格，`material` 是可独立修改的材质牌号。檩托使用 `members.purlinClip`，檩条连接件使用 `members.purlinConnector`。前后柱共用 `members.braceConnector`，其中 `section` 自动匹配单块连接板规格（宽*高*厚，mm），`material` 可在「构件规格」中选择或输入。
+每种排布把构件分为两个平级对象。每项都保存规格 `section` 和可独立修改的材质牌号 `material`。下料长度和构件用量由排布计算。
 
-前桩和后桩分别使用 `members.pileF` 和 `members.pileR`，截面和材质随排布保存。启用桩柱分段时，桩默认选用截面库中腹板比对应立柱大一档的规格。库中没有更大腹板时，桩沿用立柱截面。桩材质默认跟随对应立柱，手动修改过的桩截面或材质按排布保留。数据库中每种桩各占一条 `FT_Member` 记录，由 `layoutId` 和 `memberKey` 唯一标识，关闭分段后仍保留这两条记录。
+| 排布字段 | 构件 | 用量计算 |
+| --- | --- | --- |
+| `members`（大件） | 前后立柱、前后桩、斜梁、檩条、前后内外斜撑、立柱拉杆、斜梁拉杆、檩条拉杆 | 按实际下料长度统计数量 |
+| `accessories`（小件） | 檩托 `purlinClip`、檩条连接件 `purlinConnector`、斜撑连接件 `braceConnector` | 按规格计件 |
+
+前后柱共用 `accessories.braceConnector`。系统自动匹配单块连接板规格（宽 × 高 × 厚，mm），材质可在「构件规格」中单独选择。
+
+前桩和后桩分别使用 `members.pileF` 和 `members.pileR`，截面和材质随排布保存。启用桩柱分段时，桩默认选用截面库中腹板比对应立柱大一档的规格。库中没有更大腹板时，桩沿用立柱截面。桩材质默认跟随对应立柱，手动修改过的桩截面或材质按排布保留。关闭分段后仍保留两种桩的配置。
+
+SQL Server 使用同一张 `FT_Member` 表保存两组构件，主键为 `(layoutId, memberKey)`。写入时将组名 `members` 或 `accessories` 存入 `category`，读取时按 `layout[category][memberKey] = { section, material }` 还原。新库使用[建表脚本](docs/preset-schema.sql)。旧库可在 SSMS 或 sqlcmd 中执行[分类迁移脚本](docs/migrate-member-category.sql)，按构件键回填分类。
 
 新增排布会复制当前排布的几何参数和构件规格，套数从 1 开始。鼠标悬浮在排布标签上时，点击「×」即可删除该排布。触屏上先选中标签即可看到「×」。每张图纸至少保留一个排布，删除后按标签顺序从「排布1」重新编号。
 
