@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { setFlatFrameDisplay } from '../model/geometry/frame-projection.ts';
 import { createClippingCaps } from '../model/geometry/clipping-caps.ts';
 import { createTieJointFocus } from './tie-joint-focus.ts';
+import { createJointBoltThreads } from './joint-bolt-threads.ts';
 import { jointClipBounds, jointClippingPlanes } from './joint-clipping.ts';
 import { projectedFrame, screenAxes, jointPose, type CameraPose } from './camera-framing.ts';
 import { isTieJoint, type JointSpec, type ViewName } from '../model/joint-view-types.ts';
@@ -96,8 +97,12 @@ export function createView(context: RuntimeContext, scene: SceneController, mate
       return;
     }
 
-    const planes = jointClippingPlanes(spec.clip);
+    const planes = jointClippingPlanes(spec.clip), bounds = jointClipBounds(spec.clip);
     renderer.clippingPlanes = planes;
+    if (display.bolts) {
+      const threads = groups.boltThreads ??= createJointBoltThreads(groups.model, track);
+      threads.apply(bounds);
+    }
     const focus = groups.tieFocus ??= createTieJointFocus(groups, {
       track,
       supportMaterials: { postTie: [M.post, M.pile, M.buried], beamTie: [M.beam], purlinTie: [M.purlin] },
@@ -108,7 +113,7 @@ export function createView(context: RuntimeContext, scene: SceneController, mate
     let caps = cache.get(key);
     if (!caps) {
       caps = createClippingCaps(groups.model, planes, {
-        track, bounds: jointClipBounds(spec.clip),
+        track, bounds,
         materialFor: (material, mesh) => mesh.parent === groups.modules ? M.moduleCap : focus.materialFor(material, mesh),
       });
       caps.name = 'joint-caps-' + key;
@@ -130,7 +135,8 @@ export function createView(context: RuntimeContext, scene: SceneController, mate
     root.matrix.copy(view === 'normal' ? ewMatrix(layout.ew).invert() : new THREE.Matrix4());
     root.matrixWorldNeedsUpdate = true;
 
-    // 先还原材质引用，再应用当前视图的配色和透明度，避免局部弱化影响其它视图。
+    // 先还原完整的螺栓实例，再切换侧视榀位或筛选下一个节点。
+    g.boltThreads?.restore();
     g.tieFocus?.restore();
     syncShadows(renderer, sun, root);
     applyDimensionVisibility(d, view);

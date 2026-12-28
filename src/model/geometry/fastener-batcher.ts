@@ -33,6 +33,11 @@ export interface RodEndSpec {
 
 export type FastenerAssemblySpec = BoltAssemblySpec | RodEndSpec;
 
+export interface BoltShankSpec extends Pick<BoltAssemblySpec, 'diameter' | 'length'> {
+  seat: number;
+  nutEnd: number;
+}
+
 export interface FastenerPose {
   /** 螺母侧夹持面或杆端平垫起点（m），局部 +Z 朝向螺母。 */
   position: THREE.Vector3;
@@ -100,7 +105,7 @@ export class FastenerBatcher {
     const { diameter } = spec;
     const bolt = spec.kind === 'bolt';
     const { flat: flatSize, spring: springSize } = nutWashers(spec);
-    const { springStart, nutStart, nutHeight, nutCount } = getNutStack(
+    const { springStart, nutStart, nutHeight, nutCount, end } = getNutStack(
       diameter, flatSize?.thickness ?? 0, springSize?.thickness ?? 0, spec.nutCount,
     );
     // 螺栓整套共用实例矩阵。圆钢端件单独保留安装起点，用于节点定位。
@@ -124,10 +129,10 @@ export class FastenerBatcher {
       return { name: 'nut', material: this.materials.nut, geometry, offset: bolt ? 0 : start };
     });
     if (spec.kind === 'rodEnd') return [...flat, ...spring, ...nuts];
-    return [...flat, ...nuts, ...this.createBoltParts(spec), ...spring];
+    return [...flat, ...nuts, ...this.createBoltParts(spec, end), ...spring];
   }
 
-  private createBoltParts(spec: BoltAssemblySpec) {
+  private createBoltParts(spec: BoltAssemblySpec, nutEnd: number) {
     const { stack, diameter, headWasher = 'none' } = spec;
     const b = BOLT_DIMENSIONS[diameter];
     const serrated = headWasher === 'serrated';
@@ -140,8 +145,11 @@ export class FastenerBatcher {
       ? new THREE.CylinderGeometry(socketDiameter * MM / 2, socketDiameter * MM / 2, (height - recessDepth) * MM, 24)
         .rotateX(Math.PI / 2).translate(0, 0, (seat - (height - recessDepth) / 2) * MM)
       : createHexHeadGeometry(diameter, seat);
+    const shank = this.track(createBoltShankGeometry(spec, seat));
+    // 节点视图按实际螺母外端面确定螺纹起点，整架仍只生成光杆。
+    shank.userData.boltShank = { diameter, length: spec.length, seat, nutEnd } satisfies BoltShankSpec;
     const parts: Part[] = [
-      { name: 'shank', material: this.materials.steel, geometry: this.track(createBoltShankGeometry(spec, seat)), offset: 0 },
+      { name: 'shank', material: this.materials.steel, geometry: shank, offset: 0 },
       { name: 'head', material: this.materials.steel, geometry: this.track(head), offset: 0 },
     ];
     if (headWasher !== 'none') {

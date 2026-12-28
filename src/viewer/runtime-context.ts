@@ -2,6 +2,7 @@ import type * as THREE from 'three';
 import { DEFAULTS } from '../config/presets.ts';
 import { DISPLAY_DEFAULTS } from '../config/parameter-schema.ts';
 import { getPresetParameters } from '../domain/model-parameters.ts';
+import type { createJointBoltThreads } from './joint-bolt-threads.ts';
 import type { createTieJointFocus } from './tie-joint-focus.ts';
 import type { createBracket } from '../model/bracket.ts';
 import type { PresetId } from '../domain/design-types.ts';
@@ -18,7 +19,12 @@ export interface RuntimeState {
   labelK: number;
   S: Solution | null;
   layout: Bracket['layout'] | null;
-  groups: (Bracket['groups'] & { ground: THREE.Mesh; tieFocus?: ReturnType<typeof createTieJointFocus>; jointCapCache?: Map<string, THREE.Group> }) | null;
+  groups: (Bracket['groups'] & {
+    ground: THREE.Mesh;
+    tieFocus?: ReturnType<typeof createTieJointFocus>;
+    boltThreads?: ReturnType<typeof createJointBoltThreads>;
+    jointCapCache?: Map<string, THREE.Group>;
+  }) | null;
   dims: DimensionGroups | null;
 }
 type Disposable = { dispose(): void };

@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Box3, BoxGeometry, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, Vector3 } from 'three';
-import { V } from '../src/model/geometry/core.ts';
+import { V, EZ, EY } from '../src/model/geometry/core.ts';
+import { BoltsPart } from '../src/model/parts/bolts.ts';
 import { createClippingCaps } from '../src/model/geometry/clipping-caps.ts';
 import { jointClipBounds, jointClipFromBounds, jointClippingPlanes } from '../src/viewer/joint-clipping.ts';
 import { jointPose, screenAxes } from '../src/viewer/camera-framing.ts';
@@ -52,7 +53,7 @@ test('正视和轴测自动取景包含正方体八个角，不修改原始节�
   assert.deepEqual(clip.center, V(-1600, 800, 15200));
 });
 
-test('切换节点视角复用封口，关闭组件时不保留组件切面，退出节点还原全景', t => {
+function jointFixture(t) {
   const context = createRuntimeContext();
   const { state, display } = context;
   const root = new Group(), renderer = { shadowMap: { enabled: display.shadows } };
@@ -64,9 +65,7 @@ test('切换节点视角复用封口，关闭组件时不保留组件切面，�
     'postTies', 'beamTies', 'purlinTies', 'postTieHardware', 'beamTieHardware', 'purlinTieHardware');
   state.dims = groups('root', 'key', 'side', 'ew', 'normal', 'topCuts', 'joint', 'deep');
   g.ground.userData.levelMatrix = new Matrix4();
-  const geometry = context.track(new BoxGeometry(1, .03, 1));
-  g.modules.add(new Mesh(geometry, materials.modMats));
-  g.model.add(g.modules);
+  g.model.add(g.modules, g.hw);
   root.add(g.model);
   t.after(() => { context.disposables.forEach(d => d.dispose()); materials.disposeMaterials(); });
   state.jointType = 'mod';
@@ -77,6 +76,13 @@ test('切换节点视角复用封口，关闭组件时不保留组件切面，�
     view.applyVisibility();
     return root.children.filter(o => o.visible && o.userData.clippingCaps);
   };
+  return { context, state, display, renderer, materials, g, show };
+}
+
+test('切换节点视角复用封口，关闭组件时不保留组件切面，退出节点还原全景', t => {
+  const { context, state, display, renderer, materials, g, show } = jointFixture(t);
+  const geometry = context.track(new BoxGeometry(1, .03, 1));
+  g.modules.add(new Mesh(geometry, materials.modMats));
   const [caps] = show('joint-elev');
   assert.equal(renderer.clippingPlanes.length, 6);
   assert.equal(caps.children.length, 4);
@@ -97,4 +103,45 @@ test('切换节点视角复用封口，关闭组件时不保留组件切面，�
   assert.equal(renderer.clippingPlanes.length, 0);
   assert.equal(g.ground.visible, true);
   for (const group of [g.modules, g.slope, g.purlinHardware]) assert.equal(group.visible, true);
+});
+
+test('只给节点范围内的螺栓加螺纹，切换节点、连接件开关和侧视后还原全部实例', t => {
+  const { context, state, display, materials, g, show } = jointFixture(t);
+  const bolts = new BoltsPart({ track: context.track, boltSteelMaterial: materials.M.boltSteel }).collector();
+  g.hw.position.set(0, .5, 0);
+  for (const x of [0, 1000, 2000]) bolts.add('foot', V(x, 0, 0), EZ, EY, 8.75);
+  bolts.flush(g.hw, g.hw);
+  const shank = g.hw.children.find(mesh => mesh.geometry.userData.boltShank);
+  const original = shank.geometry, matrices = shank.instanceMatrix.array.slice();
+  const level = matrices.slice();
+  level[13] = -.1;
+  shank.userData.frameDisplay = { sloped: matrices, level, flat: false };
+  state.jointType = 'foot';
+  state.layout.jointSpecs.foot = [2000, 0].map(x => ({ clip: { center: V(x, 500, 0), size: 150 } }));
+
+  show('joint-iso');
+  const threaded = shank.geometry;
+  assert.ok(threaded.index.count > original.index.count);
+  assert.equal(shank.count, 1);
+  assert.equal(shank.instanceMatrix.array[12], 2);
+  assert.ok(context.disposables.includes(threaded));
+  state.jointSel = 1;
+  show('joint-elev');
+  assert.equal(shank.geometry, threaded);
+  assert.equal(shank.count, 1);
+  assert.equal(shank.instanceMatrix.array[12], 0);
+  display.bolts = false;
+  show('joint-iso');
+  assert.equal(g.hw.visible, false);
+  assert.equal(shank.geometry, original);
+  display.bolts = true;
+  state.jointSel = 0;
+  show('joint-iso');
+  assert.equal(shank.geometry, threaded);
+  show('side');
+  assert.equal(shank.geometry, original);
+  assert.equal(shank.count, 3);
+  assert.deepEqual(shank.instanceMatrix.array, level);
+  show('3d');
+  assert.deepEqual(shank.instanceMatrix.array, matrices);
 });
