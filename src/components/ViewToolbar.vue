@@ -5,6 +5,7 @@ import { TinyOption } from '@opentiny/vue';
 import { computed } from 'vue';
 import { getClampSpec } from '../domain/specs/clamp-spec.ts';
 import FieldSelect from './FieldSelect.vue';
+import ViewIcon from './ViewIcon.vue';
 import type { DesignerSnapshot } from '../app/designer-snapshot.ts';
 import type { PresetId } from '../domain/design-types.ts';
 import type { RoofSide } from '../domain/roof-layout.ts';
@@ -118,9 +119,11 @@ function isoTitle() {
       </div>
       <small>{{ snapshot.report?.title ?? `固定倾角 · ${singlePost ? '单立柱' : '双立柱'} · 组件竖排 ${snapshot.parameters.rows} 块（单位 mm）` }}</small>
     </div>
-    <nav class="views" aria-label="视角">
+    <nav class="views main-views" aria-label="视角">
       <button v-for="[value, label, title] in views" :key="value" :data-view="value" :title="title" :disabled="!ready"
-        :class="{ on: snapshot.view === value }" @click="$emit('view', value)">{{ label }}</button>
+        :class="{ on: snapshot.view === value }" :aria-pressed="snapshot.view === value" @click="$emit('view', value)">
+        <view-icon :view="value" />{{ label }}
+      </button>
       <div v-if="snapshot.roof && (snapshot.view === 'normal' || snapshot.view.startsWith('joint'))"
         class="roof-sides" role="group" aria-label="查看坡面">
         <button v-for="[side, label] in roofSides" :key="side" :data-roof-side="side" :disabled="!ready"
@@ -151,15 +154,27 @@ function isoTitle() {
       </template>
       <span class="sep"></span>
       <button data-view="joint-iso" :disabled="!ready" :class="{ on: snapshot.view === 'joint-iso' }"
-        :title="isoTitle()" @click="$emit('view', 'joint-iso')">轴测</button>
+        :aria-pressed="snapshot.view === 'joint-iso'" :title="isoTitle()" @click="$emit('view', 'joint-iso')">
+        <view-icon view="joint-iso" />轴测
+      </button>
       <button data-view="joint-elev" :disabled="!ready" :class="{ on: snapshot.view === 'joint-elev' }"
-        :title="elevTitle()" @click="$emit('view', 'joint-elev')">正视</button>
+        :aria-pressed="snapshot.view === 'joint-elev'" :title="elevTitle()" @click="$emit('view', 'joint-elev')">
+        <view-icon view="joint-elev" />正视
+      </button>
     </nav>
   </header>
 </template>
 
 <style scoped>
+button[data-view] { display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; }
+.vgroup button[data-view] { gap: 4px; }
+.vgroup .view-icon { width: 16px; height: 16px; }
 .roof-sides { display: flex; gap: 4px; margin-left: 4px; border-left: 1px solid var(--line); padding-left: 10px; }
 .vgroup.compact { column-gap: 3px; }
 .vgroup.compact button { padding-inline: 5px; }
+@media (max-width: 500px) {
+  .main-views { column-gap: 3px; }
+  .main-views button[data-view] { flex: 1 0 auto; gap: 3px; padding-inline: 2px; font-size: 12px; min-height: 32px; }
+  .main-views .view-icon { width: 16px; height: 16px; }
+}
 </style>
