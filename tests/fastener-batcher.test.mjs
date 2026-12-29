@@ -30,7 +30,7 @@ test('相同夹持厚度的 M12 可以合批，拼接与檩条拉杆用量和安
   second.add('postTie', V(0, 50, 0), EZ, EY, 5);
   second.add('postTie', V(0, 100, 0), EZ, EY, 6);
   assert.deepEqual(first.flush(frame, slope, ties), {
-    m16: 0, m12: 4, anchors: 0, spliceBolts: 1, purlinTieBolts: 1, m8: 0, m8c: 0,
+    m16: 0, m12: 4, spliceBolts: 1, purlinTieBolts: 1, m8: 0, m8c: 0,
   });
   assert.equal(frame.children.length, 6);
   assert.equal(slope.children.length, 6);
@@ -52,6 +52,16 @@ test('相同夹持厚度的 M12 可以合批，拼接与檩条拉杆用量和安
   for (const mesh of [...frame.children, ...slope.children, ...ties.children, ...separate.children]) {
     assert.ok(resources.has(mesh) && resources.has(mesh.geometry));
   }
+});
+
+test('水泥台锚栓套件仅生成模型，不增加 M12 或其他紧固件用量', t => {
+  const { material, track } = fixture(t);
+  const bolts = new BoltsPart({ boltSteelMaterial: material, track }).collector();
+  const frame = new Group();
+  const before = { ...bolts.flush(frame, frame) };
+  bolts.addAnchor(V(0, 0, 0), 8);
+  assert.deepEqual(bolts.flush(frame, frame), before);
+  assert.equal(frame.children.length, 4, '模型保留锚栓、平垫、弹垫和螺母');
 });
 
 test('圆钢端件按轴向依次放置平垫、弹垫和双螺母，支持单件或批量放置', t => {

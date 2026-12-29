@@ -321,16 +321,22 @@ test('图纸四按 Deal 双立柱示例生成 10 榀、20 座水泥台，台高�
   checkDualPedestals(thicker, 300, 12);
 });
 
+function findPedestalAnchors(groups, thickness) {
+  return groups.hw.children.find(mesh => {
+    const shank = mesh.geometry?.userData.boltShank;
+    return shank?.diameter === 12 && shank.length === thickness + 40;
+  });
+}
+
 function checkDualPedestals({ model, layout, groups }, width, thickness) {
   model.updateMatrixWorld(true);
   const posts = 2 * layout.frames;
   assert.equal(groups.buried.children.length, posts);
-  assert.equal(layout.counts.anchors, 4 * posts);
   const plates = groups.hw.children.filter(m => m.name === '柱脚底板');
   const ribs = groups.hw.children.filter(m => m.name === '柱脚加劲肋');
   assert.equal(plates.length, posts);
   assert.equal(ribs.length, 3 * posts);
-  const anchors = groups.hw.children.find(m => m.geometry?.userData.boltShank?.length === thickness + 40);
+  const anchors = findPedestalAnchors(groups, thickness);
   assert.equal(anchors.geometry.userData.boltShank.seat, -thickness);
   assert.equal(anchors.count, posts * 4);
   for (const [i, block] of groups.buried.children.entries()) {
@@ -371,7 +377,7 @@ test('单柱水泥台桩默认使用大底板，与双柱共用加强筋，C180 
   const base = layout.joints[0].pedestal;
   assert.equal(solution.botF, 12);
   assert.equal(groups.buried.children.length, layout.frames);
-  assert.equal(layout.counts.anchors, 4 * layout.frames);
+  assert.equal(findPedestalAnchors(groups, base.plateThickness)?.count, 4 * layout.frames);
   assert.equal(base.plateSpec, '300*200*12.0');
   assert.equal(base.wingSpec, '80*50*4.75');
   assert.equal(base.height, 400);
@@ -379,7 +385,7 @@ test('单柱水泥台桩默认使用大底板，与双柱共用加强筋，C180 
 
   const narrow = build({ pileFoundationType: 'c', pedestalPlate: '200*200*8.0' });
   close(narrow.solution.lenF, solution.lenF + 4);
-  assert.equal(narrow.layout.counts.anchors, 0);
+  assert.equal(findPedestalAnchors(narrow.groups, 8), undefined);
   assert.ok(narrow.layout.warn.some(message => message.includes('加强筋')));
   assert.ok(narrow.layout.warn.some(message => message.includes('锚栓孔')));
 

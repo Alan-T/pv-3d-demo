@@ -1,7 +1,7 @@
 import type { ModelParameters, Section, RoundBarSection, PresetId } from './design-types.ts';
 import { SURFACE_FINISH_OPTIONS } from '../config/catalogs.ts';
 import { PRESET_BENCHMARKS, type PresetBenchmark } from '../config/presets.ts';
-import { FIX, PURLIN_CUT_RULES, TIE_RULES } from '../config/engineering-rules.ts';
+import { PURLIN_CUT_RULES, TIE_RULES } from '../config/engineering-rules.ts';
 import type { FrameJoints } from './frame-joints.ts';
 import { fastenerLabel, JOINT_FASTENER_RULES } from './specs/fastener-spec.ts';
 import type { EWLayout, Solution } from './solve.ts';
@@ -25,7 +25,6 @@ type ReportLayout = EWLayout & {
     clip: number;
     m16: number;
     m12: number;
-    anchors: number;
     m8: number;
     m8c: number;
     postTieBolts: number;
@@ -198,7 +197,7 @@ function frameMemberRows(slopes: ReportSlope[]): ReportRow[] {
   return rows;
 }
 
-function pedestalRows(slopes: ReportSlope[], anchors: number): ReportRow[] {
+function pedestalRows(slopes: ReportSlope[]): ReportRow[] {
   const base = slopes[0].layout.joints[0].pedestal;
   if (!base) return [];
   const sizes = new Map<string, number>();
@@ -215,7 +214,6 @@ function pedestalRows(slopes: ReportSlope[], anchors: number): ReportRow[] {
     ['水泥台桩', [...sizes].map(([size, count]) => `${size} × ${count} 座`).join('；')],
     ['柱脚底板', `${base.plateSpec} × ${total} 块`],
     ['柱脚加强筋', `${base.wingSpec} × ${total * 3} 块`],
-    [`M${FIX.pedestal.anchor.diameter} 柱脚锚栓`, `${anchors} 套（含平垫、弹垫和螺母）`],
   ];
 }
 
@@ -234,7 +232,7 @@ function hardwareRows(parameters: ModelParameters, slopes: ReportSlope[], rodDia
     }
   }
   const rows: ReportRow[] = [
-    ...pedestalRows(slopes, counts.anchors),
+    ...pedestalRows(slopes),
     ['斜撑连接板', `${plateCount} 块 · ${joints[0].specLabel}`],
     ['檩托', `${counts.clip} 个（${layout.purlinClip.name}）`],
     [`${fastenerLabel('top')} 立柱连接螺栓`, `${counts.m16} 套`],
