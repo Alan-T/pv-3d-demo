@@ -44,6 +44,46 @@ function beamBounds(
   return bounds;
 }
 
+/** 柱脚按底板取景，只截取台顶附近的混凝土，台高变化不缩小连接细节。 */
+function buildPedestalPlanarJointSpec(sideIndex: number, { solution, layout, postWebZ }: JointBuildHelpers): PlanarDetail | null {
+  const { pedestal: base, postSection: post, top: { x } } = layout.joints[sideIndex];
+  if (!base) return null;
+
+  const side = !solution.singlePost && sideIndex === 0 ? -1 : 1;
+  const z = postWebZ + base.centerZ;
+  const halfW = base.plateWidth / 2, halfD = base.plateDepth / 2;
+  const plateTop = base.topY + base.plateThickness;
+  const { diameter, projection } = FIX.pedestal.anchor;
+  const wingX = x + side * (post.d / 2 + base.ribTopWidth * 0.75);
+  const extentX = Math.max(halfW, post.d / 2 + base.ribBottomWidth);
+  const extentZ = Math.max(halfD, post.f / 2 + base.ribBottomWidth);
+  const postY = plateTop + Math.max(base.ribHeight, projection) + 32;
+  const leaders: PlanarDetail['leaders'] = [
+    [x + side * post.d / 4, postY, postY + 60, `立柱 ${post.name}`, postWebZ],
+    [wingX, plateTop + base.ribHeight * 0.7, postY + 5, `加强筋 ${base.wingSpec} ×3`, z + base.ribThickness / 2],
+  ];
+  // 取靠近相机一角的真实孔位。截面超限未生成锚栓时不绘制锚栓引线。
+  const hole = base.plateHoles.find(h => side * h.x > 0 && h.y > 0);
+  if (hole) {
+    leaders.push([x + hole.x, plateTop + projection * 0.75, postY - 50,
+      `M${diameter} 锚栓 ×${base.plateHoles.length}`, z + hole.y]);
+  }
+  leaders.push(
+    [x + side * halfW, base.topY + base.plateThickness / 2, base.topY + 5, `底板 ${base.plateSpec}`, z + halfD * 0.65],
+    [x + side * (halfW + 15), base.topY, base.topY - 55, `水泥台高度 ${base.height} mm`, z + Math.min(halfD, base.depth / 2) * 0.9],
+  );
+  return {
+    // 轴测时按正方体的宽边外移文字，避免宽底板的标注压住台座。
+    labelSide: side, anchorX: x + side * (extentX + 115), zl: z - Math.max(extentX, extentZ),
+    leaders,
+    lines: [[x, base.topY - 35, x, postY + 15, postWebZ]],
+    bounds: new Box3(
+      V(x - extentX - 15, base.topY - base.ribHeight - 20, z - extentZ),
+      V(x + extentX + 15, postY, z + extentZ),
+    ),
+  };
+}
+
 function buildFootPlanarJointSpec(sideIndex: number, helpers: JointBuildHelpers): PlanarDetail {
   const { layout, postWebZ } = helpers;
   const joint = layout.joints[sideIndex];
@@ -336,6 +376,7 @@ export function buildJointSpecs(parameters: ModelParameters, solution: Solution,
   };
 
   const specs: JointSpecs = {
+    pedestal: [],
     foot: [],
     top: [],
     btop: [],
@@ -352,9 +393,12 @@ export function buildJointSpecs(parameters: ModelParameters, solution: Solution,
   for (const sideIndex of [0, 1]) {
     if (solution.singlePost && sideIndex === 1) {
       // 从其它节点切换过来时可能保留后侧选择，柱顶、柱脚都指向同一根柱。
+      if (specs.pedestal.length) specs.pedestal.push(specs.pedestal[0]);
       specs.foot.push(specs.foot[0]);
       specs.top.push(specs.top[0]);
     } else {
+      const pedestal = buildPedestalPlanarJointSpec(sideIndex, helpers);
+      if (pedestal) specs.pedestal.push(planarSpec(pedestal, frame, labelPlaneZ));
       specs.foot.push(planarSpec(buildFootPlanarJointSpec(sideIndex, helpers), frame, labelPlaneZ));
       specs.top.push(planarSpec(buildTopPlanarJointSpec(sideIndex, helpers), frame, labelPlaneZ));
     }

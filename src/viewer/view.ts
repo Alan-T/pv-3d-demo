@@ -135,10 +135,12 @@ export function createView(context: RuntimeContext, scene: SceneController, mate
 
     const inJoint = view.startsWith('joint');
     const mod = ['mod', 'side', 'splice'].includes(state.jointType);
-    const frameJoint = inJoint && ['foot', 'top', 'btop'].includes(state.jointType);
+    const pedestalJoint = inJoint && state.jointType === 'pedestal';
+    const frameJoint = pedestalJoint || (inJoint && ['foot', 'top', 'btop'].includes(state.jointType));
     const sideView = view === 'side';
 
-    g.buried.visible = display.buried;
+    // 整架隐藏埋地段时，柱脚详图仍保留水泥台，不改变用户的显示设置。
+    g.buried.visible = pedestalJoint || display.buried;
     // 查看钢架节点时，隐藏裁切盒边缘与该连接无关的檩条、檩托和组件。
     g.slope.visible = g.purlinHardware.visible = !frameJoint;
     g.modules.visible = display.modules && (!inJoint || mod || state.jointType === 'clip');
@@ -235,6 +237,7 @@ export function createView(context: RuntimeContext, scene: SceneController, mate
       return front ? new V3(0, ew.sa, ew.ca) : new V3(-0.85, 0.65, 0.65).normalize();
     }
     if (front) return new V3(0, 0, 1);
+    if (state.jointType === 'pedestal') return new V3(0.75 * spec.labelSide, 0.68, 1).normalize();
     if (state.jointType === 'mod' || state.jointType === 'side') return new V3(-0.7, 1, 1).normalize();
     // 常规轴测偏向标注侧，檩托从下坡侧看。
     const sx = state.jointType === 'clip' ? -1 : spec.labelSide;

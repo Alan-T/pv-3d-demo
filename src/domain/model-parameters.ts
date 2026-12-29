@@ -1,14 +1,15 @@
 import { getMaxPurlinLength } from './purlin-cut.ts';
+import { getPedestalSpec, initializePedestal } from './concrete-pedestal.ts';
 import { roofSpacing } from './roof-layout.ts';
 import { getSectionSpec } from './specs/section-spec.ts';
 import type {
-  AccessoryKey, DrawingPreset, LayoutMember, LayoutSettings, MaterialKey, ModelParameters, ProjectInfo, PurlinAccessory, SharedParameters, TieTypeKey,
+  AccessoryKey, DrawingPreset, LayoutMember, LayoutSettings, MaterialKey, ModelParameters, ProjectInfo, SelectableAccessory, SharedParameters, TieTypeKey,
 } from './design-types.ts';
 
 // 旧图纸可能把小件放在 members 中，或使用独立的规格、材质表及顶层的檩条附件规格。
 type OptionalLayoutKeys = 'beamTies' | 'beamTieSpans' | 'braceTies' | 'braceTieSpans';
 type StoredLayoutSettings = Omit<LayoutSettings, OptionalLayoutKeys> & Partial<Pick<LayoutSettings, OptionalLayoutKeys>>;
-export type StoredLayout = StoredLayoutSettings & Partial<Record<PurlinAccessory, string>> & {
+export type StoredLayout = StoredLayoutSettings & Partial<Record<SelectableAccessory, string>> & {
   quantity: number;
   members?: Partial<Record<MaterialKey, Partial<LayoutMember>>>;
   accessories?: Partial<Record<AccessoryKey, Partial<LayoutMember>>>;
@@ -18,7 +19,7 @@ export type StoredLayout = StoredLayoutSettings & Partial<Record<PurlinAccessory
   braceOutF?: number;
   braceOutR?: number;
 };
-type OptionalDrawingKeys = 'pilePostSegmented' | 'roofType' | 'innerPostSpacing' | TieTypeKey;
+type OptionalDrawingKeys = 'pilePostSegmented' | 'pedestalHeight' | 'roofType' | 'innerPostSpacing' | TieTypeKey;
 export type StoredDrawingPreset<T extends StoredLayout = StoredLayout> =
   Omit<DrawingPreset, 'layouts' | OptionalDrawingKeys> & Partial<Pick<DrawingPreset, OptionalDrawingKeys>> & { layouts: T[] };
 
@@ -52,7 +53,7 @@ export function splitDrawingPreset<T extends StoredLayout>(preset: StoredDrawing
   const {
     number, version, name, customer, productType, tradeTerm, country, longitude, latitude,
     designStandard, designMethod, terrainCategory, buildingCategory, windSpeed, snowPressure,
-    elevation, airDensity, designLife, corrosivityCategory, layouts, pilePostSegmented = false, roofType = 0, innerPostSpacing = 0,
+    elevation, airDensity, designLife, corrosivityCategory, layouts, pilePostSegmented = false, pedestalHeight = 0, roofType = 0, innerPostSpacing = 0,
     braceTieEnabled = ties.braceTieEnabled, postTieEnabled = ties.postTieEnabled, beamTieEnabled = ties.beamTieEnabled, ...sharedParameters
   } = preset;
   if (productType === 111) clearOuterBraceParameters(sharedParameters);
@@ -62,10 +63,11 @@ export function splitDrawingPreset<T extends StoredLayout>(preset: StoredDrawing
     elevation, airDensity, designLife, corrosivityCategory,
   };
   const parameters: SharedParameters = {
-    ...sharedParameters, singlePost: productType === 111, pilePostSegmented, roofType, innerPostSpacing,
+    ...sharedParameters, singlePost: productType === 111, pilePostSegmented, pedestalHeight, roofType, innerPostSpacing,
     braceTieEnabled, postTieEnabled, beamTieEnabled,
     maxPurlin: getMaxPurlinLength(tradeTerm, sharedParameters.otherFinish),
   };
+  initializePedestal(parameters);
   initializeRoofSpacing(parameters, layouts);
   return { projectInfo, sharedParameters: parameters, layouts };
 }
@@ -75,20 +77,21 @@ export function withLayoutDefaults<T extends StoredLayoutSettings>(settings: T) 
     braceTies: settings.braceTies ?? 'ends', braceTieSpans: settings.braceTieSpans ?? [] };
 }
 
-export function getLayoutParameters(layout: StoredLayout & { id?: string; label?: string }) {
+export function getLayoutParameters(layout: StoredLayout & { id?: string; label?: string }, singlePost = false) {
   // 外斜撑由双柱图纸统一配置，旧排布中的同名字段不能覆盖图纸或带进单柱。
   const { id, label, quantity, members, accessories, sections, materials, outer, braceOutF, braceOutR, ...parameters } = layout;
-  const accessorySection = (key: PurlinAccessory) =>
+  const accessorySection = (key: SelectableAccessory) =>
     accessories?.[key]?.section ?? members?.[key]?.section ?? sections?.[key] ?? parameters[key] ?? '';
   return {
     ...withLayoutDefaults(parameters),
     purlinClip: accessorySection('purlinClip'),
     purlinConnector: accessorySection('purlinConnector'),
+    pedestalPlate: getPedestalSpec(singlePost, accessorySection('pedestalPlate')).plateSpec,
   };
 }
 
 // 三维模型使用图纸共用参数和当前排布参数的独立副本。
 export function getPresetParameters(preset: StoredDrawingPreset, layout = preset.layouts[0]): ModelParameters {
   const { sharedParameters } = splitDrawingPreset(preset);
-  return structuredClone({ ...sharedParameters, ...getLayoutParameters(layout) });
+  return structuredClone({ ...sharedParameters, ...getLayoutParameters(layout, sharedParameters.singlePost) });
 }

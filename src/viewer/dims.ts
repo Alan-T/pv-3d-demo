@@ -68,7 +68,8 @@ function addRoofDimensions(
       side.dim(at(x, splice.postBottom), at(x, top), offset, Math.round(splice.postLength), 'out');
       deep.dim(at(x, bottom), at(x, splice.pileTop), offset, postCutLength(splice.pileLength, reference), 'out');
     } else {
-      deep.dim(at(x, bottom), at(x, top), offset, postCutLength(top - bottom, reference), 'out');
+      const columnDims = right.pedestal ? side : deep;
+      columnDims.dim(at(x, bottom), at(x, top), offset, postCutLength(top - bottom, reference), 'out');
     }
   }
 }
@@ -118,16 +119,21 @@ function addFrameDimensions(
     addRoofDimensions(parameters, solution, right, sets, framePoint);
   } else if (!singlePost && parameters.slopeNS) {
     const up = parameters.slopeNS > 0;
-    groundLine.seg(framePoint(gx0, solution.gy(gx0)), framePoint(gx1, solution.gy(gx1)));
+    const slopeY = (x: number) => solution.inputSlope * (x - solution.xf);
+    const rearLevel = slopeY(solution.xr);
+    groundLine.seg(framePoint(gx0, slopeY(gx0)), framePoint(gx1, slopeY(gx1)));
     editable(
-      groundLine.label(`${up ? '南向坡' : '北向坡'} ${Math.abs(parameters.slopeNS)}%`, framePoint(gx1 + 380, solution.gy(gx1) + (up ? 40 : -40)), 'in', 13),
+      groundLine.label(`${up ? '南向坡' : '北向坡'} ${Math.abs(parameters.slopeNS)}%`, framePoint(gx1 + 380, slopeY(gx1) + (up ? 40 : -40)), 'in', 13),
       'slopeNS',
     );
-    side.dim(framePoint(solution.xr, 0), framePoint(solution.xr, solution.gR), offsetXY(620, 0), round(Math.abs(solution.gR)), 'out');
+    // 正反坡的高差相同，水泥台旁只标实际台顶的高差，避免小坡度下两个数字重叠。
+    const heightDiff = solution.pedestal ? solution.gR : rearLevel;
+    if (heightDiff) side.dim(framePoint(solution.xr, 0), framePoint(solution.xr, heightDiff), offsetXY(620, 0), round(Math.abs(heightDiff)), 'out');
     if (!parameters.alongSlope) {
-      ref.seg(framePoint(gx0, -solution.gy(gx0)), framePoint(gx1, -solution.gy(gx1)), true);
-      ref.label(`反向参考 · ${up ? '北向坡' : '南向坡'} ${Math.abs(parameters.slopeNS)}%`, framePoint(solution.xr, -solution.gR + (up ? -120 : 120)), 'ref', 13);
-      side.dim(framePoint(solution.xr, 0), framePoint(solution.xr, -solution.gR), offsetXY(620, 0), round(Math.abs(solution.gR)), 'out');
+      ref.seg(framePoint(gx0, -slopeY(gx0)), framePoint(gx1, -slopeY(gx1)), true);
+      const labelX = solution.pedestal ? gx1 + 380 : solution.xr;
+      ref.label(`反向参考 · ${up ? '北向坡' : '南向坡'} ${Math.abs(parameters.slopeNS)}%`, framePoint(labelX, -slopeY(labelX) + (up ? -120 : 120)), 'ref', 13);
+      if (!solution.pedestal) side.dim(framePoint(solution.xr, 0), framePoint(solution.xr, -rearLevel), offsetXY(620, 0), round(Math.abs(rearLevel)), 'out');
     }
   }
 
@@ -176,9 +182,18 @@ function addFrameDimensions(
     side.dim(framePoint(start.x, start.y), framePoint(end.x, end.y), offset, round(braceLength), 'out');
   }
 
-  // 地下部分
-  editable(deep.dim(framePoint(solution.xf, solution.botF), framePoint(solution.xf, 0), offsetXY(230, 0), parameters.embed, 'in'), 'embed');
-  if (!singlePost) editable(deep.dim(framePoint(solution.xr, solution.botR), framePoint(solution.xr, solution.embedLevelR), offsetXY(-260, 0), parameters.embed, 'in'), 'embed');
+  // 同一张图纸共用一个水泥台高度，只在最外侧标一次，柱长从底板顶面起算。
+  if (solution.pedestal) {
+    const joint = right ? layout.joints[0] : layout.joints.at(-1)!;
+    const { width, height, topY } = joint.pedestal!;
+    const direction = right ? -1 : 1;
+    const edge = joint.top.x + direction * width / 2;
+    editable(deep.dim(framePoint(edge, topY - height), framePoint(edge, topY),
+      offsetXY(direction * 135, 0), height, 'in'), 'pedestalHeight');
+  } else {
+    editable(deep.dim(framePoint(solution.xf, solution.botF), framePoint(solution.xf, 0), offsetXY(230, 0), parameters.embed, 'in'), 'embed');
+    if (!singlePost) editable(deep.dim(framePoint(solution.xr, solution.botR), framePoint(solution.xr, solution.embedLevelR), offsetXY(-260, 0), parameters.embed, 'in'), 'embed');
+  }
   for (const [index, joint] of layout.joints.entries()) {
     const { top: { x }, postTop: top, splice } = joint;
     const outside = index ? 1 : -1, bottom = index ? solution.botR : solution.botF;
@@ -191,7 +206,8 @@ function addFrameDimensions(
       side.dim(framePoint(x, center), framePoint(x, splice.pileTop), offsetXY(outside * 110, 0), round(splice.pileTop - center), 'out', 12, 0.4);
       side.dim(framePoint(x, splice.postBottom), framePoint(x, center), offsetXY(-outside * 110, 0), round(center - splice.postBottom), 'out', 12, 0.4);
     } else {
-      deep.dim(framePoint(x, bottom), framePoint(x, top), offsetXY(inner ? -730 : outside < 0 ? -470 : 480, 0), round(top - bottom), 'out');
+      const columnDims = joint.pedestal ? side : deep;
+      columnDims.dim(framePoint(x, bottom), framePoint(x, top), offsetXY(inner ? -730 : outside < 0 ? -470 : 480, 0), round(top - bottom), 'out');
     }
   }
 }

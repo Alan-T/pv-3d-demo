@@ -54,8 +54,9 @@ export function calculatePostTies(parameters: ModelParameters, solution: Solutio
     const total = postTop - (rear ? solution.botR : solution.botF);
     // 人字顶只在柱脚补地面高差。先消去该段再取整，避免两坡上部拉杆孔因下料取整错位。
     const heights = postTieHeights({
-      postLength: Math.round(solution.roof ? total + ground : total), embed: parameters.embed,
-      strutHeight: rear ? parameters.braceHR : parameters.braceHF,
+      postLength: Math.round(solution.roof ? total + ground : total), embed: solution.pedestal ? 0 : parameters.embed,
+      // 水泥台桩钢柱从底板顶面起算，斜撑标高也换算到同一基准。
+      strutHeight: (rear ? parameters.braceHR : parameters.braceHF) - (solution.pedestal?.plateThickness ?? 0),
       slopeHeight: !solution.roof && rear && !parameters.alongSlope ? Math.abs(ground) : 0,
     });
     const top = postTop - heights.topOffset;

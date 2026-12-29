@@ -3,6 +3,7 @@ import { computed } from 'vue';
 import type { ModelParameters, ParameterKey } from '../domain/design-types.ts';
 import { TIE_TYPE_FIELDS } from '../config/parameter-schema.ts';
 import { PARAMS } from '../domain/parameter-fields.ts';
+import { getPedestalSpec } from '../domain/concrete-pedestal.ts';
 import ParameterField from './ParameterField.vue';
 
 const props = defineProps<{ parameters: ModelParameters; ridgeGap?: number; roofSpacingError: string; ready?: boolean }>();
@@ -12,7 +13,7 @@ defineEmits<{
 
 const otherFields = [
   'braceTies', 'beamTies', 'purlinTies', 'purlinClip', 'purlinConnector', 'purlinCutMode', 'slopeEW', 'slopeNS', 'alongSlope',
-  'cols', 'pitchEnd', 'pitch', ...TIE_TYPE_FIELDS.map(field => field.key),
+  'cols', 'pitchEnd', 'pitch', 'pedestalPlate', ...TIE_TYPE_FIELDS.map(field => field.key),
 ];
 const commonFields = computed(() => PARAMS.filter(item => !item.key || (!otherFields.includes(item.key)
   && !(props.parameters.singlePost && (item.key === 'span' || item.key === 'outer')))));
@@ -27,6 +28,9 @@ const visibleTieFields = computed(() => TIE_TYPE_FIELDS.filter(
     <section id="params" aria-labelledby="design-parameters-heading">
       <parameter-field v-for="field in commonFields" :key="field.key || field.keys[0]" :definition="field"
         :parameters="parameters" :disabled="!ready" @change="(...args) => $emit('parameter', ...args)">
+        <template v-if="field.key === 'pedestalHeight'" #after-input>
+          <small class="field-description">立柱入地深度 0 mm · 底板厚度 {{ getPedestalSpec(parameters.singlePost, parameters.pedestalPlate).plateThickness }} mm</small>
+        </template>
         <template v-if="field.key === 'innerPostSpacing' && ridgeGap != null" #after-input>
           <small id="ridge-gap" class="field-description">屋脊间隙 {{ Math.round(ridgeGap) }} mm</small>
           <small v-if="roofSpacingError" id="roof-spacing-error" class="field-description" role="alert">{{ roofSpacingError }}</small>

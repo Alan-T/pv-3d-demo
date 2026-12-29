@@ -23,6 +23,8 @@ export function createLayoutController({ parameters, state }: RuntimeContext, { 
     const drawing = currentDrawing();
     drawing.captureParameters(parameters);
     parameters.innerPostSpacing = drawing.sharedParameters.innerPostSpacing;
+    parameters.embed = drawing.sharedParameters.embed;
+    parameters.pedestalHeight = drawing.sharedParameters.pedestalHeight;
     // 总长或最大料长变化后，在下一次重建或编辑前同步分段方式。
     const { purlinCutMode = 'auto', purlinCutLengths = [] } = drawing.active;
     parameters.maxPurlin = drawing.sharedParameters.maxPurlin;

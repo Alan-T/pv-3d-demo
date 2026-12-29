@@ -16,7 +16,7 @@ export interface BoltAssemblySpec {
   length: number;
   /** 被夹持件的总厚度，含间隙，不含垫片，单位 mm。 */
   stack: number;
-  headType?: 'hex' | 'socket';
+  headType?: 'hex' | 'socket' | 'stud';
   headWasher?: 'none' | 'flat' | 'serrated';
   nutWasher?: boolean | { radius: number; thickness: number };
   spring?: boolean;
@@ -138,6 +138,11 @@ export class FastenerBatcher {
     const serrated = headWasher === 'serrated';
     const thickness = serrated ? 3 * SERRATED_WASHER.thickness : b.washerThickness;
     const seat = -stack - (headWasher === 'none' ? 0 : thickness);
+    const shank = this.track(createBoltShankGeometry(spec, seat));
+    // 节点视图按实际螺母外端面确定螺纹起点，整架仍只生成光杆。
+    shank.userData.boltShank = { diameter, length: spec.length, seat, nutEnd } satisfies BoltShankSpec;
+    const parts: Part[] = [{ name: 'shank', material: this.materials.steel, geometry: shank, offset: 0 }];
+    if (spec.headType === 'stud') return parts;
     const socket = spec.headType === 'socket';
     if (socket && diameter !== 8) throw new RangeError('仅配置了 M8 内六角螺栓头');
     const { diameter: socketDiameter, height, recessDepth } = M8_SOCKET_HEAD;
@@ -145,13 +150,7 @@ export class FastenerBatcher {
       ? new THREE.CylinderGeometry(socketDiameter * MM / 2, socketDiameter * MM / 2, (height - recessDepth) * MM, 24)
         .rotateX(Math.PI / 2).translate(0, 0, (seat - (height - recessDepth) / 2) * MM)
       : createHexHeadGeometry(diameter, seat);
-    const shank = this.track(createBoltShankGeometry(spec, seat));
-    // 节点视图按实际螺母外端面确定螺纹起点，整架仍只生成光杆。
-    shank.userData.boltShank = { diameter, length: spec.length, seat, nutEnd } satisfies BoltShankSpec;
-    const parts: Part[] = [
-      { name: 'shank', material: this.materials.steel, geometry: shank, offset: 0 },
-      { name: 'head', material: this.materials.steel, geometry: this.track(head), offset: 0 },
-    ];
+    parts.push({ name: 'head', material: this.materials.steel, geometry: this.track(head), offset: 0 });
     if (headWasher !== 'none') {
       const washer = serrated
         ? createSerratedWasherGeometry({

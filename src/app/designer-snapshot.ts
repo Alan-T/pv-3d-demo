@@ -32,6 +32,7 @@ function describeSlopeTieLengths(left: PostTieRow, right?: PostTieRow) {
 export function buildSnapshot(context: RuntimeContext, drawing: DrawingLayouts, viewLocked: boolean) {
   const { state, parameters, display } = context;
   const layout = state.layout;
+  const pedestal = layout?.joints[0]?.pedestal;
   const selectedLayout = selectedSlope(state)?.layout ?? layout;
   return {
     parameters: structuredClone(parameters),
@@ -50,6 +51,7 @@ export function buildSnapshot(context: RuntimeContext, drawing: DrawingLayouts, 
     tieJointAvailable: Object.fromEntries(TIE_JOINT_TYPES.map(type =>
       [type, [0, 1].map(side => !!selectedLayout?.jointSpecs?.[type]?.[side])])),
     braceConnectorSpec: layout?.joints[0]?.specLabel ?? '',
+    pedestalSpecs: pedestal ? { plate: pedestal.plateSpec, wing: pedestal.wingSpec } : null,
     bayCount: layout ? layout.zs.length - 1 : 0,
     frameCount: layout?.frames ?? 0,
     braceTieLengthDescription: layout?.braceTies.map(row =>

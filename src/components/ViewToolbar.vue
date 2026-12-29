@@ -13,7 +13,7 @@ import { isTieJoint, type JointType, type ViewName } from '../model/joint-view-t
 const props = defineProps<{ snapshot: DesignerSnapshot; ready?: boolean }>();
 const clampSpec = computed(() => getClampSpec(props.snapshot.parameters.modT, props.snapshot.parameters.clampL));
 const singlePost = computed(() => props.snapshot.parameters.singlePost);
-const showSides = computed(() => !singlePost.value || !['foot', 'top'].includes(props.snapshot.jointType));
+const showSides = computed(() => !singlePost.value || !['pedestal', 'foot', 'top'].includes(props.snapshot.jointType));
 defineEmits<{ view: [name: ViewName]; joint: [kind: 'side' | 'type', value: JointType | number]; preset: [id: PresetId]; roofSide: [side: RoofSide] }>();
 const roofSides = [['left', '左坡'], ['right', '右坡']] as const;
 
@@ -22,6 +22,7 @@ const views: [ViewName, string, string?][] = [
   ['normal', '垂直组件', '垂直于组件面看，组件半透明，便于看檩条'],
 ];
 const joints = computed<[JointType, string, string][]>(() => [
+  ['pedestal', '立柱-水泥台', '查看柱脚底板、加强筋和水泥台上的锚栓连接'],
   ['foot', '斜撑-立柱', singlePost.value
     ? `查看前后斜撑下端与同一根立柱的连接板和 ${fastenerLabel('foot')} 螺栓`
     : `斜撑下端：连接板 + 3 颗 ${fastenerLabel('foot')}`],
@@ -37,6 +38,7 @@ const joints = computed<[JointType, string, string][]>(() => [
 ]);
 const visibleJoints = computed(() => joints.value.filter(([type]) => {
   const p = props.snapshot.parameters;
+  if (type === 'pedestal') return !!props.snapshot.pedestalSpecs;
   if (type === 'braceTie') return p.singlePost && p.braceTieEnabled;
   if (type === 'postTie') return !p.singlePost || p.postTieEnabled;
   if (type === 'beamTie') return p.beamTieEnabled;
@@ -61,6 +63,7 @@ function sideAvailable(side: number) {
 
 /** 按节点类型给前后侧按钮显示不同的短标签，与其他节点的"前侧/后侧"保持一致的位置。 */
 function sideLabel(side: number) {
+  if (props.snapshot.jointType === 'pedestal') return side ? '后柱' : '前柱';
   if (props.snapshot.jointType === 'braceTie' || (singlePost.value && props.snapshot.jointType === 'btop')) {
     return side ? '后斜撑' : '前斜撑';
   }
@@ -71,6 +74,7 @@ function sideLabel(side: number) {
 }
 
 function sideTitle(side: number) {
+  if (props.snapshot.jointType === 'pedestal') return `查看${sideLabel(side)}与水泥台的连接`;
   if (props.snapshot.jointType === 'braceTie') {
     return `${sideLabel(side)}翼缘与拉杆的连接${sideAvailable(side) ? '' : '，当前未布置有效拉杆'}`;
   }
@@ -97,6 +101,7 @@ function elevTitle() {
 }
 
 function isoTitle() {
+  if (props.snapshot.jointType === 'pedestal') return '从柱脚斜上方查看底板、加强筋和锚栓布置';
   if (props.snapshot.jointType === 'braceTie') return '从斜撑翼缘外侧查看拉杆端部、螺栓和垫圈';
   if (props.snapshot.jointType === 'beamTie') return '从斜梁腹板外侧上方查看扇形垫片、大平垫、弹垫和双螺母';
   if (props.snapshot.jointType === 'postTie') return '略偏一侧看，查看拉杆贴柱翼缘的螺栓和垫圈';
@@ -115,6 +120,7 @@ function isoTitle() {
           <tiny-option value="A" label="图纸一" title="2 排组件 · 螺栓固定" />
           <tiny-option value="B" label="图纸二" title="3 排组件 · 压块固定 · 带外斜撑" />
           <tiny-option value="C" label="图纸三" title="单立柱 · 锤入桩 · 2 排组件 · 螺栓固定" />
+          <tiny-option value="D" label="图纸四" title="双立柱 · 水泥台桩 · 2 排组件 · 螺栓固定" />
         </field-select>
       </div>
       <small>{{ snapshot.report?.title ?? `固定倾角 · ${singlePost ? '单立柱' : '双立柱'} · 组件竖排 ${snapshot.parameters.rows} 块（单位 mm）` }}</small>

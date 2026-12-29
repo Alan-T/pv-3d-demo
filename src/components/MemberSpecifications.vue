@@ -5,6 +5,7 @@ import type { DesignerSnapshot } from '../app/designer-snapshot.ts';
 import type { MaterialKey, MemberKey, ParameterKey } from '../domain/design-types.ts';
 import { getLayoutPart, type DrawingLayout } from '../domain/layout-variants.ts';
 import { MATERIAL_GRADE_OPTIONS, PURLIN_ACCESSORY_KEYS, SECTION_LABEL } from '../config/catalogs.ts';
+import { FIX } from '../config/engineering-rules.ts';
 import { findParameterField } from '../domain/parameter-fields.ts';
 import { hasSegmentedPiles } from '../domain/pile-post-splice.ts';
 import { useEditableSelects } from './select-input.ts';
@@ -36,6 +37,7 @@ const emit = defineEmits<{
   'material-grade': [key: MaterialKey, value: string];
 }>();
 const accessoryFields = PURLIN_ACCESSORY_KEYS.map(key => findParameterField(key)!);
+const plateField = findParameterField('pedestalPlate')!;
 const materialSelect = useEditableSelects<MaterialKey>('grade', key => getLayoutPart(props.layout, key)?.material ?? '',
   (key, value) => emit('material-grade', key, value.trim()));
 </script>
@@ -80,6 +82,28 @@ const materialSelect = useEditableSelects<MaterialKey>('grade', key => getLayout
           :title="layout.accessories.braceConnector.material || '输入材质牌号'" size="mini" tabindex="0" placeholder="未指定"
           filterable allow-create default-first-option clearable placement="bottom-end" />
         <small id="brace-connector-note" class="field-description">自动匹配{{ braceSpec.suffix }} · 宽 * 高 * 厚（mm）</small>
+      </div>
+    </div>
+    <div v-if="snapshot.pedestalSpecs" id="pedestal-specs">
+      <div class="spec-row spec-heading spec-divider"><h4>水泥台桩柱脚</h4><span>材质</span></div>
+      <parameter-field class="spec-row" :definition="plateField" :parameters="snapshot.parameters" :disabled="disabled"
+        @change="(...args) => $emit('parameter', ...args)">
+        <template #after-select>
+          <tiny-select v-bind="materialSelect('pedestalPlate', '底板材质', MATERIAL_GRADE_OPTIONS)" :disabled="disabled"
+            :title="layout.accessories.pedestalPlate.material || '输入材质牌号'" size="mini" tabindex="0" placeholder="未指定"
+            filterable allow-create default-first-option clearable placement="bottom-end" />
+        </template>
+      </parameter-field>
+      <div class="prow spec-row">
+        <label class="pl" for="grade-pedestalWing">加强筋</label>
+        <output class="spec-dimensions">{{ layout.accessories.pedestalWing.section }}</output>
+        <tiny-select v-bind="materialSelect('pedestalWing', '加强筋材质', MATERIAL_GRADE_OPTIONS)" :disabled="disabled"
+          :title="layout.accessories.pedestalWing.material || '输入材质牌号'" size="mini" tabindex="0" placeholder="未指定"
+          filterable allow-create default-first-option clearable placement="bottom-end" />
+      </div>
+      <div class="prow spec-row">
+        <span class="pl">锚栓</span>
+        <output class="spec-dimensions">M{{ FIX.pedestal.anchor.diameter }}</output>
       </div>
     </div>
   </section>

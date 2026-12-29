@@ -2,6 +2,7 @@ import { FIX, MOUNT_HOLE_RADIUS } from '../config/engineering-rules.ts';
 import type { BeamTies } from './beam-tie-layout.ts';
 import type { braceConnection, FramePoint } from './brace-layout.ts';
 import type { ChannelSection, MemberHole, MemberSections } from './design-types.ts';
+import { pedestalLayout } from './concrete-pedestal.ts';
 import type { PostSplice } from './pile-post-splice.ts';
 import type { PostTieRow } from './post-tie-layout.ts';
 import type { Solution } from './solve.ts';
@@ -144,7 +145,8 @@ function postLayout(s: Solution, joint: BraceJoint, splice: PostSplice | undefin
     centerY: (bottom + pileGrade) / 2,
     centerZ: joint.pileWebOffset - steel.f / 2,
   } : null;
-  return { top, postTop, sideMounts, pieces, splice, concretePile };
+  const pedestal = s.pedestal ? pedestalLayout(joint.postSection, ground, s.pedestal) : null;
+  return { top, postTop, sideMounts, pieces, splice, concretePile, pedestal };
 }
 
 export function calculateFrameJoints(

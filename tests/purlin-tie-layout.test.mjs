@@ -54,7 +54,7 @@ test('角钢实体：截面积、右手坐标、长度、正负东西坡度位�
   }
 });
 
-test('三种檩条拉杆：安装面贴檩条，螺栓对应真实通孔，孔旁板厚正确', () => {
+test('各檩条拉杆安装面贴檩条，螺栓对应真实通孔，孔旁板厚正确', () => {
   for (const section of getSectionLibrary('purlinTie')) for (const slopeEW of [-10, 0, 10]) {
     const members = structuredClone(PRESETS.A.layouts[0].members);
     members.purlinTie.section = section.name;

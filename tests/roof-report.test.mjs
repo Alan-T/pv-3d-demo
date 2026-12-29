@@ -34,6 +34,22 @@ function fixture(t, id, changes) {
   return { p, left, right, report, rows: new Map(report.rows) };
 }
 
+test('人字顶每根柱下均有水泥台，左右坡分别取地面标高，柱脚套件按实际数量汇总', t => {
+  const { left, right, rows } = fixture(t, 'A', { pileFoundationType: 'c', pedestalHeight: 500, innerPostSpacing: 2017, span: 2900 });
+  const count = left.layout.frames * 4;
+  for (const side of [left, right]) {
+    for (const [i, joint] of side.layout.joints.entries()) {
+      const ground = i ? side.solution.gR : side.solution.gF;
+      assert.equal(joint.pedestal.topY, ground);
+      assert.equal(joint.pieces[0].bottom, ground + 8);
+    }
+  }
+  assert.equal(rows.get('水泥台桩'), `780*500*500 × ${count} 座`);
+  assert.equal(rows.get('柱脚底板'), `200*200*8.0 × ${count} 块`);
+  assert.equal(rows.get('柱脚加强筋'), `80*50*4.75 × ${count * 3} 块`);
+  assert.ok(rows.get('M12 柱脚锚栓').startsWith(`${count * 4} 套`));
+});
+
 test('人字顶沿用一套榀位，按两坡真实构件数和柱长汇总', t => {
   const { p, left, right, report, rows } = fixture(t, 'A', { innerPostSpacing: 2017, span: 2900 });
   const { frames, counts } = left.layout;

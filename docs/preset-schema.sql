@@ -54,6 +54,7 @@ CREATE TABLE dbo.FT_Project (
     -- 安装位置、地形与斜撑
     pileFoundationType char(1) NOT NULL,
     pilePostSegmented bit NOT NULL DEFAULT (0), -- 桩柱是否分段
+    pedestalHeight decimal(12, 4) NOT NULL DEFAULT (0), -- 水泥台高度（mm），0 表示未设置
     tilt decimal(6,3) NOT NULL CHECK (tilt BETWEEN 5 AND 60),
     roofType tinyint NOT NULL DEFAULT (0) CHECK (roofType IN (0,1)), -- 0 单坡，1 人字顶
     innerPostSpacing int NOT NULL DEFAULT (0), -- 两坡内侧立柱水平中心距，单坡可保留上次间距
@@ -117,7 +118,8 @@ CREATE TABLE dbo.FT_Layout (
 -- members 为计算下料长度的大件，accessories 为按规格计件的小件。
 -- 导入时分别遍历两组，导出时按 category 还原。构件下料长度和用量由排布计算。
 -- 前桩、后桩分别使用 pileF、pileR，与 postF、postR 独立保存。
--- 斜梁拉杆使用 beamTie，与立柱拉杆 postTie 独立保存。
+-- 斜撑、立柱、斜梁及檩条拉杆分别使用 braceTie、postTie、beamTie、purlinTie。
+-- 水泥台桩底板和加强筋分别使用 pedestalPlate、pedestalWing，按排布独立保存规格和材质。
 CREATE TABLE dbo.FT_Member (
     layoutId bigint NOT NULL REFERENCES dbo.FT_Layout(layoutId) ON DELETE CASCADE,
     memberKey varchar(32) NOT NULL,
@@ -128,9 +130,11 @@ CREATE TABLE dbo.FT_Member (
     CONSTRAINT CK_FT_Member_Category CHECK (
         (category = 'members' AND memberKey IN (
             'postF', 'postR', 'pileF', 'pileR', 'beam', 'purlin',
-            'braceF', 'braceR', 'braceOF', 'braceOR', 'postTie', 'beamTie', 'purlinTie'
+            'braceF', 'braceR', 'braceOF', 'braceOR', 'braceTie', 'postTie', 'beamTie', 'purlinTie'
         )) OR
-        (category = 'accessories' AND memberKey IN ('purlinClip', 'purlinConnector', 'braceConnector'))
+        (category = 'accessories' AND memberKey IN (
+            'purlinClip', 'purlinConnector', 'braceConnector', 'pedestalPlate', 'pedestalWing'
+        ))
     )
 );
 

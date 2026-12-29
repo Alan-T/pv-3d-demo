@@ -8,7 +8,7 @@ defineProps<{ singlePost: boolean }>();
   <section class="notes">
     <h3>按图推算的尺寸</h3>
     <ul v-if="singlePost">
-      <li><b>立柱</b>位于斜梁中点，柱顶高出安装孔中心 {{ FIX.postTopHole }} mm。未分段时，立柱总长为露出高度加埋深。</li>
+      <li><b>立柱</b>位于斜梁中点，柱顶高出安装孔中心 {{ FIX.postTopHole }} mm。直埋整柱长度为露出高度加埋深，水泥台桩的柱长从底板顶面起算。</li>
       <li><b>前后斜撑</b>共用一个连接高度，分别向斜梁低端和高端展开。斜撑长度为两孔中心距加两端各 {{ FIX.braceEdge }} mm。</li>
       <li><b>斜撑拉杆</b>按前后斜撑分别计算。斜撑两端各扣除 {{ FIX.braceTieInset }} mm 后，与榀距计算对角线，取整到 10 mm，再加两端各 {{ FIX.braceTieEdge }} mm。</li>
     </ul>

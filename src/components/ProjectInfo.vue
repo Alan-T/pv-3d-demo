@@ -53,10 +53,10 @@ const fields: Field[] = [
   { key: 'number', label: '项目编号' },
   { key: 'version', label: '版本' },
   { key: 'name', label: '项目名称' },
-  { key: 'customer', label: '客户', options: ['0', '中国能建 CEEC'] },
+  { key: 'customer', label: '客户', options: ['0', '中国能建 CEEC', 'Metka'] },
   { key: 'productType', label: '产品类型', options: PRODUCT_TYPES, fixedOptions: true },
   { key: 'tradeTerm', label: '交易方式', options: TRADE_TERMS, fixedOptions: true },
-  { key: 'country', label: '国家', options: ['Romania', 'Oman'] },
+  { key: 'country', label: '国家', options: ['Romania', 'Oman', 'Mauritania'] },
   { key: 'longitude', label: '经度', type: 'number', min: -180, max: 180, unit: '°' },
   { key: 'latitude', label: '纬度', type: 'number', min: -90, max: 90, unit: '°' },
 ];

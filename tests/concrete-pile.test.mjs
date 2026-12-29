@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Box3, Vector3 } from 'three';
+import { Box3, Matrix4, Vector3 } from 'three';
+import { createLayoutController } from '../src/app/layout-controller.ts';
+import { createParameterEditor } from '../src/app/designer-parameters.ts';
 import { createBracket } from '../src/model/bracket.ts';
 import { braceConnectorPlates } from '../src/domain/specs/brace-connector-spec.ts';
 import { FIX, PRESETS } from '../src/config.ts';
@@ -10,18 +12,19 @@ import { createRuntimeContext } from '../src/viewer/runtime-context.ts';
 import { createSceneController } from '../src/viewer/scene.ts';
 import { getPresetParameters } from '../src/domain/model-parameters.ts';
 import { DrawingLayouts } from '../src/domain/layout-variants.ts';
+import { createReport } from '../src/domain/report.ts';
 import { findParameterField } from '../src/domain/parameter-fields.ts';
 import { createPartOptions } from '../src/model/part-options.ts';
 import { getDefaultPileSection, getSectionLibrary, resolveMemberSections } from '../src/domain/specs/section-spec.ts';
 import { solve, layoutEW } from '../src/domain/solve.ts';
 
-function bracketBuilder(t, rearSection = 'C220*100*30*4.0', rearPileSection) {
+function bracketBuilder(t, rearSection = 'C220*100*30*4.0', rearPileSection, preset = PRESETS.A) {
   const { M, modMats, disposeMaterials } = createMaterials(createRuntimeContext(), createSceneController());
   t.after(disposeMaterials);
-  const parameters = { ...getPresetParameters(PRESETS.A), cols: 8, embed: 1800 };
+  const parameters = { ...getPresetParameters(preset), cols: 8, embed: 1800 };
   // 两排截面不同，分别验证各自桩径的增量。
-  const members = structuredClone(PRESETS.A.layouts[0].members);
-  members.postR.section = rearSection;
+  const members = structuredClone(preset.layouts[0].members);
+  if (members.postR) members.postR.section = rearSection;
   if (rearPileSection) members.pileR.section = rearPileSection;
   const sections = resolveMemberSections(members);
   const geometries = [];
@@ -176,13 +179,14 @@ test('前后桩的规格和材质按排布分别保存，关闭分段仍可恢�
   assert.deepEqual(drawing.active.members.pileR, preset.layouts[0].members.pileR);
 });
 
-test('桩基础下拉框使用字母编码，单立柱和双立柱图纸默认锤入桩', () => {
+test('桩基础下拉框使用字母编码，前三张默认锤入桩，图纸四默认水泥台桩', () => {
   assert.deepEqual(findParameterField('pileFoundationType').options, [
     ['a', '水泥灌注桩'], ['b', '锤入桩'], ['c', '水泥台桩'], ['d', '螺旋桩'],
   ]);
-  for (const preset of Object.values(PRESETS)) {
+  for (const preset of [PRESETS.A, PRESETS.B, PRESETS.C]) {
     assert.equal(getPresetParameters(preset).pileFoundationType, 'b');
   }
+  assert.equal(getPresetParameters(PRESETS.D).pileFoundationType, 'c');
 });
 
 test('桩柱分段只在灌注桩和锤入桩时可选，所有图纸默认不分段', () => {
@@ -226,7 +230,7 @@ test('水泥灌注桩包住各榀埋地立柱，切换基础类型保留原有�
   const { diameterAllowance, endAllowance } = FIX.concretePile;
   assert.equal(diameterAllowance, 100);
 
-  for (const type of ['a', 'c', 'd']) {
+  for (const type of ['a', 'd']) {
     const result = build({ pileFoundationType: type, slopeEW: 5 });
     assert.deepEqual(result.layout.counts, driven.layout.counts);
     for (const key of ['lenF', 'lenR', 'beamLen', 'braceF', 'braceR']) {
@@ -253,6 +257,139 @@ test('水泥灌注桩包住各榀埋地立柱，切换基础类型保留原有�
       close(size.x - Math.max(postSize.x, postSize.z), diameterAllowance * MM);
     }
   }
+});
+
+test('水泥台高度首次按坡差初始化，可独立编辑，切回直埋恢复原埋深', () => {
+  const parameters = getPresetParameters(PRESETS.A);
+  const context = { parameters, state: { preset: 'A' } };
+  const layouts = createLayoutController(context, { closeEdit() {}, rebuild() {}, publish() {} });
+  const { changeParameter } = createParameterEditor(context, { ...layouts, scheduleBuild: layouts.syncParameters });
+  const field = findParameterField('pedestalHeight');
+  assert.equal(field.when(parameters), false);
+  changeParameter('embed', '1850');
+  changeParameter('span', '2950');
+  changeParameter('slopeNS', '2');
+  changeParameter('pileFoundationType', 'c');
+  assert.equal(field.when(parameters), true);
+  assert.equal(parameters.pedestalHeight, 118);
+  assert.equal(changeParameter('embed', '1500'), 0);
+  assert.equal(changeParameter('pedestalHeight', '500'), 500);
+  changeParameter('slopeNS', '-10');
+  layouts.selectLayout('2');
+  assert.equal(parameters.pedestalHeight, 500);
+  changeParameter('pileFoundationType', 'b');
+  assert.equal(parameters.embed, 1850);
+  layouts.resetPreset();
+  assert.deepEqual(parameters, getPresetParameters(PRESETS.A));
+  for (const preset of [PRESETS.A, PRESETS.C]) {
+    const p = getPresetParameters({ ...preset, pileFoundationType: 'c' });
+    assert.equal(p.pedestalHeight, 400);
+    assert.equal(p.embed, 0);
+  }
+});
+
+test('图纸四按 Deal 双立柱示例生成 10 榀、20 座水泥台，台高不改变上部杆件', t => {
+  const preset = PRESETS.D;
+  const drawing = new DrawingLayouts(preset);
+  const p = drawing.getModelParameters();
+  const { build } = bracketBuilder(t, drawing.active.members.postR.section, undefined, preset);
+  const initial = build(p);
+  const { solution: s, layout } = initial;
+  assert.equal(p.pedestalPlate, '200*200*8.0');
+  assert.deepEqual([p.embed, p.pedestalHeight, p.rows, p.cols, drawing.active.quantity], [0, 500, 2, 29, 1159]);
+  assert.equal(layout.frames, 10);
+  assert.deepEqual(layout.cuts.segments.map(seg => seg.length), [7300, 6900, 7000, 7200, 5130]);
+  const report = createReport(p, s, layout, 'D');
+  assert.deepEqual(report.warnings, []);
+  assert.ok(report.checks.length > 0);
+  assert.deepEqual(report.checks.filter(check => !check.matches), []);
+  assert.equal(s.postSplices, null);
+  assert.equal(solve({ ...p, pilePostSegmented: true }, s.sections).postSplices, null);
+  assert.deepEqual([s.botF, s.botR], [8, -51]);
+  assert.deepEqual([s.topF, s.topR, s.lenF, s.lenR].map(Math.round), [1123, 1913, 1115, 1964]);
+  const higher = build({ ...p, pedestalHeight: 650 });
+  for (const key of ['lenF', 'lenR', 'braceF', 'braceR']) assert.equal(s[key], higher.solution[key]);
+  const direct = build({ ...p, pileFoundationType: 'b', embed: 1500 });
+  assert.deepEqual(layout.postTies.map(row => row.holeRise), direct.layout.postTies.map(row => row.holeRise));
+  for (const [slopeNS, alongSlope, rear] of [[2, 1, 8], [-2, 1, -51], [-2, 0, -51]]) {
+    assert.equal(solve({ ...p, slopeNS, alongSlope }, s.sections).botR, rear);
+  }
+  checkDualPedestals(initial, 200, 8);
+  const thicker = build({ ...p, pedestalPlate: '300*200*12.0' });
+  close(thicker.solution.lenF, s.lenF - 4);
+  close(thicker.solution.lenR, s.lenR - 4);
+  checkDualPedestals(thicker, 300, 12);
+});
+
+function checkDualPedestals({ model, layout, groups }, width, thickness) {
+  model.updateMatrixWorld(true);
+  const posts = 2 * layout.frames;
+  assert.equal(groups.buried.children.length, posts);
+  assert.equal(layout.counts.anchors, 4 * posts);
+  const plates = groups.hw.children.filter(m => m.name === '柱脚底板');
+  const ribs = groups.hw.children.filter(m => m.name === '柱脚加劲肋');
+  assert.equal(plates.length, posts);
+  assert.equal(ribs.length, 3 * posts);
+  const anchors = groups.hw.children.find(m => m.geometry?.userData.boltShank?.length === thickness + 40);
+  assert.equal(anchors.geometry.userData.boltShank.seat, -thickness);
+  assert.equal(anchors.count, posts * 4);
+  for (const [i, block] of groups.buried.children.entries()) {
+    const joint = layout.joints[Math.floor(i / layout.frames)];
+    const z = layout.zs[i % layout.frames];
+    const top = joint.pedestal.topY + z * layout.ew.sa;
+    assert.equal(block.name, '水泥台桩');
+    assert.equal(joint.pieces.length, 1);
+    assert.equal(joint.pieces[0].buried, false);
+    const b = new Box3().setFromObject(block), plate = new Box3().setFromObject(plates[i]);
+    close(b.max.y, top * MM);
+    close(plate.min.y, b.max.y);
+    close(plate.max.y, (joint.pieces[0].bottom + z * layout.ew.sa) * MM);
+    assert.deepEqual(b.getSize(new Vector3()).toArray().map(n => Math.round(n / MM)), [780, 500, 500]);
+    assert.deepEqual(plate.getSize(new Vector3()).toArray().map(n => Math.round(n / MM)), [width, thickness, 200]);
+    const rib = new Box3().setFromObject(ribs[3 * i]);
+    close(rib.min.y, plate.max.y);
+    const ribSize = rib.getSize(new Vector3());
+    close(ribSize.y, 80 * MM);
+    close(ribSize.x, 50 * MM);
+    close(ribSize.z, 4.75 * MM);
+    for (const [k, hole] of joint.pedestal.plateHoles.entries()) {
+      const matrix = new Matrix4();
+      anchors.getMatrixAt(i * 4 + k, matrix);
+      const origin = new Vector3().setFromMatrixPosition(matrix);
+      const center = plate.getCenter(new Vector3());
+      close(origin.y, plate.max.y);
+      close(origin.x - center.x, hole.x * MM);
+      close(origin.z - center.z, hole.y * MM);
+      assert.deepEqual([Math.abs(hole.x), Math.abs(hole.y), hole.radius], [55, 35, 7]);
+    }
+  }
+}
+
+test('单柱水泥台桩默认使用大底板，与双柱共用加强筋，C180 选小底板时提示干涉', t => {
+  const { build } = bracketBuilder(t, undefined, undefined, PRESETS.C);
+  const { solution, layout, groups } = build({ pileFoundationType: 'c' });
+  const base = layout.joints[0].pedestal;
+  assert.equal(solution.botF, 12);
+  assert.equal(groups.buried.children.length, layout.frames);
+  assert.equal(layout.counts.anchors, 4 * layout.frames);
+  assert.equal(base.plateSpec, '300*200*12.0');
+  assert.equal(base.wingSpec, '80*50*4.75');
+  assert.equal(base.height, 400);
+  assert.equal(base.wingsFit, true);
+
+  const narrow = build({ pileFoundationType: 'c', pedestalPlate: '200*200*8.0' });
+  close(narrow.solution.lenF, solution.lenF + 4);
+  assert.equal(narrow.layout.counts.anchors, 0);
+  assert.ok(narrow.layout.warn.some(message => message.includes('加强筋')));
+  assert.ok(narrow.layout.warn.some(message => message.includes('锚栓孔')));
+
+  const smaller = structuredClone(PRESETS.C);
+  smaller.layouts[0].members.postF.section = 'C90*50*15*3.0';
+  const smallerBase = bracketBuilder(t, undefined, undefined, smaller)
+    .build({ pileFoundationType: 'c' }).layout.joints[0].pedestal;
+  assert.equal(smallerBase.plateSpec, base.plateSpec);
+  assert.deepEqual([smallerBase.plateWidth, smallerBase.plateDepth, smallerBase.plateThickness], [300, 200, 12]);
+  assert.equal(smallerBase.plateHoles.length, 4);
 });
 
 test('南北坡度下前后灌注桩的实体上下标高覆盖所选坡向', t => {

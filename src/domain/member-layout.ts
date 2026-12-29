@@ -32,6 +32,16 @@ export function createMemberLayout(p: ModelParameters, s: Solution, frame: EWLay
   const purlinJoints = calculatePurlinJoints(s, frame, purlinClip, purlinConnector, moduleMounts, purlinTies);
   const { joints, beamHoles } = calculateFrameJoints(s, frame.zs, postTies, beamTies, purlinJoints.beamHoles, plates);
   const warn = [...frame.warn, ...purlinJoints.warnings];
+  for (const [index, { pedestal: base }] of joints.entries()) {
+    if (!base) continue;
+    const post = s.singlePost ? '立柱' : index ? '后立柱' : '前立柱';
+    if (!base.wingsFit) warn.push(`${post}的柱脚加强筋超出底板 ${base.plateSpec}，请核对立柱截面。`);
+    if (!base.plateHoles.length) warn.push(`${post}的锚栓孔超出底板，未生成该柱脚的锚栓。`);
+  }
+  const base = joints[0].pedestal;
+  if (base && base.depth < base.plateDepth) {
+    warn.push(`水泥台宽度 ${base.depth} mm 小于底板宽度 ${base.plateDepth} mm，请调整水泥台高度。`);
+  }
   for (const row of braceTies) if (row.warning) warn.push(row.warning);
   for (const row of postTies) {
     if (!row.valid && row.enabled.some(Boolean)) {

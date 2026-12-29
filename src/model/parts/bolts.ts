@@ -1,4 +1,6 @@
 import type { Object3D, Vector3 } from 'three';
+import { FIX } from '../../config/engineering-rules.ts';
+import { EY, EZ } from '../geometry/core.ts';
 import type { ClampSpec } from '../../domain/specs/clamp-spec.ts';
 import {
   CLAMP_FASTENER, JOINT_FASTENER_RULES, type FastenerSpec, type JointFastenerKind,
@@ -34,8 +36,17 @@ export class BoltsPart {
   /** 工程量按每次安装登记，几何合批不影响不同用途的套数。 */
   collector(clamp: ClampSpec | null = null) {
     const batch = this.fasteners.collector<HardwareGroup>();
-    const counts = { m16: 0, m12: 0, spliceBolts: 0, purlinTieBolts: 0, m8: 0, m8c: 0 };
+    const counts = { m16: 0, m12: 0, anchors: 0, spliceBolts: 0, purlinTieBolts: 0, m8: 0, m8c: 0 };
     return {
+      addAnchor: (position: Vector3, plateThickness: number) => {
+        // 锚栓只画台面以上部分，埋入混凝土内的锚固形式和长度未指定。
+        const { diameter, projection } = FIX.pedestal.anchor;
+        batch.add({
+          kind: 'bolt', headType: 'stud', diameter, length: plateThickness + projection,
+          stack: plateThickness, spring: true,
+        }, { position, axis: EY, up: EZ }, 'frame');
+        counts.anchors++;
+      },
       add: (kind: BoltKind, position: Vector3, axis: Vector3, up: Vector3, stack: number) => {
         if (!(stack > 0 && Number.isFinite(stack))) throw new RangeError(`无效的 ${kind} 夹持厚度`);
         const pose = { position, axis, up };

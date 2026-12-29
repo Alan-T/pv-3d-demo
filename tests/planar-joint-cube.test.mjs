@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { PRESETS } from '../src/config.ts';
+import { FIX, PRESETS } from '../src/config.ts';
 import { createMemberLayout } from '../src/domain/member-layout.ts';
 import { getPresetParameters } from '../src/domain/model-parameters.ts';
 import { layoutEW, solve } from '../src/domain/solve.ts';
@@ -8,16 +8,66 @@ import { resolveMemberSections } from '../src/domain/specs/section-spec.ts';
 import { V, ewMatrix } from '../src/model/geometry/core.ts';
 import { jointClipBounds } from '../src/viewer/joint-clipping.ts';
 import { buildJointSpecs } from '../src/viewer/joint-detail.ts';
+import { ensureJointSelection } from '../src/viewer/roof-view.ts';
 
 function fixture(overrides) {
   const members = structuredClone(PRESETS.A.layouts[0].members);
   members.pileF.section = members.pileR.section = 'C200*80*30*3.5';
   const parameters = { ...getPresetParameters(PRESETS.A), cols: 12, outer: 1, pilePostSegmented: true, ...overrides };
+  return buildSpecs(parameters, members);
+}
+
+function buildSpecs(parameters, members) {
   const sections = resolveMemberSections(members);
   const solution = solve(parameters, sections);
   const layout = createMemberLayout(parameters, solution, layoutEW(parameters, sections));
   return { solution, layout, ...buildJointSpecs(parameters, solution, layout) };
 }
+
+test('立柱-水泥台节点随东榀定位，单柱复用柱脚，双柱分别保留底板、锚栓及标注', () => {
+  for (const preset of [PRESETS.C, PRESETS.D]) {
+    const parameters = getPresetParameters({ ...preset, pileFoundationType: 'c', slopeEW: preset === PRESETS.C ? -20 : 20 });
+    const { solution, layout, specs, labelPlaneZ } = buildSpecs(parameters, preset.layouts[0].members);
+    assert.equal(specs.pedestal.length, 2);
+    assert.equal(new Set(specs.pedestal).size, layout.joints.length);
+    const east = layout.zs.at(-1), frame = ewMatrix(layout.ew, east);
+    for (const [side, { top, postSection, pedestal: base }] of layout.joints.entries()) {
+      const spec = specs.pedestal[side];
+      const box = jointClipBounds(spec.clip);
+      const z = east + solution.postWebZ + base.centerZ;
+      const plateTop = base.topY + base.plateThickness;
+      for (const dx of [-1, 1]) for (const dz of [-1, 1]) for (const y of [base.topY, plateTop]) {
+        const corner = V(top.x + dx * base.plateWidth / 2, y, z + dz * base.plateDepth / 2);
+        assert.ok(box.containsPoint(corner.applyMatrix4(frame)), '底板完整保留');
+      }
+      const wingTop = plateTop + base.ribHeight;
+      for (const sign of [-1, 1]) {
+        const x = top.x + sign * (postSection.d / 2 + base.ribTopWidth);
+        assert.ok(box.containsPoint(V(x, wingTop, z).applyMatrix4(frame)), '侧翼顶部完整保留');
+      }
+      assert.equal(base.plateHoles.length, 4);
+      for (const hole of base.plateHoles) {
+        const tip = V(top.x + hole.x, plateTop + FIX.pedestal.anchor.projection, z + hole.y);
+        assert.ok(box.containsPoint(tip.applyMatrix4(frame)), '锚栓端部完整保留');
+      }
+      assert.ok(spec.leaders.some(([, , , text]) => text.includes('M12')));
+      for (const [x, y, , text, tipZ = spec.zl ?? labelPlaneZ, elev] of spec.leaders) {
+        assert.ok(box.containsPoint(V(x, y, tipZ).applyMatrix4(frame)), text);
+        if (elev) assert.ok(box.containsPoint(V(...elev).applyMatrix4(frame)), text);
+      }
+    }
+  }
+});
+
+test('从水泥台切换到其他基础后移除柱脚节点并回退到可用节点', () => {
+  for (const pileFoundationType of ['a', 'b', 'd']) {
+    const { specs } = fixture({ pileFoundationType });
+    assert.deepEqual(specs.pedestal, []);
+    const state = { layout: { jointSpecs: specs }, jointType: 'pedestal', jointSel: 1 };
+    ensureJointSelection(state);
+    assert.ok(specs[state.jointType][state.jointSel]);
+  }
+});
 
 test('正负东西坡度下，普通节点正方体保留两块连接板、柱侧栓和所有引线落点', () => {
   for (const slopeEW of [-60, 0, 60]) for (const fix of ['bolt', 'clamp']) {

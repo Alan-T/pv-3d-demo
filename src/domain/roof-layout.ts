@@ -1,5 +1,6 @@
 import { FIX, SOLVE_RULES } from '../config/engineering-rules.ts';
-import type { MemberSections, SharedParameters } from './design-types.ts';
+import type { MemberSections, ModelParameters, SharedParameters } from './design-types.ts';
+import { getPedestalSpec, resolvePedestalHeight } from './concrete-pedestal.ts';
 
 type RoofSections = Pick<MemberSections, 'beam' | 'purlin'>;
 export type RoofSide = 'left' | 'right';
@@ -71,14 +72,21 @@ export function postCutLength(length: number, leftLength = length) {
   return Math.round(Math.round(leftLength) + extra);
 }
 
-export function solveBeamAndPosts(parameters: SharedParameters, sections: RoofSections, side: RoofSide = 'left') {
+export function solveBeamAndPosts(parameters: ModelParameters, sections: RoofSections, side: RoofSide = 'left') {
   const frame = beamProfile(parameters, sections);
   const roof = parameters.roofType === 1 ? { ...spacingForProfile(parameters, frame), side } : null;
+  const pedestal = parameters.pileFoundationType === 'c'
+    ? { ...getPedestalSpec(parameters.singlePost, parameters.pedestalPlate), height: resolvePedestalHeight(parameters) }
+    : null;
   // 人字顶的地面从左外柱连续向右下降，右坡局部坐标方向相反，零标高仍在左外柱。
   const groundOrigin = roof?.side === 'right' ? roof.mirrorX - frame.xf : frame.xf;
-  const sp = roof
+  const inputSlope = roof
     ? (side === 'right' ? 1 : -1) * Math.abs(parameters.slopeNS) / 100
     : parameters.singlePost ? 0 : parameters.slopeNS / 100;
+  // 水泥台桩按柱底所用的低侧包络放置地面，防止后柱底板和地面错层。标注仍展示输入坡向。
+  const sp = pedestal && !roof
+    ? Math.min(inputSlope, parameters.alongSlope ? 0 : -inputSlope)
+    : inputSlope;
   const gy = (x: number) => sp === 0 || x === groundOrigin ? 0 : sp * (x - groundOrigin);
   const gF = gy(frame.xf), gR = gy(frame.xr);
 
@@ -86,8 +94,9 @@ export function solveBeamAndPosts(parameters: SharedParameters, sections: RoofSe
   const oppositeRearGround = roof ? gR : parameters.alongSlope ? 0 : -gR;
   const embedLevelR = Math.min(gR, oppositeRearGround);
   const pileGradeR = Math.max(gR, oppositeRearGround);
+  const bottomOffset = pedestal?.plateThickness ?? -parameters.embed;
   return {
-    ...frame, roof, sp, gy, gF, gR, embedLevelR, pileGradeR,
-    botF: gF - parameters.embed, botR: embedLevelR - parameters.embed,
+    ...frame, roof, pedestal, inputSlope, sp, gy, gF, gR, embedLevelR, pileGradeR,
+    botF: gF + bottomOffset, botR: embedLevelR + bottomOffset,
   };
 }

@@ -43,6 +43,25 @@ function gridTexture(anisotropy: number) {
   return t;
 }
 
+/** 细小的深浅骨料纹理，前后柱、两坡及不同排布复用同一张贴图。 */
+function pedestalTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 256;
+  const ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = '#ededed';
+  ctx.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 460; i++) {
+    const x = Math.random() * 256, y = Math.random() * 256, r = 0.6 + Math.random() * 2.5;
+    ctx.fillStyle = i % 3 ? '#d4d4d4' : '#ffffff';
+    ctx.beginPath();
+    ctx.moveTo(x - r, y);
+    ctx.lineTo(x + r * .7, y - r);
+    ctx.lineTo(x + r * .4, y + r);
+    ctx.fill();
+  }
+  return new THREE.CanvasTexture(canvas);
+}
+
 const PALETTE = {
   drawing: { post: 0xb3b7bb, pile: 0x8b8f93, beam: 0xf0a020, brace: 0x96a6a5, postTie: 0x168eae, beamTie: 0xd45835, purlinTie: 0xa34fba, purlin: 0x3d7a50, buried: 0x858c92, bracket: 0x2f8fd8, clip: 0x38b26a, clamp: 0x8a63d2, purlinConnector: 0xff287d },
   steel:   { post: 0xb8bfc5, pile: 0x90979d, beam: 0xb8bfc5, brace: 0xb1b8be, postTie: 0xb8bfc5, beamTie: 0xb8bfc5, purlinTie: 0xb8bfc5, purlin: 0xa9b1b8, buried: 0x7d858c, bracket: 0x98a1a9, clip: 0xa3abb3, clamp: 0xc4cad0, purlinConnector: 0xa9b1b8 },
@@ -56,6 +75,7 @@ export function createMaterials(context: RuntimeContext, scene: SceneController)
     clamp: new THREE.MeshStandardMaterial({ roughness: 0.38, metalness: 0.45 }),   // 铝压块
     ground: new THREE.MeshLambertMaterial(),
     concrete: new THREE.MeshStandardMaterial({ color: 0x9b9994, roughness: 0.95, transparent: true, opacity: 0.58, depthWrite: false }),
+    pedestal: new THREE.MeshStandardMaterial({ color: 0x95999d, roughness: 1 }),
     // 紧固件统一金属灰色系，以色阶区分零件；六角头/螺母使用平面着色突出棱面。
     boltSteel: new THREE.MeshStandardMaterial({ color: 0xb4b4b4, roughness: 0.42, metalness: 0.5, flatShading: true }),
     boltNut: new THREE.MeshStandardMaterial({ color: 0x929292, roughness: 0.42, metalness: 0.5, flatShading: true }),
@@ -93,6 +113,7 @@ export function createMaterials(context: RuntimeContext, scene: SceneController)
   function initMaterials() {
     const anisotropy = scene.getScene().renderer.capabilities.getMaxAnisotropy();
     M.ground.map = gridTexture(anisotropy);
+    M.pedestal.map = pedestalTexture();
     modTop.map = cellTexture(anisotropy);
     M.ground.needsUpdate = true;
     modTop.needsUpdate = true;

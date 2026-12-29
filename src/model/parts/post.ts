@@ -1,21 +1,61 @@
-import { CylinderGeometry, Mesh } from 'three';
+import { BoxGeometry, CylinderGeometry, Mesh } from 'three';
 import type { FrameJoints } from '../../domain/frame-joints.ts';
 import type { PartOptions, BuildContext } from '../part-types.ts';
-import { NZ, EY, EX, V, MM } from '../geometry/core.ts';
+import { addMember, NZ, EZ, EY, EX, V, MM } from '../geometry/core.ts';
+import { createPlateWithHoles } from '../geometry/plate-geometry.ts';
 import { StructuralMemberPart } from './structural-member.ts';
 
 type PostOptions = PartOptions['post'] & {
   joint: FrameJoints['joints'][number];
 };
 
+/** 每排共用台座、底板和加劲肋几何，台座与钢件分别跟随地下、连接件开关。 */
+function createPedestal({ joint, pedestalMaterial, bracketMaterial, track }: PostOptions) {
+  const { pedestal, top: { x }, postSection } = joint;
+  if (!pedestal) return;
+  const { width, depth, height, topY, centerZ, plateWidth, plateDepth, plateThickness, plateHoles,
+    ribHeight, ribStraightHeight, ribBottomWidth, ribTopWidth, ribThickness, ribCorner } = pedestal;
+  const block = track(new BoxGeometry(width * MM, height * MM, depth * MM));
+  const halfWidth = plateWidth / 2, halfDepth = plateDepth / 2;
+  const plate = track(createPlateWithHoles({
+    outline: [[-halfWidth, -halfDepth], [halfWidth, -halfDepth], [halfWidth, halfDepth], [-halfWidth, halfDepth]],
+    thickness: plateThickness, holes: plateHoles,
+  }));
+  const rib = track(createPlateWithHoles({
+    outline: [[ribCorner, 0], [ribBottomWidth, 0], [ribBottomWidth, ribStraightHeight],
+      [ribTopWidth, ribHeight], [0, ribHeight], [0, ribCorner]],
+    thickness: ribThickness,
+  }));
+  const negativeX = EX.clone().negate(), negativeY = EY.clone().negate();
+  const plateTop = topY + plateThickness;
+  return ({ buried, hw, bolts }: BuildContext, webZ: number) => {
+    const z = webZ + centerZ;
+    addMember(buried, block, pedestalMaterial, V(x, topY - height / 2, z), EX, EY, EZ).name = '水泥台桩';
+    // 孔位按底板中心的 x、z 偏移给出，板从柱底向下拉伸至台顶。
+    addMember(hw, plate, bracketMaterial, V(x, plateTop, z), EX, EZ, negativeY).name = '柱脚底板';
+    for (const hole of plateHoles) {
+      bolts.addAnchor(V(x + hole.x, plateTop, z + hole.y), plateThickness);
+    }
+    for (const side of [-1, 1]) {
+      const origin = V(x + side * postSection.d / 2, plateTop, z - side * ribThickness / 2);
+      addMember(hw, rib, bracketMaterial, origin, side < 0 ? negativeX : EX, EY, side < 0 ? NZ : EZ).name = '柱脚加劲肋';
+    }
+    const web = V(x + ribThickness / 2, plateTop, webZ);
+    addMember(hw, rib, bracketMaterial, web, EZ, EY, negativeX).name = '柱脚加劲肋';
+  };
+}
+
 /** 同一排的立柱与可选钢桩。地面只是显示分界，安装标高始终以榀为基准。 */
 export class PostPart {
   private readonly concretePile;
+  private readonly placePedestal;
   private readonly segments;
   private readonly joint;
 
-  constructor({ material, buriedMaterial, pileMaterial, concreteMaterial, joint, memberCache, track }: PostOptions) {
+  constructor(options: PostOptions) {
+    const { material, buriedMaterial, pileMaterial, concreteMaterial, joint, memberCache, track } = options;
     this.joint = joint;
+    this.placePedestal = createPedestal(options);
     const { splice, concretePile } = joint;
     const post = new StructuralMemberPart({ name: '立柱', section: joint.postSection, material, memberCache, track });
     const pile = splice && new StructuralMemberPart({
@@ -34,7 +74,8 @@ export class PostPart {
     }
   }
 
-  build({ layout, zw, model, buried, bolts }: BuildContext) {
+  build(context: BuildContext) {
+    const { layout, zw, model, buried, bolts } = context;
     const { x } = this.joint.top;
     for (const [frame, z] of layout.zs.entries()) {
       for (const piece of this.segments) {
@@ -54,6 +95,7 @@ export class PostPart {
         pile.position.copy(V(x, centerY, z + zw + centerZ));
         buried.add(pile);
       }
+      this.placePedestal?.(context, z + zw);
     }
   }
 }

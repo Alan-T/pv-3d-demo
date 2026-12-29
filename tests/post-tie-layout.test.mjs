@@ -164,7 +164,7 @@ test('两类拉杆 C/L 往返切换及预设恢复：截面形状正确，各排
   assert.deepEqual(TIE_SECTION_LIB, libraryBefore);
 });
 
-test('三种立柱拉杆截面：安装肢居中，正负坡度下螺栓轴线穿过真实通孔', () => {
+test('各立柱拉杆截面安装肢居中，正负坡度下螺栓轴线穿过真实通孔', () => {
   for (const name of TIE_SECTION_LIB) for (const slopeEW of [-10, 0, 10]) {
     const members = structuredClone(PRESETS.A.layouts[0].members);
     members.postTie.section = name;

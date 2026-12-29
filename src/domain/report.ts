@@ -1,7 +1,8 @@
 import type { ModelParameters, Section, RoundBarSection, PresetId } from './design-types.ts';
 import { SURFACE_FINISH_OPTIONS } from '../config/catalogs.ts';
 import { PRESET_BENCHMARKS, type PresetBenchmark } from '../config/presets.ts';
-import { PURLIN_CUT_RULES, TIE_RULES } from '../config/engineering-rules.ts';
+import { FIX, PURLIN_CUT_RULES, TIE_RULES } from '../config/engineering-rules.ts';
+import type { FrameJoints } from './frame-joints.ts';
 import { fastenerLabel, JOINT_FASTENER_RULES } from './specs/fastener-spec.ts';
 import type { EWLayout, Solution } from './solve.ts';
 import { postCutLength } from './roof-layout.ts';
@@ -17,13 +18,14 @@ type ReportLayout = EWLayout & {
   braceTies: BraceTieRow[];
   beamTies: BeamTies;
   purlinTies: PurlinTies;
-  joints: { plateCount: number; specLabel: string }[];
+  joints: Pick<FrameJoints['joints'][number], 'plateCount' | 'specLabel' | 'pedestal'>[];
   purlinClip: { name: string };
   purlinConnector: { name: string } | null;
   counts: {
     clip: number;
     m16: number;
     m12: number;
+    anchors: number;
     m8: number;
     m8c: number;
     postTieBolts: number;
@@ -152,6 +154,11 @@ function postRows(solution: Solution, frames: number, slope = '', left = solutio
   }
   const firstLabel = front + (solution.singlePost ? '立柱' : '柱');
   const lengthF = postCutLength(solution.lenF, left.lenF);
+  if (solution.pedestal) {
+    const rows: ReportRow[] = [[firstLabel + '净长', `${lengthF} mm × ${frames}`]];
+    if (!solution.singlePost) rows.push([rear + '柱净长', `${postCutLength(solution.lenR, left.lenR)} mm × ${frames}`]);
+    return rows;
+  }
   const exposedF = lengthF - (solution.gF - solution.botF);
   const rows: ReportRow[] = [
     [firstLabel + ' 总长（露出）', `${lengthF}（${Math.round(exposedF)}）× ${frames}`],
@@ -191,6 +198,27 @@ function frameMemberRows(slopes: ReportSlope[]): ReportRow[] {
   return rows;
 }
 
+function pedestalRows(slopes: ReportSlope[], anchors: number): ReportRow[] {
+  const base = slopes[0].layout.joints[0].pedestal;
+  if (!base) return [];
+  const sizes = new Map<string, number>();
+  let total = 0;
+  for (const { layout } of slopes) {
+    for (const { pedestal } of layout.joints) {
+      if (!pedestal) continue;
+      const size = `${pedestal.width}*${pedestal.depth}*${pedestal.height}`;
+      sizes.set(size, (sizes.get(size) ?? 0) + layout.frames);
+      total += layout.frames;
+    }
+  }
+  return [
+    ['水泥台桩', [...sizes].map(([size, count]) => `${size} × ${count} 座`).join('；')],
+    ['柱脚底板', `${base.plateSpec} × ${total} 块`],
+    ['柱脚加强筋', `${base.wingSpec} × ${total * 3} 块`],
+    [`M${FIX.pedestal.anchor.diameter} 柱脚锚栓`, `${anchors} 套（含平垫、弹垫和螺母）`],
+  ];
+}
+
 function hardwareRows(parameters: ModelParameters, slopes: ReportSlope[], rodDiameter: number): ReportRow[] {
   const { layout } = slopes[0];
   const { joints } = layout;
@@ -206,6 +234,7 @@ function hardwareRows(parameters: ModelParameters, slopes: ReportSlope[], rodDia
     }
   }
   const rows: ReportRow[] = [
+    ...pedestalRows(slopes, counts.anchors),
     ['斜撑连接板', `${plateCount} 块 · ${joints[0].specLabel}`],
     ['檩托', `${counts.clip} 个（${layout.purlinClip.name}）`],
     [`${fastenerLabel('top')} 立柱连接螺栓`, `${counts.m16} 套`],

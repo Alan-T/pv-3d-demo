@@ -1,5 +1,5 @@
 import type { ParameterFieldConfig } from '../domain/design-types.ts';
-import { PILE_FOUNDATION_TYPES, PURLIN_CLIP_SPECS, PURLIN_CONNECTOR_SPECS, ROOF_TYPES } from './catalogs.ts';
+import { PEDESTAL_SPECS, PILE_FOUNDATION_TYPES, PURLIN_CLIP_SPECS, PURLIN_CONNECTOR_SPECS, ROOF_TYPES } from './catalogs.ts';
 import { FIX, MODULE_MOUNTING, PURLIN_CUT_RULES, SOLVE_RULES } from './engineering-rules.ts';
 
 export const TIE_TYPE_FIELDS = [
@@ -20,8 +20,13 @@ export const PARAMETER_FIELDS: ParameterFieldConfig[] = [
   { key: 'beamTies', label: '斜梁拉杆', type: 'select', options: [['none', '无'], ['ends', '首末跨'], ['all', '全部跨'], ['custom', '自定义']],
     hint: `每跨两根圆钢交叉布置，穿过斜梁下部腹板，距梁端各 ${FIX.beamTieInset} mm。每端依次安装扇形垫片、大平垫、弹垫和两颗 M10 螺母。` },
   { key: 'pileFoundationType', label: '桩基础类型', type: 'select', options: PILE_FOUNDATION_TYPES },
+  { key: 'pedestalPlate', label: '底板', type: 'select', options: Object.values(PEDESTAL_SPECS.plate),
+    hint: '长 * 宽 * 厚（mm）。板厚从立柱净长中扣除。', showWhen: { key: 'pileFoundationType', values: ['c'] } },
   { key: 'pilePostSegmented', label: '桩柱是否分段', type: 'bool',
     showWhen: { key: 'pileFoundationType', values: ['a', 'b'] } },
+  { key: 'pedestalHeight', label: '水泥台高度', type: 'number', unit: 'mm', min: 1, step: 1,
+    hint: '每根立柱下设置独立水泥台，台宽与台高相同。调整台高只改变台底位置，不改变立柱长度。',
+    showWhen: { key: 'pileFoundationType', values: ['c'] } },
   { key: 'tilt',   label: '组件倾角',        unit: '°',  min: 5,    max: 60,   step: 0.5 },
   { key: 'roofType', label: '屋面形式', type: 'select', options: ROOF_TYPES,
     hint: '人字顶两坡共用倾角、组件排数和构件规格，组件排数按单坡填写。南北坡度按绝对值从左向右下坡。' },

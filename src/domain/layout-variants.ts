@@ -1,7 +1,7 @@
 import type { AccessoryKey, LayoutMember, LayoutPreset, MemberKey, ModelParameters, ProjectInfo, SharedParameters } from './design-types.ts';
 import { DUAL_POST_MEMBER_KEYS } from './design-types.ts';
 import { BRACE_SWITCH_DEFAULTS } from '../config/engineering-rules.ts';
-import { BEAM_TIE_SECTION_LIB, SECTION_LABEL } from '../config/catalogs.ts';
+import { BEAM_TIE_SECTION_LIB, PEDESTAL_SPECS, SECTION_LABEL } from '../config/catalogs.ts';
 import {
   clearOuterBraceParameters, getLayoutParameters, getLayoutRoofSpacing, initializeRoofSpacing, splitDrawingPreset,
   type StoredDrawingPreset, type StoredLayout,
@@ -11,6 +11,7 @@ import { reconcileLayout, updateBraceConnector } from './parameter-rules.ts';
 import { getPurlinDimensions } from './solve.ts';
 import { getMaxPurlinLength } from './purlin-cut.ts';
 import { hasSegmentedPiles } from './pile-post-splice.ts';
+import { getPedestalSpec, initializePedestal } from './concrete-pedestal.ts';
 
 export { getLayoutParameters };
 
@@ -33,7 +34,7 @@ function defaultPileMember(post: LayoutMember): LayoutMember {
 
 function normalizeLayout(stored: StoredLayout, sharedParameters: SharedParameters, defaults: WeakMap<LayoutMember, LayoutMember>) {
   const { members, sections, materials, accessories, quantity } = stored;
-  const { purlinClip, purlinConnector, ...settings } = getLayoutParameters(stored);
+  const { purlinClip, purlinConnector, pedestalPlate, ...settings } = getLayoutParameters(stored, sharedParameters.singlePost);
   const normalizedMembers = {} as LayoutPreset['members'];
   for (const key of memberKeys) {
     if (sharedParameters.singlePost && dualPostKeys.has(key)) continue;
@@ -73,6 +74,8 @@ function normalizeLayout(stored: StoredLayout, sharedParameters: SharedParameter
         section: '', // 根据当前排布重新匹配单块连接板规格。
         material: accessoryMaterial('braceConnector') ?? materials?.braceConnectorF ?? materials?.braceConnectorR ?? '',
       },
+      pedestalPlate: { section: pedestalPlate, material: accessoryMaterial('pedestalPlate') ?? 'Q235B' },
+      pedestalWing: { section: PEDESTAL_SPECS.wing, material: accessoryMaterial('pedestalWing') ?? 'Q235B' },
     },
   };
   updateBraceConnector(normalized, sharedParameters);
@@ -83,7 +86,9 @@ export class DrawingLayouts {
   private readonly preset: StoredDrawingPreset;
   private readonly pileDefaults = new WeakMap<LayoutMember, LayoutMember>();
   private readonly dualPostMembers = new WeakMap<DrawingLayout, DualPostMembers>();
+  private readonly manualPlates = new WeakSet<LayoutMember>();
   private inactiveBraceSettings?: BraceSettings;
+  private savedEmbed!: number;
   private tradeTerm!: ProjectInfo['tradeTerm'];
   sharedParameters!: SharedParameters;
   layouts!: DrawingLayout[];
@@ -100,10 +105,15 @@ export class DrawingLayouts {
     if (!layouts.length) throw new RangeError('每张图纸至少需要一种排布');
     this.tradeTerm = this.preset.tradeTerm;
     this.inactiveBraceSettings = undefined;
+    this.savedEmbed = this.preset.embed || 1500;
     this.sharedParameters = sharedParameters;
-    this.layouts = layouts.map((layout, index) => ({
-      ...normalizeLayout(layout, sharedParameters, this.pileDefaults), id: String(index + 1), label: `排布${index + 1}`,
-    }));
+    const defaultPlate = getPedestalSpec(sharedParameters.singlePost).plateSpec;
+    this.layouts = layouts.map((layout, index) => {
+      const normalized = normalizeLayout(layout, sharedParameters, this.pileDefaults);
+      const plate = normalized.accessories.pedestalPlate;
+      if (plate.section !== defaultPlate) this.manualPlates.add(plate);
+      return { ...normalized, id: String(index + 1), label: `排布${index + 1}` };
+    });
     this.activeId = this.layouts[0].id;
     this.nextId = this.layouts.length + 1;
   }
@@ -151,8 +161,11 @@ export class DrawingLayouts {
       shared.braceOutF = next.braceOutF;
       shared.braceOutR = next.braceOutR;
     }
+    const defaultPlate = getPedestalSpec(single).plateSpec;
     for (const layout of this.layouts) {
-      const { members } = layout;
+      const { members, accessories } = layout;
+      // 只让未选过底板的排布跟随柱型，保留手选规格和材质。
+      if (!this.manualPlates.has(accessories.pedestalPlate)) accessories.pedestalPlate.section = defaultPlate;
       if (single) {
         const saved: DualPostMembers = {};
         for (const key of DUAL_POST_MEMBER_KEYS) {
@@ -196,18 +209,30 @@ export class DrawingLayouts {
     const previousCuts = this.getCutSettings();
     const wasSingle = this.sharedParameters.singlePost;
     const wasSegmented = hasSegmentedPiles(this.sharedParameters);
+    const wasPedestal = this.sharedParameters.pileFoundationType === 'c';
+    if (!wasPedestal) this.savedEmbed = this.sharedParameters.embed;
     this.tradeTerm = tradeTerm;
     const active = this.active;
     const local = getLayoutParameters(active);
     for (const [key, value] of Object.entries(structuredClone(parameters))) {
       if (key === 'maxPurlin') continue;
-      if (key === 'purlinClip' || key === 'purlinConnector') {
+      if (key === 'pedestalPlate') {
+        const plate = active.accessories.pedestalPlate;
+        if (typeof value === 'string' && value !== plate.section && getPedestalSpec(wasSingle, value).plateSpec === value) {
+          plate.section = value;
+          this.manualPlates.add(plate);
+        }
+      } else if (key === 'purlinClip' || key === 'purlinConnector') {
         if (typeof value === 'string') active.accessories[key].section = value;
       }
       else if (Object.hasOwn(local, key)) Object.assign(active, { [key]: value });
       else if (Object.hasOwn(this.sharedParameters, key)) Object.assign(this.sharedParameters, { [key]: value });
     }
     if (wasSingle !== this.sharedParameters.singlePost) this.switchPostCount(this.sharedParameters.singlePost);
+    if (wasPedestal && this.sharedParameters.pileFoundationType !== 'c' && !this.sharedParameters.embed) {
+      this.sharedParameters.embed = this.savedEmbed;
+    }
+    initializePedestal(this.sharedParameters);
     initializeRoofSpacing(this.sharedParameters, this.layouts);
     if (!wasSegmented && hasSegmentedPiles(this.sharedParameters)) {
       for (const layout of this.layouts) this.syncPileDefaults(layout);
@@ -228,6 +253,7 @@ export class DrawingLayouts {
   add() {
     const id = String(this.nextId++);
     const copy = { ...structuredClone(this.active), id, label: `排布${this.layouts.length + 1}`, quantity: 1 };
+    if (this.manualPlates.has(this.active.accessories.pedestalPlate)) this.manualPlates.add(copy.accessories.pedestalPlate);
     const saved = this.dualPostMembers.get(this.active);
     if (saved) this.dualPostMembers.set(copy, structuredClone(saved));
     this.syncPileDefaults(copy);

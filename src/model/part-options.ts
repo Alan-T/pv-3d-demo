@@ -14,6 +14,7 @@ interface PartDependencies {
     | 'pile'
     | 'buried'
     | 'concrete'
+    | 'pedestal'
     | 'beam'
     | 'brace'
     | 'bracket'
@@ -56,6 +57,7 @@ export function createPartOptions({ sections, materials, connections, geometry, 
       ...member,
       material: materials.post, buriedMaterial: materials.buried,
       pileMaterial: materials.pile, concreteMaterial: materials.concrete,
+      bracketMaterial: materials.bracket, pedestalMaterial: materials.pedestal,
     },
     brace: { ...member, material: materials.brace },
     braceConnector: {

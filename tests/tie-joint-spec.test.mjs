@@ -131,7 +131,7 @@ test('后立柱水平拉杆只有一个方向时，两侧节点均使用实际�
   }
 });
 
-test('檩条拉杆节点与实体安装孔及两端对齐，坡度只施加一次，三种截面均可用', () => {
+test('各截面的檩条拉杆节点与实体安装孔及两端对齐，坡度只施加一次', () => {
   for (const slopeEW of [-10, 0, 10]) for (const tie of getSectionLibrary('purlinTie')) {
     const { solution, layout } = fixture({ slopeEW, purlinTies: 'custom', purlinTieSpans: [1, 0, 1] }, { purlinTie: tie.name });
     const specs = createTieJointSpecs(solution, layout, solution.sections);

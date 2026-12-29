@@ -1,6 +1,12 @@
 /** 构件尺寸和安装边距，单位 mm。 */
 export const FIX = {
   concretePile: { diameterAllowance: 100, endAllowance: 50 }, // mm：桩径比柱截面较大边增加 100，桩顶和桩底各延伸 50
+  pedestal: {
+    defaultHeight: 400, widthAllowance: 600, // 台长 = 2 × 柱腹板宽 + 余量，台宽同台高
+    ribTopWidth: 20, ribStraightHeight: 20, ribCorner: 20, // Deal 柱脚侧翼顶宽、外侧直段、内角切口
+    // 按两向 CAD 示意，从立柱外缘各偏移 10 mm，C90×50 对应孔距 110×70。
+    anchor: { diameter: 12, sideOffset: 10, projection: 40 } as const,
+  },
   pilePostSplice: {
     endOffset: 75,         // 接头中心线上下分别伸出 75，桩柱搭接 150
   },

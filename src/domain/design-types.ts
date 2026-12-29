@@ -1,13 +1,14 @@
 import type { DESIGN_METHODS, DESIGN_STANDARDS, PILE_FOUNDATION_TYPES, PRODUCT_TYPES, ROOF_TYPES, TRADE_TERMS } from '../config/catalogs.ts';
 
-export type PresetId = 'A' | 'B' | 'C';
+export type PresetId = 'A' | 'B' | 'C' | 'D';
 export type ToggleValue = boolean | 0 | 1;
 export type TieTypeKey = 'braceTieEnabled' | 'postTieEnabled' | 'beamTieEnabled';
 type ProfileTieKey = 'postTie' | 'purlinTie';
 export type MemberKey = 'postF' | 'postR' | 'pileF' | 'pileR' | 'beam' | 'purlin' | 'braceF' | 'braceR'
   | 'braceOF' | 'braceOR' | ProfileTieKey | 'beamTie' | 'braceTie';
 export type PurlinAccessory = 'purlinClip' | 'purlinConnector';
-export type AccessoryKey = PurlinAccessory | 'braceConnector';
+export type SelectableAccessory = PurlinAccessory | 'pedestalPlate';
+export type AccessoryKey = SelectableAccessory | 'braceConnector' | 'pedestalWing';
 type ClampSpecsByLength = Readonly<Record<number, `${number}-L${number}*Φ${number}`>>;
 export interface ClampCatalog {
   mid: ClampSpecsByLength;
@@ -66,6 +67,7 @@ export interface SharedParameters extends Record<SurfaceFinishKey, string>, Reco
   hole: number; rows: number; fix: 'bolt' | 'clamp'; serratedWasher: ToggleValue; clampL: number;
   pileFoundationType: (typeof PILE_FOUNDATION_TYPES)[number]['value'];
   pilePostSegmented: ToggleValue;
+  pedestalHeight: number;
   roofType: (typeof ROOF_TYPES)[number]['value'];
   innerPostSpacing: number;
   tilt: number; h0: number; span: number; embed: number; slopeNS: number; slopeEW: number;
@@ -98,7 +100,7 @@ export interface LayoutPreset extends LayoutSettings {
 export interface DrawingPreset extends ProjectInfo, Omit<SharedParameters, 'maxPurlin' | 'singlePost'> {
   layouts: LayoutPreset[];
 }
-export type ModelParameters = SharedParameters & LayoutSettings & Record<PurlinAccessory, string>;
+export type ModelParameters = SharedParameters & LayoutSettings & Record<SelectableAccessory, string>;
 export type ParameterKey = keyof ModelParameters;
 export type NumericParameterKey = { [K in ParameterKey]-?: NonNullable<ModelParameters[K]> extends number ? K : never }[ParameterKey];
 interface FieldBase {

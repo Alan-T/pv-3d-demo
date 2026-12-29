@@ -21,9 +21,10 @@ test('图纸顶层的项目资料供表单独立编辑，初始化和重置模�
     drawing.reset();
     const initial = getPresetParameters(preset), restored = drawing.getModelParameters();
     const single = preset === PRESETS.C;
-    assert.equal(preset.tradeTerm, single ? 'FOB' : 'DDP');
+    const fob = preset === PRESETS.C || preset === PRESETS.D;
+    assert.equal(preset.tradeTerm, fob ? 'FOB' : 'DDP');
     for (const parameters of [initial, restored]) {
-      assert.equal(parameters.maxPurlin, single ? 9000 : 5700);
+      assert.equal(parameters.maxPurlin, fob ? 9000 : 5700);
       assert.equal(parameters.singlePost, single);
     }
     for (const [key, value] of Object.entries(projectInfo)) {
@@ -183,10 +184,10 @@ test('复制排布独立保留自定义段长，重置后恢复各模板排布�
 });
 
 const singlePlate = '160*120*5.75', doublePlate = '280*120*5.75';
-const accessoryKeys = ['purlinClip', 'purlinConnector', 'braceConnector'];
+const accessoryKeys = ['purlinClip', 'purlinConnector', 'braceConnector', 'pedestalPlate', 'pedestalWing'];
 
-test('预设按柱数保存大件和 3 种小件的规格、材质，斜撑连接件保存单块板尺寸', () => {
-  for (const [preset, spec] of [[PRESETS.A, singlePlate], [PRESETS.B, doublePlate], [PRESETS.C, singlePlate]]) {
+test('预设按柱数保存大件和小件的规格、材质，斜撑连接件保存单块板尺寸', () => {
+  for (const [preset, spec] of [[PRESETS.A, singlePlate], [PRESETS.B, doublePlate], [PRESETS.C, singlePlate], [PRESETS.D, singlePlate]]) {
     const single = preset === PRESETS.C;
     const keys = Object.keys(SECTION_LABEL).filter(key => !single || !['postR', 'pileR', 'braceOF', 'braceOR'].includes(key)).sort();
     for (const layout of [...preset.layouts, ...new DrawingLayouts(preset).layouts]) {
@@ -200,6 +201,8 @@ test('预设按柱数保存大件和 3 种小件的规格、材质，斜撑连�
         assert.deepEqual(Object.keys(member).sort(), ['material', 'section']);
       }
       assert.equal(layout.accessories.braceConnector.section, spec);
+      assert.equal(layout.accessories.pedestalPlate.section, single ? '300*200*12.0' : '200*200*8.0');
+      assert.equal(layout.accessories.pedestalWing.section, '80*50*4.75');
       for (const key of accessoryKeys) assert.equal(layout.accessories[key].material, 'Q235B');
       assert.equal(layout.members.beamTie.section, 'M10');
       assert.equal(layout.members.braceTie.section, 'C50*30*10*1.6');
@@ -240,6 +243,54 @@ test('修改柱截面与共用外斜撑时同步各排布连接板尺寸，材�
   assert.deepEqual(drawing.layouts.map(layout => layout.accessories.braceConnector.material), ['Q235B', 'Q235B']);
 });
 
+test('柱脚底板和加强筋独立维护材质，换柱型只更新默认底板，切回水泥台与重置时保留正确值', () => {
+  const drawing = new DrawingLayouts(PRESETS.D);
+  const grades = () => drawing.layouts.map(({ accessories: a }) => [a.pedestalPlate.material, a.pedestalWing.material]);
+  drawing.setMaterialGrade('pedestalPlate', 'Q355B');
+  drawing.setMaterialGrade('pedestalWing', 'S350GD');
+  drawing.add();
+  drawing.setMaterialGrade('pedestalWing', '');
+  drawing.captureParameters({ singlePost: true, pileFoundationType: 'b' });
+  for (const { accessories } of drawing.layouts) {
+    assert.equal(accessories.pedestalPlate.section, '300*200*12.0');
+    assert.equal(accessories.pedestalWing.section, '80*50*4.75');
+  }
+  drawing.select('1');
+  drawing.captureParameters({ singlePost: false, pileFoundationType: 'c' });
+  assert.deepEqual(grades(), [['Q355B', 'S350GD'], ['Q355B', '']]);
+  const restored = new DrawingLayouts({ ...PRESETS.D, layouts: drawing.layouts });
+  assert.deepEqual(restored.layouts, drawing.layouts);
+  drawing.reset();
+  assert.deepEqual(grades(), [['Q235B', 'Q235B']]);
+});
+
+test('底板手选后按排布保存，切换柱型、复制、重新加载和重置均保留正确的规格', () => {
+  const small = '200*200*8.0', large = '300*200*12.0';
+  const drawing = new DrawingLayouts(PRESETS.D);
+  const plates = () => drawing.layouts.map(layout => layout.accessories.pedestalPlate.section);
+  drawing.add();
+  drawing.captureParameters({ pedestalPlate: large });
+  drawing.add();
+  assert.deepEqual(plates(), [small, large, large]);
+  assert.ok(drawing.layouts.every(layout => !Object.hasOwn(layout, 'pedestalPlate')));
+  drawing.captureParameters({ singlePost: true });
+  assert.deepEqual(plates(), [large, large, large]);
+  drawing.captureParameters({ singlePost: false, pileFoundationType: 'b' });
+  drawing.captureParameters({ pileFoundationType: 'c' });
+  assert.deepEqual(plates(), [small, large, large]);
+  const saved = structuredClone({ ...PRESETS.D, layouts: drawing.layouts });
+  saved.layouts[1].accessories.pedestalWing.section = '100*50*5.0';
+  saved.layouts[1].accessories.pedestalWing.material = 'Q355B';
+  const restored = new DrawingLayouts(saved);
+  restored.select('2');
+  assert.equal(restored.getModelParameters().pedestalPlate, large);
+  assert.deepEqual(restored.active.accessories.pedestalWing, { section: '80*50*4.75', material: 'Q355B' });
+  restored.captureParameters({ pedestalPlate: 'invalid' });
+  assert.equal(restored.active.accessories.pedestalPlate.section, large);
+  drawing.reset();
+  assert.deepEqual(plates(), [small]);
+});
+
 test('旧 members 中的小件迁入 accessories，保留独立材质和檩条附件规格，连接板仍自动选型', () => {
   const preset = structuredClone(PRESETS.B);
   const legacy = preset.layouts[0];
@@ -256,6 +307,8 @@ test('旧 members 中的小件迁入 accessories，保留独立材质和檩条�
   assert.deepEqual(drawing.active.members, PRESETS.B.layouts[0].members);
   assert.deepEqual(drawing.active.accessories, {
     ...accessories, braceConnector: { section: doublePlate, material: 'Q355B' },
+    pedestalPlate: { section: '200*200*8.0', material: 'Q235B' },
+    pedestalWing: { section: '80*50*4.75', material: 'Q235B' },
   });
   const parameters = drawing.getModelParameters();
   assert.deepEqual(parameters, getPresetParameters(preset, legacy));
@@ -618,10 +671,10 @@ test('重置恢复被删除的模板排布、原始顺序和套数，并选中�
     assert.equal(layout.accessories.braceConnector.section, singlePlate);
     assert.equal(layout.quantity, layouts[index].quantity);
   }
-  const emptyAccessories = { purlinClip: '', purlinConnector: '' };
+  const emptyAccessories = { purlinClip: '', purlinConnector: '', pedestalPlate: '200*200*8.0' };
   const expectedFirst = {
     ...emptyAccessories, tilt: 25, maxPurlin: 9000, pilePostSegmented: false, cols: 29, pitch: 2500, offset: 11,
-    roofType: 0, innerPostSpacing: 0,
+    roofType: 0, innerPostSpacing: 0, pedestalHeight: 0,
     singlePost: false, braceTieEnabled: false, postTieEnabled: true, beamTieEnabled: false,
     braceTies: 'ends', braceTieSpans: [],
     beamTies: 'ends', beamTieSpans: [],

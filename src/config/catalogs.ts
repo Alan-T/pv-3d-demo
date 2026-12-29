@@ -56,6 +56,7 @@ export const SECTION_LIB: string[] = [
 // 立柱拉杆和檩条拉杆共用截面规格名称，材质牌号按排布中的构件分别设置。
 export const TIE_SECTION_LIB: string[] = [
   'L35*35*1.6',
+  'C50*30*10*1.8',
   'C59*39*8*1.6',
   'C60*40*10*1.6',
 ];
@@ -68,6 +69,11 @@ export const BRACE_CONNECTOR_SPECS: readonly [single: string, double: string] = 
   '160*120*5.75', // 单面板
   '280*120*5.75', // 双面板
 ];
+// 水泥台桩柱脚（mm）。两种底板均可选，柱型只决定默认值。加强筋为高*底宽*厚。
+export const PEDESTAL_SPECS = {
+  plate: { dual: '200*200*8.0', single: '300*200*12.0' },
+  wing: '80*50*4.75',
+};
 // 檩条连接件规格名称：高度*翼缘宽*板厚*长度（mm），按高度、宽度、板厚升序维护。
 export const PURLIN_CONNECTOR_SPECS = [
   'U88*45*2.75*220',
