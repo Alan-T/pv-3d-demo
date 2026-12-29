@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { computed } from 'vue';
 import type { DesignerSnapshot } from '../app/designer-snapshot.ts';
 import type { DrawingLayout } from '../domain/layout-variants.ts';
 import type { Designer } from '../app/designer.ts';
@@ -12,7 +11,7 @@ import FieldSelect from './FieldSelect.vue';
 import PurlinCutEditor from './PurlinCutEditor.vue';
 import HelpHint from './HelpHint.vue';
 
-const props = defineProps<{ snapshot: DesignerSnapshot; currentLayout: DrawingLayout; ready?: boolean }>();
+defineProps<{ snapshot: DesignerSnapshot; currentLayout: DrawingLayout; ready?: boolean }>();
 defineEmits<{
   parameter: [key: ParameterKey, value: string | boolean, input?: HTMLInputElement];
   'layout-quantity': [input: HTMLInputElement];
@@ -27,11 +26,7 @@ defineEmits<{
 
 const layoutKeys: ParameterKey[] = ['cols', 'pitchEnd', 'pitch'];
 const layoutFields = layoutKeys.map(key => findParameterField(key)!);
-const cutMode = findParameterField('purlinCutMode')!;
-const purlinCutModeField = computed(() => ({
-  ...cutMode,
-  hint: `当前檩条最大长度为 ${props.snapshot.parameters.maxPurlin} mm。${cutMode.hint}`,
-}));
+const purlinCutModeField = findParameterField('purlinCutMode')!;
 const braceTieField = findParameterField('braceTies')!;
 const braceDirections = [
   { value: 0, label: '不装' },
@@ -63,6 +58,7 @@ const postTieModes = [['none', '无'], ['ends', '首末跨'], ['all', '全部跨
 
     <h5>檩条分段</h5>
     <parameter-field :definition="purlinCutModeField" :parameters="snapshot.parameters" :disabled="!ready"
+      :select-description="`檩条最大长度 ${snapshot.parameters.maxPurlin} mm`"
       @change="(...args) => $emit('parameter', ...args)" />
     <purlin-cut-editor v-if="snapshot.parameters.purlinCutMode === 'custom'" :key="`${snapshot.preset}-${currentLayout.id}`"
       :lengths="snapshot.parameters.purlinCutLengths" :total="snapshot.purlinLength" :error="snapshot.purlinCutError"

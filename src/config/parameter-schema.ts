@@ -48,7 +48,7 @@ export const PARAMETER_FIELDS: ParameterFieldConfig[] = [
   { key: 'rows', label: '组件排数（沿坡）', type: 'select', unit: '排', numericOptions: [2, 3] },
   { key: 'outer',  label: '外斜撑',          type: 'bool', hint: '立柱外侧再加一根斜撑，撑住斜梁悬挑段（与内斜撑共用连接板）' },
   ...TIE_TYPE_FIELDS,
-  { key: 'cols',   label: '组件列数（东西向）', unit: '列', min: 1,  max: 60,   step: 1,
+  { key: 'cols',   label: '组件列数', unit: '列', min: 1,  max: 60,   step: 1,
     hint: `榀数由列数算出：檩条两端悬挑不超过首末跨榀距 ${SOLVE_RULES.ew.maxEndOverhangRatio} 倍的最少榀数` },
   { key: 'pitch',  label: '中间跨榀距',      unit: 'mm', min: 2000, max: 4500, step: 100 },
   { key: 'pitchEnd', label: '首末跨榀距',    unit: 'mm', min: 1500, max: 4500, step: 100,
