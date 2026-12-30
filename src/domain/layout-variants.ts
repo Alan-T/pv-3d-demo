@@ -1,13 +1,13 @@
 import type { AccessoryKey, LayoutMember, LayoutPreset, MemberKey, ModelParameters, ProjectInfo, SharedParameters } from './design-types.ts';
-import { DUAL_POST_MEMBER_KEYS } from './design-types.ts';
-import { BRACE_SWITCH_DEFAULTS } from '../config/engineering-rules.ts';
-import { BEAM_TIE_SECTION_LIB, PEDESTAL_SPECS, SECTION_LABEL } from '../config/catalogs.ts';
+import { DUAL_POST_MEMBER_KEYS, POST_CONNECTOR_KEYS, SCREW_ACCESSORY_KEYS } from './design-types.ts';
+import { BRACE_SWITCH_DEFAULTS, FOUNDATION_EMBED_DEFAULTS } from '../config/engineering-rules.ts';
+import { FOUNDATION_MEMBER_DEFAULTS, PEDESTAL_SPECS, SECTION_LABEL, TIE_MEMBER_DEFAULTS } from '../config/catalogs.ts';
 import {
   clearOuterBraceParameters, getLayoutParameters, getLayoutRoofSpacing, initializeRoofSpacing, splitDrawingPreset,
   type StoredDrawingPreset, type StoredLayout,
 } from './model-parameters.ts';
 import { getDefaultPileSection, getSectionSpec, isMemberKey } from './specs/section-spec.ts';
-import { reconcileLayout, updateBraceConnector } from './parameter-rules.ts';
+import { reconcileLayout, updatePostConnectors } from './parameter-rules.ts';
 import { getPurlinDimensions } from './solve.ts';
 import { getMaxPurlinLength } from './purlin-cut.ts';
 import { hasSegmentedPiles } from './pile-post-splice.ts';
@@ -19,8 +19,11 @@ export type DrawingLayout = LayoutPreset & { id: string; label: string };
 const memberKeys = Object.keys(SECTION_LABEL) as MemberKey[];
 const dualPostKeys = new Set<MemberKey>(DUAL_POST_MEMBER_KEYS);
 type DualPostMembers = Pick<LayoutPreset['members'], typeof DUAL_POST_MEMBER_KEYS[number]>;
+type FoundationMembers = Pick<LayoutPreset['members'], 'postF' | 'postR' | 'pileF' | 'pileR' | 'postTie'>
+  & Pick<LayoutPreset['accessories'], typeof POST_CONNECTOR_KEYS[number]>;
 type BraceSettings = Pick<SharedParameters, 'braceTopF' | 'braceTopR' | 'outer' | 'braceOutF' | 'braceOutR'>;
 const pilePostPairs = [['pileF', 'postF'], ['pileR', 'postR']] as const;
+const screwMemberPairs = [['postF', 'postR'], ['pileF', 'pileR']] as const;
 
 export function getLayoutPart({ members, accessories }: LayoutPreset, key: string) {
   if (isMemberKey(key)) return members[key];
@@ -29,7 +32,15 @@ export function getLayoutPart({ members, accessories }: LayoutPreset, key: strin
 
 function defaultPileMember(post: LayoutMember): LayoutMember {
   const section = getSectionSpec(post.section, 'postF');
-  return { section: section && section.type !== 'L' ? getDefaultPileSection(section).name : '', material: post.material };
+  return {
+    section: section ? getDefaultPileSection(section).name : '',
+    material: section?.type === 'tube' ? FOUNDATION_MEMBER_DEFAULTS.screw.pileMaterial : post.material,
+  };
+}
+
+function defaultFoundationMembers(screw: boolean): FoundationMembers {
+  const { post, postTie } = screw ? FOUNDATION_MEMBER_DEFAULTS.screw : FOUNDATION_MEMBER_DEFAULTS.standard;
+  return { postF: { ...post }, pileF: defaultPileMember(post), postTie: { ...postTie } };
 }
 
 function normalizeLayout(stored: StoredLayout, sharedParameters: SharedParameters, defaults: WeakMap<LayoutMember, LayoutMember>) {
@@ -55,30 +66,37 @@ function normalizeLayout(stored: StoredLayout, sharedParameters: SharedParameter
     }
     defaults.set(steelPile, initial);
   }
+  for (const key of ['braceTie', 'beamTie'] as const) {
+    const tie = normalizedMembers[key];
+    if (!tie.section) tie.section = TIE_MEMBER_DEFAULTS[key].section;
+    if (members?.[key]?.material == null && materials?.[key] == null) tie.material = TIE_MEMBER_DEFAULTS[key].material;
+  }
   // 旧排布的圆钢规格由 Φ10 改名为 M10，保留已选材质。
-  const { beamTie, braceTie } = normalizedMembers;
-  if (!braceTie.section) braceTie.section = 'C50*30*10*1.6';
-  if (members?.braceTie?.material == null && materials?.braceTie == null) braceTie.material = 'S420GD';
-  if (!beamTie.section) beamTie.section = BEAM_TIE_SECTION_LIB[0];
-  else if (beamTie.section === 'Φ10') beamTie.section = 'M10';
-  if (members?.beamTie?.material == null && materials?.beamTie == null) beamTie.material = 'Q235B';
+  if (normalizedMembers.beamTie.section === 'Φ10') normalizedMembers.beamTie.section = 'M10';
 
   const accessoryMaterial = (key: AccessoryKey) =>
     accessories?.[key]?.material ?? members?.[key]?.material ?? materials?.[key];
-  const normalized = {
+  const normalized: LayoutPreset = {
     ...settings, quantity, members: normalizedMembers,
     accessories: {
       purlinClip: { section: purlinClip, material: accessoryMaterial('purlinClip') ?? '' },
       purlinConnector: { section: purlinConnector, material: accessoryMaterial('purlinConnector') ?? '' },
-      braceConnector: {
-        section: '', // 根据当前排布重新匹配单块连接板规格。
-        material: accessoryMaterial('braceConnector') ?? materials?.braceConnectorF ?? materials?.braceConnectorR ?? '',
-      },
-      pedestalPlate: { section: pedestalPlate, material: accessoryMaterial('pedestalPlate') ?? 'Q235B' },
-      pedestalWing: { section: PEDESTAL_SPECS.wing, material: accessoryMaterial('pedestalWing') ?? 'Q235B' },
+      pedestalPlate: { section: pedestalPlate, material: accessoryMaterial('pedestalPlate') ?? PEDESTAL_SPECS.defaultMaterial },
+      pedestalWing: { section: PEDESTAL_SPECS.wing, material: accessoryMaterial('pedestalWing') ?? PEDESTAL_SPECS.defaultMaterial },
     },
   };
-  updateBraceConnector(normalized, sharedParameters);
+  const braceMaterial = accessoryMaterial('braceConnector');
+  if (sharedParameters.pileFoundationType === 'd' && getSectionSpec(normalizedMembers.postF.section, 'postF', true)) {
+    // 旧螺旋桩排布共用一份抱箍材质，首次加载时分别赋给 A、B。
+    for (const key of SCREW_ACCESSORY_KEYS) {
+      const material = accessoryMaterial(key) ?? (key === 'hoopA' || key === 'hoopB' ? braceMaterial : undefined);
+      if (material != null) normalized.accessories[key] = { section: '', material };
+    }
+  } else {
+    normalized.accessories.braceConnector = {
+      section: '', material: braceMaterial ?? materials?.braceConnectorF ?? materials?.braceConnectorR ?? '',
+    };
+  }
   return normalized;
 }
 
@@ -86,9 +104,11 @@ export class DrawingLayouts {
   private readonly preset: StoredDrawingPreset;
   private readonly pileDefaults = new WeakMap<LayoutMember, LayoutMember>();
   private readonly dualPostMembers = new WeakMap<DrawingLayout, DualPostMembers>();
+  private readonly inactiveFoundations = new WeakMap<DrawingLayout, FoundationMembers>();
   private readonly manualPlates = new WeakSet<LayoutMember>();
   private inactiveBraceSettings?: BraceSettings;
   private savedEmbed!: number;
+  private screwEmbed!: number;
   private tradeTerm!: ProjectInfo['tradeTerm'];
   sharedParameters!: SharedParameters;
   layouts!: DrawingLayout[];
@@ -105,14 +125,22 @@ export class DrawingLayouts {
     if (!layouts.length) throw new RangeError('每张图纸至少需要一种排布');
     this.tradeTerm = this.preset.tradeTerm;
     this.inactiveBraceSettings = undefined;
-    this.savedEmbed = this.preset.embed || 1500;
+    const { pileFoundationType, embed } = this.preset;
+    this.savedEmbed = pileFoundationType !== 'd' && embed ? embed : FOUNDATION_EMBED_DEFAULTS.standard;
+    this.screwEmbed = pileFoundationType === 'd' ? embed : FOUNDATION_EMBED_DEFAULTS.screw;
     this.sharedParameters = sharedParameters;
     const defaultPlate = getPedestalSpec(sharedParameters.singlePost).plateSpec;
     this.layouts = layouts.map((layout, index) => {
       const normalized = normalizeLayout(layout, sharedParameters, this.pileDefaults);
       const plate = normalized.accessories.pedestalPlate;
       if (plate.section !== defaultPlate) this.manualPlates.add(plate);
-      return { ...normalized, id: String(index + 1), label: `排布${index + 1}` };
+      const item = { ...normalized, id: String(index + 1), label: `排布${index + 1}` };
+      // 旧图纸可选螺旋桩，但只保存了普通 C 型立柱。保留这些规格供切回时使用。
+      if (sharedParameters.pileFoundationType === 'd' && !getSectionSpec(item.members.postF.section, 'postF', true)) {
+        this.switchFoundationMembers(item, true);
+      }
+      updatePostConnectors(item, sharedParameters);
+      return item;
     });
     this.activeId = this.layouts[0].id;
     this.nextId = this.layouts.length + 1;
@@ -134,7 +162,29 @@ export class DrawingLayouts {
     return `${labels}屋脊处有干涉，内侧立柱间距至少为 ${minimum} mm。`;
   }
 
-  private syncPileDefaults({ members }: LayoutPreset) {
+  // 单柱时后侧构件暂存在当前排布中，切回双柱后仍应保留联动修改。
+  private membersForEdit(layout: DrawingLayout) {
+    if (this.sharedParameters.pileFoundationType !== 'd' || !this.sharedParameters.singlePost) return layout.members;
+    return { ...layout.members, ...this.dualPostMembers.get(layout) };
+  }
+
+  private setPartField(key: string, part: LayoutMember, field: keyof LayoutMember, value: string) {
+    const layout = this.active;
+    part[field] = value;
+    if (this.sharedParameters.pileFoundationType === 'd') {
+      // 前后分别存储，只同步本次编辑的字段，柱和桩各自联动。
+      const members = this.membersForEdit(layout);
+      for (const [front, rear] of screwMemberPairs) {
+        if (key !== front && key !== rear) continue;
+        const paired = members[key === front ? rear : front];
+        if (paired) paired[field] = value;
+      }
+    }
+    if (key === 'postF' || key === 'postR') this.syncPileDefaults(layout);
+  }
+
+  private syncPileDefaults(layout: DrawingLayout) {
+    const members = this.membersForEdit(layout);
     for (const [pileKey, postKey] of pilePostPairs) {
       const pile = members[pileKey], post = members[postKey];
       if (!pile || !post) continue;
@@ -145,6 +195,36 @@ export class DrawingLayouts {
       if (previous && pile.material === previous.material) pile.material = next.material;
       this.pileDefaults.set(pile, next);
     }
+  }
+
+  // 只交换与基础关联的构件。单柱状态下也要交换暂存的后柱、后桩。
+  private switchFoundationMembers(layout: DrawingLayout, screw: boolean) {
+    const { members } = layout;
+    const hidden = this.dualPostMembers.get(layout) ?? {};
+    const next = this.inactiveFoundations.get(layout) ?? defaultFoundationMembers(screw);
+    const saved: FoundationMembers = {
+      postF: members.postF, pileF: members.pileF, postTie: members.postTie,
+      postR: members.postR ?? hidden.postR, pileR: members.pileR ?? hidden.pileR,
+    };
+    for (const key of POST_CONNECTOR_KEYS) {
+      const current = layout.accessories[key];
+      if (current) saved[key] = current;
+      if (next[key]) layout.accessories[key] = next[key];
+      else delete layout.accessories[key];
+    }
+    this.inactiveFoundations.set(layout, saved);
+    members.postF = next.postF;
+    members.pileF = next.pileF;
+    members.postTie = next.postTie;
+    if (this.sharedParameters.singlePost) {
+      hidden.postR = next.postR;
+      hidden.pileR = next.pileR;
+      this.dualPostMembers.set(layout, hidden);
+    } else {
+      members.postR = next.postR ?? { ...next.postF };
+      members.pileR = next.pileR ?? { ...next.pileF };
+    }
+    this.syncPileDefaults(layout);
   }
 
   // 单柱、双柱的斜撑上孔位置分别记忆，切换后只保留当前体系实际使用的字段。
@@ -209,8 +289,10 @@ export class DrawingLayouts {
     const previousCuts = this.getCutSettings();
     const wasSingle = this.sharedParameters.singlePost;
     const wasSegmented = hasSegmentedPiles(this.sharedParameters);
-    const wasPedestal = this.sharedParameters.pileFoundationType === 'c';
-    if (!wasPedestal) this.savedEmbed = this.sharedParameters.embed;
+    const previousFoundation = this.sharedParameters.pileFoundationType;
+    const wasScrew = previousFoundation === 'd';
+    if (wasScrew) this.screwEmbed = this.sharedParameters.embed;
+    else if (previousFoundation !== 'c') this.savedEmbed = this.sharedParameters.embed;
     this.tradeTerm = tradeTerm;
     const active = this.active;
     const local = getLayoutParameters(active);
@@ -229,8 +311,12 @@ export class DrawingLayouts {
       else if (Object.hasOwn(this.sharedParameters, key)) Object.assign(this.sharedParameters, { [key]: value });
     }
     if (wasSingle !== this.sharedParameters.singlePost) this.switchPostCount(this.sharedParameters.singlePost);
-    if (wasPedestal && this.sharedParameters.pileFoundationType !== 'c' && !this.sharedParameters.embed) {
-      this.sharedParameters.embed = this.savedEmbed;
+    const screw = this.sharedParameters.pileFoundationType === 'd';
+    if (wasScrew !== screw) {
+      for (const layout of this.layouts) this.switchFoundationMembers(layout, screw);
+    }
+    if (wasScrew !== screw || previousFoundation === 'c') {
+      this.sharedParameters.embed = screw ? this.screwEmbed : this.savedEmbed;
     }
     initializePedestal(this.sharedParameters);
     initializeRoofSpacing(this.sharedParameters, this.layouts);
@@ -256,6 +342,8 @@ export class DrawingLayouts {
     if (this.manualPlates.has(this.active.accessories.pedestalPlate)) this.manualPlates.add(copy.accessories.pedestalPlate);
     const saved = this.dualPostMembers.get(this.active);
     if (saved) this.dualPostMembers.set(copy, structuredClone(saved));
+    const inactive = this.inactiveFoundations.get(this.active);
+    if (inactive) this.inactiveFoundations.set(copy, structuredClone(inactive));
     this.syncPileDefaults(copy);
     this.layouts.push(copy);
     this.activeId = id;
@@ -279,21 +367,22 @@ export class DrawingLayouts {
   }
 
   setSection(key: string, name: string) {
-    if (!isMemberKey(key) || !getSectionSpec(name, key)) return;
+    if (!isMemberKey(key)) return;
+    const section = getSectionSpec(name, key, this.sharedParameters.pileFoundationType === 'd');
+    if (!section) return;
     const layout = this.active;
     const part = layout.members[key];
     if (!part) return;
-    part.section = name;
-    if (key === 'postF' || key === 'postR') this.syncPileDefaults(layout);
-    updateBraceConnector(layout, this.sharedParameters);
+    this.setPartField(key, part, 'section', section.name);
+    updatePostConnectors(layout, this.sharedParameters);
   }
 
   setMaterialGrade(key: string, value: string) {
     const layout = this.active;
     const part = getLayoutPart(layout, key);
     if (!part) return undefined;
-    if (typeof value === 'string') part.material = value.trim();
-    if (key === 'postF' || key === 'postR') this.syncPileDefaults(layout);
+    if (key === 'pileSeal') return part.material;
+    if (typeof value === 'string') this.setPartField(key, part, 'material', value.trim());
     return part.material;
   }
 }

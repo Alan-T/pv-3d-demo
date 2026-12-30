@@ -17,7 +17,8 @@ export class BeamPart {
         origin: V(start.x, start.y, z + zw), xAxis: n, yAxis: EZ, axis: u,
         length: S.beamLen, holes: layout.beamHoles[frame], warnings: layout.warn,
       });
-      for (const { top } of layout.joints) {
+      for (const { top, screwPile } of layout.joints) {
+        if (screwPile) continue; // 圆管柱顶由铰链连接器通过斜梁下翼缘的两个孔连接。
         bolts.add('top', V(top.x, top.y, z + zw + top.dz), EZ, EY, top.stack);
       }
     }

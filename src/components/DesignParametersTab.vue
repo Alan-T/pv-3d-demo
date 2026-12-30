@@ -16,7 +16,9 @@ const otherFields = [
   'cols', 'pitchEnd', 'pitch', 'pedestalPlate', ...TIE_TYPE_FIELDS.map(field => field.key),
 ];
 const commonFields = computed(() => PARAMS.filter(item => !item.key || (!otherFields.includes(item.key)
-  && !(props.parameters.singlePost && (item.key === 'span' || item.key === 'outer')))));
+  && !(props.parameters.singlePost && (item.key === 'span' || item.key === 'outer'))))
+  .map(item => props.parameters.singlePost && (item.key === 'screwLengthF' || item.key === 'screwInsertF')
+    ? { ...item, label: item.label.slice(1) } : item));
 const visibleTieFields = computed(() => TIE_TYPE_FIELDS.filter(
   field => props.parameters.singlePost || field.key !== 'braceTieEnabled',
 ));

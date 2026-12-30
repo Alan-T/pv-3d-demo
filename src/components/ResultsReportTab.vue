@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import type { DesignerSnapshot } from '../app/designer-snapshot.ts';
-import DesignNotes from './DesignNotes.vue';
 
 defineProps<{ snapshot: DesignerSnapshot; layoutLabel: string }>();
 </script>
@@ -27,6 +26,5 @@ defineProps<{ snapshot: DesignerSnapshot; layoutLabel: string }>();
         </tbody>
       </table>
     </section>
-    <design-notes v-if="!snapshot.roof" :single-post="snapshot.parameters.singlePost" />
   </div>
 </template>

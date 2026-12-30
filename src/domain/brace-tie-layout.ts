@@ -1,11 +1,12 @@
-import { FIX, MOUNT_HOLE_RADIUS } from '../config/engineering-rules.ts';
+import { FIX, MOUNT_HOLE_RADIUS, TIE_RULES } from '../config/engineering-rules.ts';
 import type { MemberHole, ModelParameters } from './design-types.ts';
 import type { EWLayout, Solution } from './solve.ts';
 
 /** Deal3 TopView.structBraceLs：前、后斜撑按各自整毫米料长计算，跨距取沿坡长度。 */
 export function braceTieLength(braceLength: number, span: number) {
   const run = Math.round(braceLength) - 2 * FIX.braceTieInset;
-  return Math.round(Math.hypot(run, span) / 10) * 10 + 2 * FIX.braceTieEdge;
+  const { lengthStep } = TIE_RULES.braceTie;
+  return Math.round(Math.hypot(run, span) / lengthStep) * lengthStep + 2 * FIX.braceTieEdge;
 }
 
 /** 同一跨前、后各一根。1 表示西端在斜撑上部，-1 反向，首末跨向中间收拢。 */

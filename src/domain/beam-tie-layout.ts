@@ -2,6 +2,7 @@ import { FIX, TIE_RULES } from '../config/engineering-rules.ts';
 import type { ModelParameters } from './design-types.ts';
 import type { EWLayout, Solution } from './solve.ts';
 import { BEAM_TIE_GASKET, getBeamTieEnd } from './specs/beam-tie-spec.ts';
+import { M10_ROD_WASHERS } from './specs/fastener-spec.ts';
 import { enabledTieSpans } from './tie-spans.ts';
 
 // 对应 deal3_vite 的 TopView.girderBraceLs。按展开面的孔心距取整百料长，
@@ -24,7 +25,8 @@ export function calculateBeamTies(parameters: ModelParameters, { beamLen, sectio
   const enabled = enabledTieSpans(mode, parameters.beamTieSpans, bays.length);
   const low = FIX.beamTieInset, high = beamLen - low;
   const { beam, beamTie } = sections;
-  const { minAxisHeight, axisSpacing, lipClearance, flatWasher } = TIE_RULES.beamTie;
+  const { minAxisHeight, axisSpacing, lipClearance } = TIE_RULES.beamTie;
+  const { flatWasher } = M10_ROD_WASHERS;
   // 两根都从下部穿过腹板。方向相反的杆上下错孔，连排时共用榀上的两组杆端也能错开。
   const height = Math.max(minAxisHeight, beam.l + beamTie.d / 2 + lipClearance) - beam.d / 2;
   const halfHeight = Math.max(BEAM_TIE_GASKET.height / 2, flatWasher.outerRadius);

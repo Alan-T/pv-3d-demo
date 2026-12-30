@@ -1,9 +1,10 @@
-import type { ModelParameters, Section, RoundBarSection, PresetId } from './design-types.ts';
-import { SURFACE_FINISH_OPTIONS } from '../config/catalogs.ts';
+import type { ModelParameters, Section, RoundBarSection, TubeSection, PresetId } from './design-types.ts';
+import { SECTOR_GASKET_SPEC, SURFACE_FINISH_OPTIONS } from '../config/catalogs.ts';
 import { PRESET_BENCHMARKS, type PresetBenchmark } from '../config/presets.ts';
 import { PURLIN_CUT_RULES, TIE_RULES } from '../config/engineering-rules.ts';
 import type { FrameJoints } from './frame-joints.ts';
-import { fastenerLabel, JOINT_FASTENER_RULES } from './specs/fastener-spec.ts';
+import { fastenerLabel, hingeBeamLabel, JOINT_FASTENER_RULES, type FastenerSpec } from './specs/fastener-spec.ts';
+import { screwBaseParts } from './specs/screw-base-spec.ts';
 import type { EWLayout, Solution } from './solve.ts';
 import { postCutLength } from './roof-layout.ts';
 import type { PostTieRow } from './post-tie-layout.ts';
@@ -25,9 +26,12 @@ type ReportLayout = EWLayout & {
     clip: number;
     m16: number;
     m12: number;
+    m10: number;
     m8: number;
     m8c: number;
     postTieBolts: number;
+    postTieEnds: number;
+    postTieHoops: number;
     braceTieBolts: number;
     beamTieEnds: number;
     purlinTieBolts: number;
@@ -37,8 +41,9 @@ type ReportLayout = EWLayout & {
 };
 type ReportSlope = { solution: Solution; layout: ReportLayout };
 
-function kgPerM(sec: Section | RoundBarSection) {
+function kgPerM(sec: Section | RoundBarSection | TubeSection) {
   if (sec.type === 'roundBar') return Math.PI * (sec.d / 2) ** 2 * 7.85 / 1000;
+  if (sec.type === 'tube') return Math.PI * (sec.d - sec.t) * sec.t * 7.85 / 1000;
   const area = sec.type === 'L'
     ? sec.t * (sec.d + sec.f - sec.t)
     : sec.t * (sec.d + 2 * sec.f + 2 * sec.l) - 4 * sec.t * sec.t;
@@ -48,14 +53,15 @@ function kgPerM(sec: Section | RoundBarSection) {
 function computeSteelWeightKg(solution: Solution, layout: ReportLayout) {
   const { sections, outer, postSplices } = solution;
   const piles = !postSplices ? [] : solution.singlePost ? [postSplices.front] : [postSplices.front, postSplices.rear];
-  const pileSteel = piles.reduce((sum, splice) => sum + splice.pileLength * kgPerM(splice.pileSection), 0);
+  const pileSteel = piles.reduce((sum, splice) => sum + splice.pileLength * kgPerM(splice.pileSection), 0)
+    + (solution.screwPiles ?? []).reduce((sum, pile) => sum + pile.length * kgPerM(pile.pileSection), 0);
   const frameSteel =
     pileSteel + solution.lenF * kgPerM(sections.postF) +
     (solution.singlePost ? 0 : solution.lenR * kgPerM(sections.postR)) +
     solution.beamLen * kgPerM(sections.beam) +
     solution.braceF * kgPerM(sections.braceF) +
     solution.braceR * kgPerM(sections.braceR) +
-    (outer ? outer.members.reduce((sum, member) => sum + member.len * kgPerM(member.section), 0) : 0);
+    (outer ? outer.members.reduce((sum, member) => sum + member.cutLength * kgPerM(member.section), 0) : 0);
 
   return (
     (layout.frames * frameSteel) / 1000 +
@@ -74,12 +80,12 @@ function buildPresetChecks(solution: Solution, layout: ReportLayout, benchmark: 
   const raw: [string, number, number][] = [
     ['斜梁长度', benchmark.beamLength, solution.beamLen],
     ['斜梁上端悬挑', benchmark.beamOverhang, solution.ovh],
-    [solution.singlePost ? '立柱露出地面' : '前柱露出地面', benchmark.frontPostHeight, solution.topF],
+    [solution.singlePost ? '立柱露出地面' : '前柱露出地面', benchmark.frontPostHeight, solution.screwPiles?.[0].topLevel ?? solution.topF],
     [solution.postSplices ? front + '桩底至柱顶' : (front || '立') + '柱总长', benchmark.frontPostLength, solution.topF - solution.botF],
   ];
   if (benchmark.rearPostHeight !== undefined && benchmark.rearPostLength !== undefined) {
     raw.push(
-      [benchmark.rearPostHeightLabel ?? '后柱顶高', benchmark.rearPostHeight, solution.topR],
+      [benchmark.rearPostHeightLabel ?? '后柱顶高', benchmark.rearPostHeight, solution.screwPiles?.[1]?.topLevel ?? solution.topR],
       [solution.postSplices ? '后桩底至柱顶' : '后柱总长', benchmark.rearPostLength, solution.topR - solution.botR],
     );
   }
@@ -99,7 +105,7 @@ function buildPresetChecks(solution: Solution, layout: ReportLayout, benchmark: 
   }
 
   return raw.map(([label, expected, value]) => {
-    const actual = Number.isFinite(value) ? Math.round(value) : null;
+    const actual = Number.isFinite(value) ? (Number.isInteger(expected) ? Math.round(value) : roundToTenth(value)) : null;
     const delta = actual === null ? null : actual - expected;
     return { label, expected, actual, delta, matches: delta !== null && Math.abs(delta) <= 2 };
   });
@@ -137,6 +143,18 @@ function tieRow(label: string, rods: { length: number }[]): ReportRow {
 function postRows(solution: Solution, frames: number, slope = '', left = solution): ReportRow[] {
   const front = solution.singlePost ? slope : slope ? slope + '外' : '前';
   const rear = slope ? slope + '内' : '后';
+  if (solution.screwPiles) {
+    const rows: ReportRow[] = [];
+    for (const pile of solution.screwPiles) {
+      const side = pile.rear ? rear : front;
+      const length = pile.rear ? postCutLength(solution.lenR, left.lenR) : postCutLength(solution.lenF, left.lenF);
+      rows.push(
+        [side + '立柱', `${pile.postSection.name} · ${length} mm × ${frames}`],
+        [side + '螺旋桩', `${pile.pileSection.name} · ${pile.length} mm × ${frames}（插入 ${pile.insert} mm）`],
+      );
+    }
+    return rows;
+  }
   if (solution.postSplices) {
     const rows: ReportRow[] = [];
     for (const [side, postSection, splice, reference] of [
@@ -217,6 +235,78 @@ function pedestalRows(slopes: ReportSlope[]): ReportRow[] {
   ];
 }
 
+function screwHardwareRows(slopes: ReportSlope[], counts: ReportLayout['counts']): ReportRow[] {
+  // 每柱一个铰链连接器和一副斜撑抱箍，每个圆钢杆端另配一副拉杆抱箍。
+  type Pile = NonNullable<Solution['screwPiles']>[number];
+  type KitCount = Pick<Pile, 'hinge' | 'hoop'> & { posts: number; ends: number };
+  const byDiameter = new Map<number, KitCount>();
+  const seals = new Map<string, number>();
+  let piles = 0, blades = 0, pads = 0, setBolts = 0;
+  for (const { solution, layout } of slopes) {
+    for (const [i, pile] of (solution.screwPiles ?? []).entries()) {
+      piles += layout.frames;
+      blades += pile.bladeStarts.length * layout.frames;
+      const { hinge, hoop, postSection, baseKit, baseMount } = pile;
+      pads += baseMount.through.angles.length * layout.frames;
+      setBolts += baseMount.set.angles.length * layout.frames;
+      // 桩口垫圈按完整规格统计，桩柱不兼容时不计入垫圈。
+      if (baseKit.seal) seals.set(baseKit.seal.spec, (seals.get(baseKit.seal.spec) ?? 0) + layout.frames);
+      const kit = byDiameter.get(postSection.d) ?? { hinge, hoop, posts: 0, ends: 0 };
+      kit.posts += layout.frames;
+      kit.ends += layout.postTies[i].hoops.length;
+      byDiameter.set(postSection.d, kit);
+    }
+  }
+  const total = piles + counts.postTieHoops;
+  const kits = [...byDiameter.values()];
+  const ties = kits.filter(kit => kit.ends > 0);
+  function hoopRows(label: string, groups: KitCount[], count: 'posts' | 'ends'): ReportRow[] {
+    return (['A', 'B'] as const).map(half => [
+      `${label} ${half}`, groups.map(k => `${k.hoop.halves[half]} × ${k[count]} 件`).join('；'),
+    ]);
+  }
+  const { blade, pad } = screwBaseParts;
+  // 每根桩一颗对穿栓。两类螺栓各配一颗螺母，垫片按建模使用的装配规则统计。
+  const throughBolts = piles;
+  let washers = 0, springs = 0;
+  function countWashers(rule: FastenerSpec, count: number) {
+    if (rule.headWasher) washers += count;
+    if (rule.nutWasher !== false) washers += count;
+    if (rule.spring) springs += count;
+  }
+  countWashers(JOINT_FASTENER_RULES.screwSet, setBolts);
+  countWashers(JOINT_FASTENER_RULES.screwThrough, throughBolts);
+  const sealRows: ReportRow[] = seals.size ? [
+    ['桩口 EPDM 橡胶垫圈', [...seals].map(([spec, count]) => `${spec} × ${count} 件`).join('；')],
+  ] : [];
+  const rows: ReportRow[] = [
+    ['立柱连接螺旋桩套件', `${piles} 套`],
+    ...sealRows,
+    ['螺旋桩叶片', `${blade.spec} × ${blades} 片`],
+    ['对穿孔加强板', `${pad.spec} × ${pads} 块`],
+    ['桩口 M12 五金', `螺母 ${setBolts + throughBolts} 件，平垫 ${washers} 件，弹垫 ${springs} 件`],
+    ['铰链连接器', kits.map(k => `${k.hinge.spec} × ${k.posts} 件`).join('；')],
+    ['铰链连接器梁侧螺栓', kits.map(k => `${hingeBeamLabel(k.hinge.beamBolt)} × ${2 * k.posts} 套`).join('；')],
+    ['铰链连接器 M10 五金', `大平垫 ${counts.m10 * 2} 件，弹垫、螺母各 ${counts.m10} 件`],
+    ['铰链连接器 M12 五金', `平垫 ${piles * 2} 件，弹垫、螺母各 ${piles} 件`],
+    ...hoopRows('斜撑抱箍', kits, 'posts'),
+    ['抱箍配套五金', `M12 平垫 ${total * 4} 件，弹垫、螺母各 ${total * 2} 件`],
+    ['M12 螺栓', `${counts.m12} 套`],
+    [`其中抱箍 ${fastenerLabel('postHoop')}`, `${total * 2} 套（斜撑 ${piles * 2}，拉杆 ${counts.postTieHoops * 2}）`],
+    [`其中桩口顶紧 ${fastenerLabel('screwSet')}`, `${setBolts} 套`],
+    [`其中桩柱对穿 ${fastenerLabel('screwThrough')}`, `${throughBolts} 套`],
+  ];
+  for (const { hinge, posts } of kits) rows.push([`其中柱顶铰接 ${fastenerLabel(hinge.postBolt)}`, `${posts} 套`]);
+  if (counts.postTieEnds) {
+    rows.push(
+      ...hoopRows('立柱拉杆抱箍', ties, 'ends'),
+      ['立柱拉杆连接件', ties.map(k => `${k.hoop.tieConnector} × ${k.ends} 件`).join('；')],
+      ['立柱拉杆紧固件', `M10 大平垫、弹垫、螺母各 ${counts.postTieEnds * 2} 件`],
+    );
+  }
+  return rows;
+}
+
 function hardwareRows(parameters: ModelParameters, slopes: ReportSlope[], rodDiameter: number): ReportRow[] {
   const { layout } = slopes[0];
   const { joints } = layout;
@@ -231,21 +321,24 @@ function hardwareRows(parameters: ModelParameters, slopes: ReportSlope[], rodDia
       counts.clamps = { mid: counts.clamps.mid + other.counts.clamps.mid, side: counts.clamps.side + other.counts.clamps.side };
     }
   }
-  const rows: ReportRow[] = [
+  const clipRow: ReportRow = ['檩托', `${counts.clip} 个（${layout.purlinClip.name}）`];
+  const rows: ReportRow[] = slopes[0].solution.screwPiles ? [clipRow, ...screwHardwareRows(slopes, counts)] : [
     ...pedestalRows(slopes),
     ['斜撑连接板', `${plateCount} 块 · ${joints[0].specLabel}`],
-    ['檩托', `${counts.clip} 个（${layout.purlinClip.name}）`],
+    clipRow,
     [`${fastenerLabel('top')} 立柱连接螺栓`, `${counts.m16} 套`],
     [`M${JOINT_FASTENER_RULES.foot.diameter} 螺栓`, `${counts.m12} 套`],
   ];
   if (counts.braceTieBolts) rows.push([`其中斜撑拉杆 ${fastenerLabel('braceTie')}`, `${counts.braceTieBolts} 套`]);
-  if (counts.postTieBolts || !parameters.singlePost) rows.push([`其中立柱拉杆 ${fastenerLabel('postTie')}`, `${counts.postTieBolts} 套（两面平垫，螺母侧弹垫）`]);
+  if (!slopes[0].solution.screwPiles && (counts.postTieBolts || !parameters.singlePost)) rows.push([`其中立柱拉杆 ${fastenerLabel('postTie')}`, `${counts.postTieBolts} 套（两面平垫，螺母侧弹垫）`]);
   rows.push([`其中檩条拉杆 ${fastenerLabel('purlinTie')}`, `${counts.purlinTieBolts} 套（Ø${2 * TIE_RULES.purlinTie.holeRadius}通孔）`]);
   if (counts.beamTieEnds) {
-    const finish = SURFACE_FINISH_OPTIONS.find(item => item.value === parameters.roundRodFinish);
-    const { sectorGasket, nutCount } = TIE_RULES.beamTie;
-    rows.push(['斜梁拉杆扇形垫片', `${sectorGasket.spec} × ${counts.beamTieEnds} 件`]);
+    const { nutCount } = TIE_RULES.beamTie;
+    rows.push(['斜梁拉杆扇形垫片', `${SECTOR_GASKET_SPEC} × ${counts.beamTieEnds} 件`]);
     rows.push(['斜梁拉杆紧固件', `M${rodDiameter} 大平垫、弹垫各 ${counts.beamTieEnds} 件，螺母 ${counts.beamTieEnds * nutCount} 颗`]);
+  }
+  if (counts.beamTieEnds || counts.postTieEnds) {
+    const finish = SURFACE_FINISH_OPTIONS.find(item => item.value === parameters.roundRodFinish);
     if (finish) rows.push(['圆钢拉杆表面处理', finish.label]);
   }
   if (counts.clamps && layout.clampSpec) {
@@ -308,7 +401,7 @@ export function createReport(parameters: ModelParameters, solution: Solution, la
     rows.push(['柱位地面标高（从左至右）', levels.map(value => Math.round(value * 100) / 100).join(' / ')]);
   } else {
     rows.push(['前沿实际离地', `${Math.round(solution.clearEdge)}`]);
-    if (!solution.singlePost) rows.push(['后柱处地面（相对 ±0）', `${solution.gR > 0 ? '+' : ''}${Math.round(solution.gR)}`]);
+    if (!solution.singlePost) rows.push(['后柱处地面（相对 ±0）', `${solution.gR > 0 ? '+' : ''}${roundToTenth(solution.gR)}`]);
   }
 
   return {

@@ -7,25 +7,47 @@ import { getLayoutPart, type DrawingLayout } from '../domain/layout-variants.ts'
 import { MATERIAL_GRADE_OPTIONS, PURLIN_ACCESSORY_KEYS, SECTION_LABEL } from '../config/catalogs.ts';
 import { FIX } from '../config/engineering-rules.ts';
 import { findParameterField } from '../domain/parameter-fields.ts';
+import { getBraceHoops, getScrewBaseKits } from '../domain/parameter-rules.ts';
 import { hasSegmentedPiles } from '../domain/pile-post-splice.ts';
 import { useEditableSelects } from './select-input.ts';
 import ParameterField from './ParameterField.vue';
 import SectionSelect from './SectionSelect.vue';
 
 const props = defineProps<{ snapshot: DesignerSnapshot; layout: DrawingLayout; disabled: boolean }>();
+const screwPile = computed(() => props.snapshot.parameters.pileFoundationType === 'd');
+const hoops = computed(() => screwPile.value ? getBraceHoops(props.layout.members) : []);
+const postConnectors = [
+  { heading: '抱箍', parts: [
+    { key: 'hoopA', label: '抱箍 A', half: 'A' },
+    { key: 'hoopB', label: '抱箍 B', half: 'B' },
+  ] },
+  { heading: '铰链连接器', parts: [{ key: 'hingeConnector', label: '铰链连接器', half: null }] },
+] as const;
+const seals = computed(() => screwPile.value ? getScrewBaseKits(props.layout.members) : []);
+const pileSteelParts = [
+  { key: 'pileBlade', label: '叶片' },
+  { key: 'pilePad', label: '加强板' },
+] as const;
+function memberLabel(key: MemberKey) {
+  const { singlePost } = props.snapshot.parameters;
+  if (screwPile.value) {
+    if (key === 'postF' || key === 'postR') return singlePost ? '圆管立柱' : key === 'postF' ? '前圆管柱' : '后圆管柱';
+    if (key === 'pileF' || key === 'pileR') return singlePost ? '螺旋桩' : key === 'pileF' ? '前螺旋桩' : '后螺旋桩';
+  }
+  return singlePost && key === 'postF' ? '立柱' : singlePost && key === 'pileF' ? '桩' : SECTION_LABEL[key];
+}
 const visibleMemberKeys = computed(() => (Object.keys(SECTION_LABEL) as MemberKey[]).filter(key => {
   const { singlePost, braceTieEnabled } = props.snapshot.parameters;
   if (!props.layout.members[key]) return false;
   if (key === 'braceTie') return singlePost && !!braceTieEnabled;
-  if (key === 'pileF' || key === 'pileR') return hasSegmentedPiles(props.snapshot.parameters);
+  if (key === 'pileF' || key === 'pileR') return screwPile.value || hasSegmentedPiles(props.snapshot.parameters);
   if (key === 'braceOF' || key === 'braceOR') return !!props.snapshot.parameters.outer;
   if (key === 'postTie') return !!props.snapshot.parameters.postTieEnabled;
   if (key === 'beamTie') return !!props.snapshot.parameters.beamTieEnabled;
   return true;
 }).map(key => ({
   key, member: props.layout.members[key]!,
-  label: props.snapshot.parameters.singlePost && key === 'postF' ? '立柱'
-    : props.snapshot.parameters.singlePost && key === 'pileF' ? '桩' : SECTION_LABEL[key],
+  label: memberLabel(key),
 })));
 const braceSpec = computed(() => {
   const [prefix, dimensions, suffix] = (props.snapshot.braceConnectorSpec || '—').split(/([\d.]+×[\d.]+×[\d.]+)/);
@@ -52,7 +74,7 @@ const materialSelect = useEditableSelects<MaterialKey>('grade', key => getLayout
       <div v-for="{ key, member, label } in visibleMemberKeys" :key="key" class="prow spec-row">
         <label class="pl" :for="`section-${key}`">{{ label }}</label>
         <section-select :member="key" :value="member.section" :material="member.material"
-          :label="label" :disabled="disabled"
+          :label="label" :disabled="disabled" :screw-pile="screwPile"
           @change="$emit('section', key, $event)" />
         <tiny-select v-bind="materialSelect(key, `${label}材质`, MATERIAL_GRADE_OPTIONS)" :disabled="disabled"
           :title="member.material || '输入材质牌号'" size="mini" tabindex="0" placeholder="未指定"
@@ -71,7 +93,56 @@ const materialSelect = useEditableSelects<MaterialKey>('grade', key => getLayout
           filterable allow-create default-first-option clearable placement="bottom-end" />
       </template>
     </parameter-field>
-    <div id="brace-connector-specs">
+    <div v-if="screwPile" id="brace-hoop-specs">
+      <template v-for="{ heading, parts } in postConnectors" :key="heading">
+        <div class="spec-row spec-heading spec-divider">
+          <h4>{{ heading }}</h4><span>{{ hoops.length > 1 ? '前后共用材质' : '材质' }}</span>
+        </div>
+        <div v-for="{ key, label, half } in parts" :key="key" class="prow spec-row">
+          <div class="hoop-spec">
+            <span v-for="hoop in hoops" :key="hoop.label" class="pl">{{ hoop.label }}</span>
+          </div>
+          <div class="hoop-spec">
+            <output v-for="hoop in hoops" :key="hoop.label" class="spec-dimensions">{{ half ? hoop.halves[half] : hoop.hinge.spec }}</output>
+          </div>
+          <tiny-select v-bind="materialSelect(key, label + '材质', MATERIAL_GRADE_OPTIONS)"
+            :disabled="disabled" :title="layout.accessories[key]?.material || '输入材质牌号'"
+            size="mini" tabindex="0" placeholder="未指定" filterable allow-create default-first-option clearable placement="bottom-end" />
+        </div>
+      </template>
+      <div class="spec-row spec-heading spec-divider"><h4>立柱连接螺旋桩</h4><span>材质</span></div>
+      <div class="prow spec-row">
+        <span class="pl">橡胶垫圈</span>
+        <div class="hoop-spec">
+          <output v-for="seal in seals" :key="seal.label" class="spec-dimensions">{{ seals.length > 1 ? seal.label + ' ' : '' }}{{ seal.spec || '未匹配' }}</output>
+        </div>
+        <output class="spec-dimensions">{{ layout.accessories.pileSeal?.material }}</output>
+      </div>
+      <div v-for="{ key, label } in pileSteelParts" :key="key" class="prow spec-row">
+        <label class="pl" :for="'grade-' + key">{{ label }}</label>
+        <output class="spec-dimensions">{{ layout.accessories[key]?.section }}</output>
+        <tiny-select v-bind="materialSelect(key, label + '材质', MATERIAL_GRADE_OPTIONS)"
+          :disabled="disabled" :title="layout.accessories[key]?.material || '输入材质牌号'"
+          size="mini" tabindex="0" placeholder="未指定" filterable allow-create default-first-option clearable placement="bottom-end" />
+      </div>
+      <template v-if="snapshot.parameters.postTieEnabled">
+        <div class="spec-row spec-heading spec-divider">
+          <h4>立柱拉杆连接件</h4><span>{{ hoops.length > 1 ? '前后共用材质' : '材质' }}</span>
+        </div>
+        <div class="prow spec-row">
+          <div class="hoop-spec">
+            <span v-for="hoop in hoops" :key="hoop.label" class="pl">{{ hoop.label }}</span>
+          </div>
+          <div class="hoop-spec">
+            <output v-for="hoop in hoops" :key="hoop.label" class="spec-dimensions">{{ hoop.tieConnector }}</output>
+          </div>
+          <tiny-select v-bind="materialSelect('postTieConnector', '立柱拉杆连接件材质', MATERIAL_GRADE_OPTIONS)"
+            :disabled="disabled" :title="layout.accessories.postTieConnector?.material || '输入材质牌号'"
+            size="mini" tabindex="0" placeholder="未指定" filterable allow-create default-first-option clearable placement="bottom-end" />
+        </div>
+      </template>
+    </div>
+    <div v-else id="brace-connector-specs">
       <div class="spec-row spec-heading spec-divider">
         <h4>斜撑连接件</h4><span>材质</span>
       </div>
@@ -79,7 +150,7 @@ const materialSelect = useEditableSelects<MaterialKey>('grade', key => getLayout
         <label class="pl" for="brace-connector">{{ snapshot.parameters.singlePost ? '连接板' : '前后共用' }}</label>
         <output id="brace-connector" class="brace-connector-spec" aria-describedby="brace-connector-note">{{ braceSpec.prefix }}<span class="spec-dimensions">{{ braceSpec.dimensions }}</span></output>
         <tiny-select v-bind="materialSelect('braceConnector', '斜撑连接件材质', MATERIAL_GRADE_OPTIONS)" :disabled="disabled"
-          :title="layout.accessories.braceConnector.material || '输入材质牌号'" size="mini" tabindex="0" placeholder="未指定"
+          :title="layout.accessories.braceConnector?.material || '输入材质牌号'" size="mini" tabindex="0" placeholder="未指定"
           filterable allow-create default-first-option clearable placement="bottom-end" />
         <small id="brace-connector-note" class="field-description">自动匹配{{ braceSpec.suffix }} · 宽 * 高 * 厚（mm）</small>
       </div>
@@ -132,6 +203,7 @@ const materialSelect = useEditableSelects<MaterialKey>('grade', key => getLayout
   .spec-row > :deep(.pl) { grid-column: 1 / -1; }
   .spec-heading > :first-child { grid-column: 1; }
 }
-.brace-connector-spec { font-size: 12px; color: var(--ink); }
-.spec-dimensions { color: var(--blue); }
+.brace-connector-spec { font-size: var(--field-value-size); color: var(--ink); }
+.hoop-spec { display: grid; overflow-wrap: anywhere; }
+.spec-dimensions { font-size: var(--field-value-size); color: var(--blue); }
 </style>

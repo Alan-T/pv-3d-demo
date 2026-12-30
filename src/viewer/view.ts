@@ -2,7 +2,6 @@ import type { RuntimeContext, SlopeGroups } from './runtime-context.ts';
 import { selectedSlope } from './roof-view.ts';
 import type { SceneController } from './scene.ts';
 import type { ViewerMaterials } from './materials.ts';
-import { SIDE_FRAME_MARGIN } from '../config/engineering-rules.ts';
 import { V, V3, MM, DEG, ewMatrix } from '../model/geometry/core.ts';
 import * as THREE from 'three';
 import { setFlatFrameDisplay } from '../model/geometry/frame-projection.ts';
@@ -23,6 +22,7 @@ type CameraTransition = {
 
 const LOCKED_VIEWS = new Set(['side', 'front', 'top', 'normal']);
 const FOLLOW_VIEWS = new Set(['normal', 'joint-elev', 'joint-iso']);
+const SIDE_FRAME_MARGIN = 400; // 侧视图从最东一榀向西保留的距离（mm）
 
 /* 视角与显示：各视图下显示哪些部分、相机取景和切换动画 */
 
@@ -135,12 +135,12 @@ export function createView(context: RuntimeContext, scene: SceneController, mate
 
     const inJoint = view.startsWith('joint');
     const mod = ['mod', 'side', 'splice'].includes(state.jointType);
-    const pedestalJoint = inJoint && state.jointType === 'pedestal';
-    const frameJoint = pedestalJoint || (inJoint && ['foot', 'top', 'btop'].includes(state.jointType));
+    const foundationJoint = inJoint && ['pedestal', 'screw'].includes(state.jointType);
+    const frameJoint = foundationJoint || (inJoint && ['foot', 'top', 'btop'].includes(state.jointType));
     const sideView = view === 'side';
 
     // 整架隐藏埋地段时，柱脚详图仍保留水泥台，不改变用户的显示设置。
-    g.buried.visible = pedestalJoint || display.buried;
+    g.buried.visible = foundationJoint || display.buried;
     // 查看钢架节点时，隐藏裁切盒边缘与该连接无关的檩条、檩托和组件。
     g.slope.visible = g.purlinHardware.visible = !frameJoint;
     g.modules.visible = display.modules && (!inJoint || mod || state.jointType === 'clip');

@@ -20,6 +20,16 @@ export const PARAMETER_FIELDS: ParameterFieldConfig[] = [
   { key: 'beamTies', label: '斜梁拉杆', type: 'select', options: [['none', '无'], ['ends', '首末跨'], ['all', '全部跨'], ['custom', '自定义']],
     hint: `每跨两根圆钢交叉布置，穿过斜梁下部腹板，距梁端各 ${FIX.beamTieInset} mm。每端依次安装扇形垫片、大平垫、弹垫和两颗 M10 螺母。` },
   { key: 'pileFoundationType', label: '桩基础类型', type: 'select', options: PILE_FOUNDATION_TYPES },
+  { key: 'embed', label: '螺旋桩入地深度', unit: 'mm', min: 800, max: 3000, step: 1,
+    hint: '从当地地面量至桩底，前后桩共用。', showWhen: { key: 'pileFoundationType', values: ['d'] } },
+  { key: 'screwLengthF', label: '前螺旋桩长度', unit: 'mm', min: 1, step: 1,
+    hint: '从桩底量至桩口，桩口露出高度为桩长减去埋深。', showWhen: { key: 'pileFoundationType', values: ['d'] } },
+  { key: 'screwInsertF', label: '前立柱插入深度', unit: 'mm', min: 1, step: 1,
+    hint: '从桩口向下量至圆管立柱底端。', showWhen: { key: 'pileFoundationType', values: ['d'] } },
+  { key: 'screwLengthR', label: '后螺旋桩长度', unit: 'mm', min: 1, step: 1,
+    showWhen: { key: 'pileFoundationType', values: ['d'], dualPostOnly: true } },
+  { key: 'screwInsertR', label: '后立柱插入深度', unit: 'mm', min: 1, step: 1,
+    showWhen: { key: 'pileFoundationType', values: ['d'], dualPostOnly: true } },
   { key: 'pedestalPlate', label: '底板', type: 'select', options: Object.values(PEDESTAL_SPECS.plate),
     hint: '长 * 宽 * 厚（mm）。板厚从立柱净长中扣除。', showWhen: { key: 'pileFoundationType', values: ['c'] } },
   { key: 'pilePostSegmented', label: '桩柱是否分段', type: 'bool',
@@ -51,7 +61,7 @@ export const PARAMETER_FIELDS: ParameterFieldConfig[] = [
     options: PURLIN_CONNECTOR_SPECS,
     hint: '手动选择 U 型连接件规格（高度*翼缘宽*板厚*长度），不随檩条截面自动切换' },
   { key: 'rows', label: '组件排数（沿坡）', type: 'select', unit: '排', numericOptions: [2, 3] },
-  { key: 'outer',  label: '外斜撑',          type: 'bool', hint: '立柱外侧再加一根斜撑，撑住斜梁悬挑段（与内斜撑共用连接板）' },
+  { key: 'outer',  label: '外斜撑',          type: 'bool', hint: '立柱外侧再加一根斜撑，撑住斜梁悬挑段，与内斜撑共用连接板或抱箍。' },
   ...TIE_TYPE_FIELDS,
   { key: 'cols',   label: '组件列数', unit: '列', min: 1,  max: 60,   step: 1,
     hint: `榀数由列数算出：檩条两端悬挑不超过首末跨榀距 ${SOLVE_RULES.ew.maxEndOverhangRatio} 倍的最少榀数` },
@@ -67,7 +77,7 @@ export const PARAMETER_FIELDS: ParameterFieldConfig[] = [
 export const EXTRA_LIMITS: Record<string, [number, number]> = {
   braceHF: [100, 800], braceHR: [100, 1200], braceTopF: [600, 5000], braceTopR: [600, 5000],
   braceOutF: [100, 3000], braceOutR: [100, 3000],
-  embed: [800, 3000], modL: [1600, 2600], modW: [900, 1400], hole: [600, 2400],
+  modL: [1600, 2600], modW: [900, 1400], hole: [600, 2400],
 };
 export const SINGLE_POST_BRACE_TOP_LIMITS = [100, 3000] as const;
 

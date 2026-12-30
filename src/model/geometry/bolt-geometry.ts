@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { BOLT_DIMENSIONS, FASTENER_CHAMFER, M8_SOCKET_HEAD, type FastenerSpec } from '../../domain/specs/fastener-spec.ts';
+import { BOLT_DIMENSIONS, FASTENER_CHAMFER, M8_SOCKET_HEAD, M10_SOCKET_HEAD, type FastenerSpec } from '../../domain/specs/fastener-spec.ts';
 import { MM } from './core.ts';
 
 const SHANK_SIDES = 16;
-const THREAD_PITCH = { 8: 1.25, 12: 1.75, 16: 2 } as const; // 粗牙螺距（mm）
+const THREAD_PITCH = { 8: 1.25, 10: 1.5, 12: 1.75, 16: 2 } as const; // 粗牙螺距（mm）
 
 /** 毛坯沿局部 +Z 从 0 到 height，轴向分两段。只移动外周顶点，保留承压面和内六角孔。 */
 function chamferEnd(geometry: THREE.BufferGeometry, radius: number, height: number, end: 'head' | 'tip', inset = FASTENER_CHAMFER) {
@@ -36,12 +36,12 @@ export function createBoltShankGeometry(spec: Pick<FastenerSpec, 'diameter' | 'l
   return chamferEnd(shank, radius, spec.length, 'tip').translate(0, 0, seat * MM);
 }
 
-/** 节点近景：只在螺母外端面到杆端倒角之间切出简化右旋外螺纹。局部 Z 坐标单位 mm。 */
-export function createThreadedBoltShankGeometry(spec: Pick<FastenerSpec, 'diameter' | 'length'>, seat: number, nutEnd: number) {
+/** 节点近景用简化右旋全牙。以头下承压面为原点，沿局部 +Z 延伸到杆端倒角。 */
+export function createThreadedBoltShankGeometry(spec: Pick<FastenerSpec, 'diameter' | 'length'>) {
   const radius = spec.diameter / 2, pitch = THREAD_PITCH[spec.diameter];
-  const start = Math.max(seat, nutEnd), tip = seat + spec.length, shoulder = tip - FASTENER_CHAMFER;
+  const tip = spec.length, shoulder = tip - FASTENER_CHAMFER;
   const dz = pitch / SHANK_SIDES;
-  if (shoulder - start <= dz) return createBoltShankGeometry(spec, seat);
+  if (shoulder <= dz) return createBoltShankGeometry(spec, 0);
 
   const positions: number[] = [], indices: number[] = [];
   function vertex(side: number, r: number, z: number) {
@@ -51,7 +51,7 @@ export function createThreadedBoltShankGeometry(spec: Pick<FastenerSpec, 'diamet
   }
 
   // 记录每条母线上最后生成的顶点。每向前推进一个顶点，与左右邻边各补一个三角形。
-  const ring = Array.from({ length: SHANK_SIDES }, (_, i) => vertex(i, radius, seat));
+  const ring = Array.from({ length: SHANK_SIDES }, (_, i) => vertex(i, radius, 0));
   function advance(side: number, r: number, z: number) {
     const i = side % SHANK_SIDES;
     const next = vertex(i, r, z);
@@ -68,12 +68,11 @@ export function createThreadedBoltShankGeometry(spec: Pick<FastenerSpec, 'diamet
     });
   }
 
-  cap(seat, false);
-  if (start > seat) ring.forEach((_, i) => advance(i, radius, start));
+  cap(0, false);
   // 每圈三条螺旋线：牙底与两侧牙顶相距 3/8 螺距，首尾逐渐收浅，保留完整的倒角。
-  for (let step = 1; start + step * dz < shoulder - 1e-4; step++) {
-    const z = start + step * dz;
-    const depth = Math.min(pitch * 0.55, (z - start) * 1.5, (shoulder - z) * 1.5);
+  for (let step = 1; step * dz < shoulder - 1e-4; step++) {
+    const z = step * dz;
+    const depth = Math.min(pitch * 0.55, z * 1.5, (shoulder - z) * 1.5);
     advance(step, radius - depth, z);
     advance(step + SHANK_SIDES * 3 / 8, radius, z);
     advance(step + SHANK_SIDES * 5 / 8, radius, z);
@@ -98,8 +97,8 @@ export function createHexHeadGeometry(diameter: FastenerSpec['diameter'], seat: 
 }
 
 /** 内六角头带凹槽的前半段，孔底由后半段的圆柱端面封闭。 */
-export function createSocketRimGeometry(seat: number) {
-  const { diameter, acrossFlats, height, recessDepth } = M8_SOCKET_HEAD;
+export function createSocketRimGeometry(seat: number, size: typeof M8_SOCKET_HEAD | typeof M10_SOCKET_HEAD = M8_SOCKET_HEAD) {
+  const { diameter, acrossFlats, height, recessDepth } = size;
   const radius = diameter / 2;
   const hexRadius = acrossFlats * MM / Math.sqrt(3);
   const outline = new THREE.Shape();

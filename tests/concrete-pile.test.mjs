@@ -63,7 +63,8 @@ test('默认桩截面取库存腹板的下一档，到最大档时沿用立柱�
       }
       for (const side of single ? ['F'] : ['F', 'R']) {
         assert.equal(sections['pile' + side].name, getDefaultPileSection(sections['post' + side]).name);
-        assert.equal(members['pile' + side].material, members['post' + side].material);
+        const expectedMaterial = preset.pileFoundationType === 'd' ? 'S350GD' : members['post' + side].material;
+        assert.equal(members['pile' + side].material, expectedMaterial);
       }
     }
   }
@@ -133,6 +134,7 @@ test('带外斜撑时按前后较宽的钢桩选板，140 mm 起每柱用两块�
   const rearPost = 'C120*50*20*3.0';
   drawing.setSection('postR', rearPost);
   for (const [rearPile, expectedPileWidth] of [['C130*60*20*3.0', 130], ['C140*60*20*3.0', 140]]) {
+    drawing.captureParameters({ pileFoundationType: 'b' });
     drawing.setSection('pileR', rearPile);
     const { build } = bracketBuilder(t, rearPost, rearPile);
     for (const [pileFoundationType, segmented] of [['a', true], ['b', true], ['b', false], ['c', true], ['d', true]]) {
@@ -141,6 +143,17 @@ test('带外斜撑时按前后较宽的钢桩选板，140 mm 起每柱用两块�
       const { solution, layout } = build(params);
       const hasSplice = segmented && ['a', 'b'].includes(pileFoundationType);
       assert.equal(!!solution.postSplices, hasSplice);
+      if (pileFoundationType === 'd') {
+        const { braceConnector, hoopA, hoopB } = drawing.active.accessories;
+        assert.equal(braceConnector, undefined);
+        for (const joint of layout.joints) {
+          assert.equal(joint.plateCount, 0);
+          assert.equal(joint.spec, 'Φ60*3.0*40*185');
+          assert.equal(hoopA.section, 'A' + joint.spec);
+          assert.equal(hoopB.section, 'B' + joint.spec);
+        }
+        continue;
+      }
       if (hasSplice) assert.equal(solution.postSplices.rear.pileSection.d, expectedPileWidth);
       const twoPlates = hasSplice && expectedPileWidth >= 140;
       assert.equal(drawing.active.accessories.braceConnector.section,
@@ -187,6 +200,7 @@ test('桩基础下拉框使用字母编码，前三张默认锤入桩，图纸�
     assert.equal(getPresetParameters(preset).pileFoundationType, 'b');
   }
   assert.equal(getPresetParameters(PRESETS.D).pileFoundationType, 'c');
+  assert.equal(getPresetParameters(PRESETS.E).pileFoundationType, 'd');
 });
 
 test('桩柱分段只在灌注桩和锤入桩时可选，所有图纸默认不分段', () => {
@@ -232,6 +246,15 @@ test('水泥灌注桩包住各榀埋地立柱，切换基础类型保留原有�
 
   for (const type of ['a', 'd']) {
     const result = build({ pileFoundationType: type, slopeEW: 5 });
+    if (type === 'd') {
+      const { screwPiles, sections } = result.solution;
+      assert.equal(sections.postF.type, 'tube');
+      assert.equal(sections.pileR.type, 'tube');
+      assert.equal(screwPiles.length, 2);
+      assert.ok(screwPiles.every(pile => pile.postBottom === pile.top - pile.insert));
+      assert.ok(!result.groups.buried.children.some(mesh => mesh.material === M.concrete));
+      continue;
+    }
     assert.deepEqual(result.layout.counts, driven.layout.counts);
     for (const key of ['lenF', 'lenR', 'beamLen', 'braceF', 'braceR']) {
       assert.equal(result.solution[key], driven.solution[key]);
@@ -240,7 +263,7 @@ test('水泥灌注桩包住各榀埋地立柱，切换基础类型保留原有�
     const buried = result.groups.buried.children;
     assert.deepEqual(buried.filter(mesh => mesh.material === M.buried).map(bounds), steel);
     const piles = buried.filter(mesh => mesh.material === M.concrete);
-    assert.equal(piles.length, type === 'a' ? steel.length : 0);
+    assert.equal(piles.length, steel.length);
     const remaining = new Set(steel);
     for (const mesh of piles) {
       const box = bounds(mesh), center = box.getCenter(new Vector3());

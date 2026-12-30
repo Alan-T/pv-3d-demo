@@ -12,12 +12,16 @@ interface PartDependencies {
     | 'beamTie'
     | 'post'
     | 'pile'
+    | 'pilePad'
     | 'buried'
     | 'concrete'
     | 'pedestal'
     | 'beam'
     | 'brace'
     | 'bracket'
+    | 'hoopA'
+    | 'hoopB'
+    | 'postTieConnector'
     | 'purlin'
     | 'purlinConnector'
     | 'clip'
@@ -40,10 +44,15 @@ export function createPartOptions({ sections, materials, connections, geometry, 
   const { plates } = connections;
   const { modMats, memberCache } = geometry;
   const member = { track, memberCache };
+  const hoopMaterials = { A: materials.hoopA, B: materials.hoopB };
 
   return {
     purlinTie: { ...member, section: sections.purlinTie, material: materials.purlinTie },
-    postTie: { ...member, section: sections.postTie, material: materials.postTie },
+    postTie: {
+      ...member, section: sections.postTie, material: materials.postTie,
+      hoopMaterials, connectorMaterial: materials.postTieConnector,
+      washerMaterial: materials.boltWasher, springMaterial: materials.boltSpring, nutMaterial: materials.boltNut,
+    },
     braceTie: { ...member, section: sections.braceTie, material: materials.postTie },
     beamTie: {
       ...member,
@@ -56,12 +65,13 @@ export function createPartOptions({ sections, materials, connections, geometry, 
     post: {
       ...member,
       material: materials.post, buriedMaterial: materials.buried,
-      pileMaterial: materials.pile, concreteMaterial: materials.concrete,
+      pileMaterial: materials.pile, pilePadMaterial: materials.pilePad, concreteMaterial: materials.concrete,
       bracketMaterial: materials.bracket, pedestalMaterial: materials.pedestal,
     },
     brace: { ...member, material: materials.brace },
     braceConnector: {
       bracketMaterial: materials.bracket,
+      hoopMaterials,
       plates,
       track,
     },

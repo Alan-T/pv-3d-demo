@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BOLT_DIMENSIONS, M8_SOCKET_HEAD, SERRATED_WASHER, getNutStack } from '../../domain/specs/fastener-spec.ts';
+import { BOLT_DIMENSIONS, M8_SOCKET_HEAD, M10_SOCKET_HEAD, SERRATED_WASHER, getNutStack } from '../../domain/specs/fastener-spec.ts';
 import { addMember, instanced, MM } from './core.ts';
 import { createBoltShankGeometry, createHexHeadGeometry, createSocketRimGeometry } from './bolt-geometry.ts';
 import { createNutGeometry } from './nut-geometry.ts';
@@ -18,6 +18,8 @@ export interface BoltAssemblySpec {
   stack: number;
   headType?: 'hex' | 'socket' | 'stud';
   headWasher?: 'none' | 'flat' | 'serrated';
+  /** 头侧和螺母侧共用的非标尺寸平垫。 */
+  flatWasher?: WasherSize;
   nutWasher?: boolean | { radius: number; thickness: number };
   spring?: boolean;
   nutCount?: 1 | 2;
@@ -34,8 +36,8 @@ export interface RodEndSpec {
 export type FastenerAssemblySpec = BoltAssemblySpec | RodEndSpec;
 
 export interface BoltShankSpec extends Pick<BoltAssemblySpec, 'diameter' | 'length'> {
+  /** 头下承压面相对装配原点的轴向位置（mm）。 */
   seat: number;
-  nutEnd: number;
 }
 
 export interface FastenerPose {
@@ -64,7 +66,7 @@ function nutWashers(spec: FastenerAssemblySpec) {
   if (spec.kind === 'rodEnd') return { flat: spec.flatWasher, spring: spec.springWasher };
   const size = BOLT_DIMENSIONS[spec.diameter];
   const custom = typeof spec.nutWasher === 'object' ? spec.nutWasher : undefined;
-  const flat = spec.nutWasher === false ? null : {
+  const flat = spec.nutWasher === false ? null : spec.flatWasher ?? {
     innerRadius: size.spring.innerRadius,
     outerRadius: custom?.radius ?? size.washerRadius,
     thickness: custom?.thickness ?? size.washerThickness,
@@ -105,7 +107,7 @@ export class FastenerBatcher {
     const { diameter } = spec;
     const bolt = spec.kind === 'bolt';
     const { flat: flatSize, spring: springSize } = nutWashers(spec);
-    const { springStart, nutStart, nutHeight, nutCount, end } = getNutStack(
+    const { springStart, nutStart, nutHeight, nutCount } = getNutStack(
       diameter, flatSize?.thickness ?? 0, springSize?.thickness ?? 0, spec.nutCount,
     );
     // 螺栓整套共用实例矩阵。圆钢端件单独保留安装起点，用于节点定位。
@@ -129,23 +131,24 @@ export class FastenerBatcher {
       return { name: 'nut', material: this.materials.nut, geometry, offset: bolt ? 0 : start };
     });
     if (spec.kind === 'rodEnd') return [...flat, ...spring, ...nuts];
-    return [...flat, ...nuts, ...this.createBoltParts(spec, end), ...spring];
+    return [...flat, ...nuts, ...this.createBoltParts(spec), ...spring];
   }
 
-  private createBoltParts(spec: BoltAssemblySpec, nutEnd: number) {
+  private createBoltParts(spec: BoltAssemblySpec) {
     const { stack, diameter, headWasher = 'none' } = spec;
     const b = BOLT_DIMENSIONS[diameter];
     const serrated = headWasher === 'serrated';
-    const thickness = serrated ? 3 * SERRATED_WASHER.thickness : b.washerThickness;
+    const flat = spec.flatWasher ?? { outerRadius: b.washerRadius, innerRadius: b.spring.innerRadius, thickness: b.washerThickness };
+    const thickness = serrated ? 3 * SERRATED_WASHER.thickness : flat.thickness;
     const seat = -stack - (headWasher === 'none' ? 0 : thickness);
     const shank = this.track(createBoltShankGeometry(spec, seat));
-    // 节点视图按实际螺母外端面确定螺纹起点，整架仍只生成光杆。
-    shank.userData.boltShank = { diameter, length: spec.length, seat, nutEnd } satisfies BoltShankSpec;
+    shank.userData.boltShank = { diameter, length: spec.length, seat } satisfies BoltShankSpec;
     const parts: Part[] = [{ name: 'shank', material: this.materials.steel, geometry: shank, offset: 0 }];
     if (spec.headType === 'stud') return parts;
     const socket = spec.headType === 'socket';
-    if (socket && diameter !== 8) throw new RangeError('仅配置了 M8 内六角螺栓头');
-    const { diameter: socketDiameter, height, recessDepth } = M8_SOCKET_HEAD;
+    if (socket && diameter !== 8 && diameter !== 10) throw new RangeError('仅配置了 M8、M10 内六角螺栓头');
+    const size = diameter === 10 ? M10_SOCKET_HEAD : M8_SOCKET_HEAD;
+    const { diameter: socketDiameter, height, recessDepth } = size;
     const head = socket
       ? new THREE.CylinderGeometry(socketDiameter * MM / 2, socketDiameter * MM / 2, (height - recessDepth) * MM, 24)
         .rotateX(Math.PI / 2).translate(0, 0, (seat - (height - recessDepth) / 2) * MM)
@@ -157,11 +160,11 @@ export class FastenerBatcher {
           outerRadius: b.washerRadius, innerRadius: diameter / 2 + SERRATED_WASHER.radialClearance,
           thickness: SERRATED_WASHER.thickness,
         })
-        : createWasherGeometry({ outerRadius: b.washerRadius, innerRadius: b.spring.innerRadius, thickness }, 'flat', 0, 12);
+        : createWasherGeometry(flat, 'flat', 0, 12);
       parts.push({ name: 'headWasher', material: this.materials.washer, geometry: this.track(washer.translate(0, 0, seat * MM)), offset: 0 });
     }
     if (socket) {
-      parts.push({ name: 'head', material: this.materials.steel, geometry: this.track(createSocketRimGeometry(seat)), offset: 0 });
+      parts.push({ name: 'head', material: this.materials.steel, geometry: this.track(createSocketRimGeometry(seat, size)), offset: 0 });
     }
     return parts;
   }

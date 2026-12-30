@@ -31,7 +31,7 @@ export const SECTION_LIB: string[] = [
   'C80*50*10*2.0', 'C80*50*15*1.8', 'C80*50*15*2.0', 'C80*50*15*3.0', 'C80*50*20*2.0',
   'C80*55*15*1.8', 'C80*55*15*3.0', 'C80*55*20*1.8', 'C80*55*20*2.0',
   'C80*60*15*1.8', 'C80*60*15*2.0', 'C80*60*15*3.0', 'C80*60*20*1.8', 'C80*60*20*2.0',
-  'C90*40*10*1.8', 'C90*40*10*2.0', 'C90*40*15*1.8', 'C90*40*15*3.0',
+  'C90*40*10*1.8', 'C90*40*10*2.0', 'C90*40*15*1.8', 'C90*40*15*2.0', 'C90*40*15*3.0',
   'C90*45*15*1.8', 'C90*45*15*2.0', 'C90*45*15*3.0',
   'C90*50*10*2.0', 'C90*50*15*1.8', 'C90*50*15*2.0', 'C90*50*15*3.0', 'C90*50*20*1.8', 'C90*50*20*2.0',
   'C90*55*15*1.8', 'C90*55*15*3.0', 'C90*55*20*1.8', 'C90*55*20*2.0', 'C90*55*20*3.0',
@@ -60,8 +60,63 @@ export const TIE_SECTION_LIB: string[] = [
   'C59*39*8*1.6',
   'C60*40*10*1.6',
 ];
-// 斜梁拉杆为实心圆钢，按螺纹公称直径命名，材质由排布单独保存。
-export const BEAM_TIE_SECTION_LIB: string[] = ['M10'];
+// 斜梁拉杆与螺旋桩立柱拉杆共用实心圆钢规格，按螺纹公称直径命名。
+const roundTie = { section: 'M10', material: 'Q235B' } as const;
+export const BEAM_TIE_SECTION_LIB: string[] = [roundTie.section];
+export const SECTOR_GASKET_SPEC = '50*20*3.0*25'; // 扇形垫片：宽*高*板厚*扇形半径（mm）
+// 仅在排布未指定对应的拉杆字段时补齐。
+export const TIE_MEMBER_DEFAULTS = {
+  braceTie: { section: 'C50*30*10*1.6', material: 'S420GD' },
+  beamTie: roundTie,
+} as const;
+// Deal 的两组圆管立柱、螺旋桩外径搭配，规格按外径 * 壁厚（mm）命名。
+const tube60Pair = { post: 'φ60*2.0', pile: 'φ76*2.5' };
+export const SCREW_TUBE_PAIRS = [
+  tube60Pair,
+  { post: 'φ76*2.5', pile: 'φ89*3.0' },
+];
+// 首次切换基础时使用。桩截面按立柱匹配，普通钢桩材质随柱。
+export const FOUNDATION_MEMBER_DEFAULTS = {
+  standard: {
+    post: { section: 'C90*55*20*3.0', material: 'S420GD' },
+    postTie: { section: 'C59*39*8*1.6', material: 'S420GD' },
+    braceConnectorMaterial: 'Q235B',
+  },
+  screw: {
+    post: { section: tube60Pair.post, material: 'S420GD' },
+    postTie: roundTie,
+    pileMaterial: 'S350GD',
+  },
+} as const;
+// 螺旋桩套件首次生成时的材质。橡胶垫圈固定为 EPDM，其他小件可单独修改。
+export const SCREW_ACCESSORY_MATERIALS = {
+  hoopA: 'Q235B', hoopB: 'Q235B', hingeConnector: 'Q355B', postTieConnector: 'Q235B',
+  pileSeal: 'EPDM', pileBlade: 'Q235B', pilePad: 'Q235B',
+} as const;
+// 桩口 EPDM 橡胶垫圈：柱外径*桩外径*壁厚*总高（mm）。
+export const PILE_SEAL_SPECS = [
+  'Φ60*Φ76*3.0*25',
+  'Φ76*Φ89*3.0*25',
+  'Φ60*Φ89*3.0*25',
+] as const;
+// 两种螺旋桩共用的叶片和对穿孔加强板规格（mm）。
+export const SCREW_BASE_PARTS = {
+  blade: { spec: 'Φ250*80*5.0' }, // 外径*螺距*厚度，片数按桩总长确定
+  pad: { spec: '50*50*3.0' }, // 展开宽度*高度*厚度
+} as const;
+// 按圆管柱外径匹配套件。铰链连接器为长*高*外宽*板厚，抱箍为柱径*板厚*箍高*总长。
+export const SCREW_POST_KITS = {
+  60: {
+    hinge: { spec: '100*86*68*3.0' },
+    hoop: { spec: 'Φ60*3.0*40*185' },
+    tie: { spec: 'L63*40*4*50' },
+  },
+  76: {
+    hinge: { spec: '100*86*84*3.0' },
+    hoop: { spec: 'Φ76*4.0*50*211' },
+    tie: { spec: 'L75*50*5.0*50' },
+  },
+} as const;
 // 檩托：立边高*底边宽*厚度*长度（mm）。
 export const PURLIN_CLIP_SPECS = ['L100*63*6.0*50', 'L90*56*5.0*50', 'L75*50*5.0*50'];
 // 斜撑连接板：单块板的宽*高*厚（mm）。分装时每侧用一块单面板。
@@ -73,6 +128,7 @@ export const BRACE_CONNECTOR_SPECS: readonly [single: string, double: string] = 
 export const PEDESTAL_SPECS = {
   plate: { dual: '200*200*8.0', single: '300*200*12.0' },
   wing: '80*50*4.75',
+  defaultMaterial: 'Q235B',
 };
 // 檩条连接件规格名称：高度*翼缘宽*板厚*长度（mm），按高度、宽度、板厚升序维护。
 export const PURLIN_CONNECTOR_SPECS = [
@@ -98,7 +154,7 @@ export const SECTION_LABEL = {
   purlin: '檩条', braceTie: '斜撑拉杆', postTie: '立柱拉杆', beamTie: '斜梁拉杆', purlinTie: '檩条拉杆',
 } satisfies Record<MemberKey, string>;
 export const PURLIN_ACCESSORY_KEYS: PurlinAccessory[] = ['purlinClip', 'purlinConnector'];
-export const MATERIAL_GRADE_OPTIONS = ['S350GD', 'S420GD', 'S450GD', 'S550GD', 'Q235B', 'Q420'];
+export const MATERIAL_GRADE_OPTIONS = ['S350GD', 'S420GD', 'S450GD', 'S550GD', 'Q235B', 'Q355B', 'Q420'];
 export const PRODUCT_TYPES = [
   { value: 111, label: '单立柱' },
   { value: 112, label: '双立柱' },

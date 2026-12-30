@@ -28,9 +28,9 @@ export function braceConnection({
 /** 分段时下孔贴钢桩。轴向端距沿真实斜撑量取，详图和模型共用投影后的端点。 */
 export function braceMember(
   Q: FramePoint, T: FramePoint & { along: number }, section: MemberSections['braceF'],
-  beamThickness: number, lowerWebOffset = 0,
+  beamThickness: number, lowerWebOffset = 0, roundPost = false,
 ) {
-  const edge = FIX.braceEdge;
+  const edge = roundPost ? FIX.screwPile.braceEdge : FIX.braceEdge;
   const projectedLength = Math.hypot(T.x - Q.x, T.y - Q.y);
   if (projectedLength <= 0) throw new RangeError('斜撑上下安装孔不能重合');
   const holeLength = Math.hypot(projectedLength, lowerWebOffset);
@@ -40,7 +40,9 @@ export function braceMember(
   const E = { x: Q.x - ax * projectedEdge, y: Q.y - ay * projectedEdge, dz: lowerWebOffset + dz };
   const end = { x: T.x + ax * projectedEdge, y: T.y + ay * projectedEdge, dz: -dz };
   const len = holeLength + 2 * edge;
+  // Deal3 的抱箍斜撑按榀面投影下料。模型仍用两安装面间的三维实长以对准孔位。
+  const cutLength = roundPost ? projectedLength + 2 * edge : len;
   const holes: MemberHole[] = [edge, len - edge].map(along => ({ face: 'web', along, radius: MOUNT_HOLE_RADIUS[12] }));
   const upper = { ...T, dz: -section.t, stack: section.t + beamThickness };
-  return { section, Q, T: upper, E, end, ax, ay, edge, holes, len };
+  return { section, Q, T: upper, E, end, ax, ay, edge, holes, len, cutLength };
 }

@@ -5,6 +5,14 @@ import { createMaterials } from '../src/viewer/materials.ts';
 import { createSceneController } from '../src/viewer/scene.ts';
 import { createLayoutController } from '../src/app/layout-controller.ts';
 import { buildSnapshot } from '../src/app/designer-snapshot.ts';
+import { DEFAULT_PRESET_ID, PRESETS } from '../src/config/presets.ts';
+import { getPresetParameters } from '../src/domain/model-parameters.ts';
+
+test('启动时选中的图纸与加载的参数使用同一个默认图纸编号', () => {
+  const { state, parameters } = createRuntimeContext();
+  assert.equal(state.preset, DEFAULT_PRESET_ID);
+  assert.deepEqual(parameters, getPresetParameters(PRESETS[state.preset]));
+});
 
 test('同页的设计器分别持有排布、参数和模型资源', () => {
   const first = createRuntimeContext();

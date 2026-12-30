@@ -3,7 +3,7 @@ import type { ModelParameters } from '../domain/design-types.ts';
 import type { MemberLayout } from '../domain/member-layout.ts';
 import type { Solution } from '../domain/solve.ts';
 import type { PlanarJointSpec, JointSpecs } from '../model/joint-view-types.ts';
-import { fastenerLabel } from '../domain/specs/fastener-spec.ts';
+import { BOLT_DIMENSIONS, fastenerLabel, hingeBeamLabel, JOINT_FASTENER_RULES } from '../domain/specs/fastener-spec.ts';
 import { FIX, PURLIN_CUT_RULES } from '../config/engineering-rules.ts';
 import { CLAMP_PROFILE, type ClampSpec } from '../domain/specs/clamp-spec.ts';
 import { V, ewMatrix } from '../model/geometry/core.ts';
@@ -84,7 +84,65 @@ function buildPedestalPlanarJointSpec(sideIndex: number, { solution, layout, pos
   };
 }
 
+/** 桩口节点围绕顶紧栓和对穿栓取景，长桩及入土深度不影响放大比例。 */
+function screwJoint(sideIndex: number, { solution, layout }: JointBuildHelpers): PlanarDetail {
+  const { x, top, pileSection, postSection, baseKit, baseMount } = solution.screwPiles![sideIndex];
+  const z = layout.zs.at(-1)!;
+  const { set, through } = baseMount;
+  const { seal } = baseKit;
+  const labelSide = sideIndex ? -1 : 1;
+  const sealLeaders: PlanarDetail['leaders'] = seal ? [
+    [x + labelSide * (pileSection.d / 2 + seal.thickness), top + seal.bottomY / 2, top + 18, `EPDM 橡胶垫圈 ${seal.spec}`, z],
+  ] : [];
+  // 引线指向靠近相机的顶紧栓头和加强板外弧，避开对穿孔。
+  const padAngle = labelSide * baseKit.pad.width / 3 / (through.seatRadius - baseKit.pad.thickness / 2);
+  return {
+    labelSide, anchorX: x + labelSide * 160, zl: z + 75, arrowLength: 6,
+    leaders: [
+      [x, top + 55, top + 70, `立柱 ${postSection.name}`, z + postSection.d / 2],
+      ...sealLeaders,
+      [x, set.y, top - 40, `${fastenerLabel('screwSet')} 顶紧螺栓 ×${set.angles.length}`, z + set.seatRadius + set.stack],
+      [x + through.seatRadius * Math.sin(padAngle), through.y + baseKit.pad.height / 3, top - 78,
+        `加强板 ${baseKit.pad.spec} ×${through.angles.length}`, z + through.seatRadius * Math.cos(padAngle)],
+      [x, through.y, top - 108, `${fastenerLabel('screwThrough')} 对穿螺栓及螺母`, z + through.seatRadius],
+      [x, through.y - 45, top - 170, `螺旋桩 ${pileSection.name}`, z + pileSection.d / 2],
+    ],
+    lines: [[x, through.y - 65, x, top + 75, z]],
+    bounds: new Box3(V(x - 75, through.y - 55, z - 80), V(x + 75, top + 60, z + 80)),
+  };
+}
+
+function hoopJoint(sideIndex: number, { solution, layout, postWebZ }: JointBuildHelpers): PlanarDetail {
+  const joint = layout.joints[sideIndex];
+  const { xc: x, yc: y, side, postSection, Q, o } = joint;
+  const { hoop } = solution.screwPiles![sideIndex];
+  const z = layout.zs.at(-1)!;
+  const { washerThickness, headHeight } = BOLT_DIMENSIONS[JOINT_FASTENER_RULES.postHoop.diameter];
+  // 从 B 片外表面到斜梁腹板插值，箭头跟随内、外斜撑的实际倾斜方向。
+  const braceLeader = ({ Q, T, ax, ay, section }: Solution['braceMembers'][number],
+    distance: number, labelY: number, prefix: string): PlanarDetail['leaders'][number] => {
+    const startZ = z - hoop.faceB;
+    const along = distance / Math.hypot(T.x - Q.x, T.y - Q.y);
+    return [Q.x + ax * distance, Q.y + ay * distance, labelY, `${prefix}斜撑 ${section.name}`,
+      startZ + along * (postWebZ - startZ)];
+  };
+  const leaders: PlanarDetail['leaders'] = [
+    braceLeader(joint, 110, y + 144, solution.singlePost ? '前' : ''),
+    [x, y + hoop.height / 4, y + 52, `A+B 抱箍 ${hoop.spec}`, z + postSection.d / 2 + hoop.thickness],
+    [Q.x, Q.y, y - 18, `${fastenerLabel('postHoop')} 外六角螺栓及螺母 ×2`, z + hoop.faceA + washerThickness + headHeight],
+    [x, y - 82, y - 92, `立柱 ${postSection.name}`, z + postSection.d / 2],
+  ];
+  if (o) leaders.splice(1, 0, braceLeader(o, 85, y + 98, solution.singlePost ? '后' : '外'));
+  return {
+    labelSide: -side, anchorX: x - side * 230, zl: z + 55, leaders,
+    lines: [[x, y - 120, x, y + 155, z]],
+    dims: [[x - hoop.pitch / 2, y, x + hoop.pitch / 2, y, 0, -55, String(hoop.pitch)]],
+    bounds: new Box3(V(x - 175, y - 100, z - 75), V(x + 175, y + 145, z + 75)),
+  };
+}
+
 function buildFootPlanarJointSpec(sideIndex: number, helpers: JointBuildHelpers): PlanarDetail {
+  if (helpers.solution.screwPiles) return hoopJoint(sideIndex, helpers);
   const { layout, postWebZ } = helpers;
   const joint = layout.joints[sideIndex];
   const { postSection: post, section: brace, splice } = joint;
@@ -172,6 +230,25 @@ function buildTopPlanarJointSpec(sideIndex: number, helpers: JointBuildHelpers):
   const { postSection: post, top: node, postTop: postTopY } = layout.joints[sideIndex];
   const labelSide = sideIndex ? 1 : -1;
   const anchorX = node.x + labelSide * (post.d / 2 + 140);
+  if (solution.screwPiles) {
+    const z = layout.zs.at(-1)!;
+    const { x, y, along } = node;
+    const beam = solution.along(along);
+    const { hinge } = solution.screwPiles[sideIndex];
+    const flange = offsetAlongBeam(beam, hinge.beamOffsets[labelSide < 0 ? 0 : 1], -solution.hBeamTop);
+    return {
+      labelSide, anchorX, zl: z + 70, arrowLength: 7,
+      leaders: [
+        [beam.x, beam.y, y + 176, `斜梁 ${solution.sections.beam.name}`, postWebZ],
+        [flange.x, flange.y, y + 120, `${hingeBeamLabel(hinge.beamBolt)}螺栓及螺母 ×2`, z],
+        [x, y + 30, y + 64, `铰链连接器 ${hinge.spec}`, z + hinge.width / 2],
+        [x, y, y + 8, `${fastenerLabel(hinge.postBolt)} 外六角螺栓及螺母`, z + hinge.width / 2 + 10],
+        [x, y - 54, y - 55, `立柱 ${post.name}`, z + post.d / 2],
+      ],
+      lines: [[x, y - 105, x, postTopY + 35, z]],
+      bounds: beamBounds(helpers, beam, [-145, 145], [-solution.hBeamTop - 145, solution.hBeamTop], [z - 75, z + 75]),
+    };
+  }
   const firstLabelY = beamHeightAt(node, anchorX, -solution.hBeamTop) - 45;
   const beamPoint = offsetAlongBeam(node, labelSide * 130, 0);
 
@@ -377,6 +454,7 @@ export function buildJointSpecs(parameters: ModelParameters, solution: Solution,
 
   const specs: JointSpecs = {
     pedestal: [],
+    screw: [],
     foot: [],
     top: [],
     btop: [],
@@ -394,11 +472,13 @@ export function buildJointSpecs(parameters: ModelParameters, solution: Solution,
     if (solution.singlePost && sideIndex === 1) {
       // 从其它节点切换过来时可能保留后侧选择，柱顶、柱脚都指向同一根柱。
       if (specs.pedestal.length) specs.pedestal.push(specs.pedestal[0]);
+      if (specs.screw.length) specs.screw.push(specs.screw[0]);
       specs.foot.push(specs.foot[0]);
       specs.top.push(specs.top[0]);
     } else {
       const pedestal = buildPedestalPlanarJointSpec(sideIndex, helpers);
       if (pedestal) specs.pedestal.push(planarSpec(pedestal, frame, labelPlaneZ));
+      if (solution.screwPiles) specs.screw.push(planarSpec(screwJoint(sideIndex, helpers), frame, labelPlaneZ));
       specs.foot.push(planarSpec(buildFootPlanarJointSpec(sideIndex, helpers), frame, labelPlaneZ));
       specs.top.push(planarSpec(buildTopPlanarJointSpec(sideIndex, helpers), frame, labelPlaneZ));
     }

@@ -21,7 +21,7 @@ test('图纸顶层的项目资料供表单独立编辑，初始化和重置模�
     drawing.reset();
     const initial = getPresetParameters(preset), restored = drawing.getModelParameters();
     const single = preset === PRESETS.C;
-    const fob = preset === PRESETS.C || preset === PRESETS.D;
+    const fob = [PRESETS.C, PRESETS.D, PRESETS.E].includes(preset);
     assert.equal(preset.tradeTerm, fob ? 'FOB' : 'DDP');
     for (const parameters of [initial, restored]) {
       assert.equal(parameters.maxPurlin, fob ? 9000 : 5700);
@@ -117,7 +117,7 @@ test('交易方式和腐蚀等级只联动当前图纸，重置图纸二保留�
   assert.deepEqual(parameters, c);
 });
 
-test('斜梁拉杆仅使用 M10 实心圆钢，立柱和檩条拉杆仍使用型钢库', () => {
+test('普通基础仅斜梁拉杆使用 M10 实心圆钢，立柱和檩条拉杆仍使用型钢库', () => {
   const section = { type: 'roundBar', name: 'M10', d: 10 };
   assert.deepEqual(getSectionLibrary('beamTie'), [section]);
   assert.deepEqual(findSection('beamTie', 'm10'), section);
@@ -675,6 +675,7 @@ test('重置恢复被删除的模板排布、原始顺序和套数，并选中�
   const expectedFirst = {
     ...emptyAccessories, tilt: 25, maxPurlin: 9000, pilePostSegmented: false, cols: 29, pitch: 2500, offset: 11,
     roofType: 0, innerPostSpacing: 0, pedestalHeight: 0,
+    screwLengthF: 2000, screwLengthR: 2000, screwInsertF: 300, screwInsertR: 300,
     singlePost: false, braceTieEnabled: false, postTieEnabled: true, beamTieEnabled: false,
     braceTies: 'ends', braceTieSpans: [],
     beamTies: 'ends', beamTieSpans: [],

@@ -1,4 +1,5 @@
 import { BRACE_CONNECTOR_SPECS } from '../../config/catalogs.ts';
+import { FIX } from '../../config/engineering-rules.ts';
 
 /** 连接板详图尺寸（mm），坐标原点取立柱孔中心线与连接板水平中线的交点。 */
 export const BRACE_JOINT = {
@@ -31,7 +32,7 @@ export const braceConnectorPlates = {
 
 /** 同一柱连接两根斜撑时，按安装处最宽的截面选板。分段取钢桩，连续柱取立柱。 */
 export function needsSplitBraceConnector(paired: boolean | number, frontWidth: number, rearWidth = frontWidth) {
-  return !!paired && Math.max(frontWidth, rearWidth) >= 140;
+  return !!paired && Math.max(frontWidth, rearWidth) >= FIX.braceConnector.splitWidth;
 }
 
 /** 分装时每侧使用一块单面板。 */

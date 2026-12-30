@@ -1,4 +1,5 @@
 import { getMaxPurlinLength } from './purlin-cut.ts';
+import { SCREW_PILE_DEFAULTS } from '../config/engineering-rules.ts';
 import { getPedestalSpec, initializePedestal } from './concrete-pedestal.ts';
 import { roofSpacing } from './roof-layout.ts';
 import { getSectionSpec } from './specs/section-spec.ts';
@@ -63,7 +64,7 @@ export function splitDrawingPreset<T extends StoredLayout>(preset: StoredDrawing
     elevation, airDensity, designLife, corrosivityCategory,
   };
   const parameters: SharedParameters = {
-    ...sharedParameters, singlePost: productType === 111, pilePostSegmented, pedestalHeight, roofType, innerPostSpacing,
+    ...SCREW_PILE_DEFAULTS, ...sharedParameters, singlePost: productType === 111, pilePostSegmented, pedestalHeight, roofType, innerPostSpacing,
     braceTieEnabled, postTieEnabled, beamTieEnabled,
     maxPurlin: getMaxPurlinLength(tradeTerm, sharedParameters.otherFinish),
   };

@@ -3,7 +3,7 @@ import type { Matrix4, Vector3 } from 'three';
 export type ViewName = '3d' | 'side' | 'front' | 'top' | 'normal' | 'joint-elev' | 'joint-iso';
 export const TIE_JOINT_TYPES = ['postTie', 'braceTie', 'beamTie', 'purlinTie'] as const;
 export type TieJointType = typeof TIE_JOINT_TYPES[number];
-type PlanarJointType = 'pedestal' | 'foot' | 'top' | 'btop' | 'clip' | 'mod' | 'side' | 'splice';
+type PlanarJointType = 'pedestal' | 'screw' | 'foot' | 'top' | 'btop' | 'clip' | 'mod' | 'side' | 'splice';
 export type JointType = PlanarJointType | TieJointType;
 export const isTieJoint = (type: JointType): type is TieJointType => TIE_JOINT_TYPES.some(key => key === type);
 

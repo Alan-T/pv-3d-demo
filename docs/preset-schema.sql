@@ -55,6 +55,10 @@ CREATE TABLE dbo.FT_Project (
     pileFoundationType char(1) NOT NULL,
     pilePostSegmented bit NOT NULL DEFAULT (0), -- 桩柱是否分段
     pedestalHeight decimal(12, 4) NOT NULL DEFAULT (0), -- 水泥台高度（mm），0 表示未设置
+    screwLengthF int NOT NULL DEFAULT (2000), -- 前螺旋桩含锥尖总长（mm）
+    screwLengthR int NOT NULL DEFAULT (2000), -- 后螺旋桩含锥尖总长（mm）
+    screwInsertF int NOT NULL DEFAULT (300), -- 前圆管柱插入桩口深度（mm）
+    screwInsertR int NOT NULL DEFAULT (300), -- 后圆管柱插入桩口深度（mm）
     tilt decimal(6,3) NOT NULL CHECK (tilt BETWEEN 5 AND 60),
     roofType tinyint NOT NULL DEFAULT (0) CHECK (roofType IN (0,1)), -- 0 单坡，1 人字顶
     innerPostSpacing int NOT NULL DEFAULT (0), -- 两坡内侧立柱水平中心距，单坡可保留上次间距
@@ -120,6 +124,15 @@ CREATE TABLE dbo.FT_Layout (
 -- 前桩、后桩分别使用 pileF、pileR，与 postF、postR 独立保存。
 -- 斜撑、立柱、斜梁及檩条拉杆分别使用 braceTie、postTie、beamTie、purlinTie。
 -- 水泥台桩底板和加强筋分别使用 pedestalPlate、pedestalWing，按排布独立保存规格和材质。
+-- 双立柱螺旋桩排布保留前后记录，读取时保留原值。编辑 section 或 material 时，postF 与 postR、pileF 与 pileR 各自双向同步所改字段。
+-- 前后桩长及插入深度仍分别设置。单立柱排布只保存前侧的 postF、pileF。
+-- 螺旋桩的铰链连接器使用 hingeConnector，规格由圆管柱外径确定。
+-- 螺旋桩的斜撑和立柱拉杆共用抱箍规格，hoopA、hoopB 分别保存带 A、B 前缀的规格及各自的材质（默认 Q235B）。
+-- 立柱拉杆连接件使用 postTieConnector，按柱径匹配规格，材质单独保存（默认 Q235B）。
+-- 前后柱径不同时，抱箍、铰链连接器和立柱拉杆连接件的 section 按前、后顺序用 ' / ' 分隔。其他基础的斜撑连接板使用 braceConnector。
+-- 螺旋桩橡胶垫圈 pileSeal、叶片 pileBlade、加强板 pilePad 各占一行，分别保存规格和材质。
+-- pileSeal.material 固定为 EPDM，section 按桩外径匹配，前后桩异径时按前、后顺序用 ' / ' 分隔两种尺寸。
+-- pileBlade 和 pilePad 的材质均默认为 Q235B，可分别修改。
 CREATE TABLE dbo.FT_Member (
     layoutId bigint NOT NULL REFERENCES dbo.FT_Layout(layoutId) ON DELETE CASCADE,
     memberKey varchar(32) NOT NULL,
@@ -133,7 +146,8 @@ CREATE TABLE dbo.FT_Member (
             'braceF', 'braceR', 'braceOF', 'braceOR', 'braceTie', 'postTie', 'beamTie', 'purlinTie'
         )) OR
         (category = 'accessories' AND memberKey IN (
-            'purlinClip', 'purlinConnector', 'braceConnector', 'pedestalPlate', 'pedestalWing'
+            'purlinClip', 'purlinConnector', 'braceConnector', 'hoopA', 'hoopB', 'hingeConnector',
+            'postTieConnector', 'pileSeal', 'pileBlade', 'pilePad', 'pedestalPlate', 'pedestalWing'
         ))
     )
 );

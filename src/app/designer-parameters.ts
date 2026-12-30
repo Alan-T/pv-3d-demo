@@ -54,7 +54,7 @@ export function createParameterEditor(context: RuntimeContext, { currentDrawing,
   }
 
   function changeSection(key: MemberKey, text: string) {
-    const section = findSection(key, text);
+    const section = findSection(key, text, parameters.pileFoundationType === 'd');
     if (section) {
       currentDrawing().setSection(key, section.name);
       scheduleBuild();

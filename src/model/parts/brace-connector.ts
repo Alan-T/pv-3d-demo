@@ -1,19 +1,36 @@
 import type { BraceJoint } from '../../domain/frame-joints.ts';
 import type { PartOptions, BuildContext } from '../part-types.ts';
-import { EX, EY, EZ, NZ, V } from '../geometry/core.ts';
+import { addMember, EX, EY, EZ, NZ, V } from '../geometry/core.ts';
+import { createTubeHoopPair } from '../geometry/tube-hoop.ts';
 import { PlatePart } from './plate-part.ts';
 
 /** 同一排各榀共用带孔连接板，板上的孔与螺栓来自同一组安装点。 */
 export class BraceConnectorPart extends PlatePart<BraceJoint> {
-  constructor({ bracketMaterial, track }: PartOptions['braceConnector']) {
-    super(joint => joint.segments, bracketMaterial, track);
+  private readonly hoops = new Map<number, ReturnType<typeof createTubeHoopPair>>();
+
+  constructor(private readonly options: PartOptions['braceConnector']) {
+    super(joint => joint.segments, options.bracketMaterial, options.track);
   }
 
   build({ zw, hw, bolts }: BuildContext, joint: BraceJoint, z0: number) {
-    this.place(hw, joint, V(0, 0, z0 + zw + joint.pileWebOffset), EX, EY, EZ);
+    const { postSection } = joint;
+    if (postSection.type === 'tube') {
+      let hoop = this.hoops.get(postSection.d);
+      if (!hoop) {
+        hoop = createTubeHoopPair(postSection.d, this.options.track);
+        this.hoops.set(postSection.d, hoop);
+      }
+      const origin = V(joint.xc, joint.yc, z0);
+      const { hoopMaterials } = this.options;
+      addMember(hw, hoop.A, hoopMaterials.A, origin, EX, EY, EZ).name = '斜撑抱箍 A';
+      addMember(hw, hoop.B, hoopMaterials.B, origin, EX.clone().negate(), EY, NZ).name = '斜撑抱箍 B';
+    } else {
+      this.place(hw, joint, V(0, 0, z0 + zw + joint.pileWebOffset), EX, EY, EZ);
+    }
 
     for (const { x, y, role, dz, stack } of joint.mounts) {
-      bolts.add(role === 'post' ? 'foot' : 'footBrace', V(x, y, z0 + zw + dz), NZ, EY, stack);
+      const kind = postSection.type === 'tube' ? 'postHoop' : role === 'post' ? 'foot' : 'footBrace';
+      bolts.add(kind, V(x, y, z0 + zw + dz), NZ, EY, stack);
     }
   }
 }

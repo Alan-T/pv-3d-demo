@@ -5,18 +5,19 @@ import type { MemberKey } from '../domain/design-types.ts';
 import { findSection, getSectionLibrary, getSectionSpec, normalizeSection } from '../domain/specs/section-spec.ts';
 import FieldSelect from './FieldSelect.vue';
 
-const props = defineProps<{ member: MemberKey; value: string; material: string; label: string; disabled?: boolean }>();
+const props = defineProps<{ member: MemberKey; value: string; material: string; label: string; disabled?: boolean; screwPile?: boolean }>();
 const emit = defineEmits<{ change: [value: string] }>();
 const searchable = computed(() => !['postTie', 'beamTie', 'purlinTie'].includes(props.member));
-const gradeSuffix = computed(() => props.member === 'beamTie' && props.material ? `-${props.material}` : '');
+const gradeSuffix = computed(() => (props.member === 'beamTie' || (props.screwPile && props.member === 'postTie'))
+  && props.material ? `-${props.material}` : '');
 const select = ref<InstanceType<typeof FieldSelect> | null>(null);
 const expanded = ref(false);
 const query = ref('');
 const highlighted = ref('');
 const options = computed(() => {
-  const current = getSectionSpec(props.value, props.member);
+  const current = getSectionSpec(props.value, props.member, props.screwPile);
   if (searchable.value && !expanded.value) return current ? [current] : [];
-  const library = getSectionLibrary(props.member);
+  const library = getSectionLibrary(props.member, props.screwPile);
   if (!searchable.value) return library;
   if (current && !library.some(section => section.name === current.name)) library.unshift(current);
   const filter = normalizeSection(query.value);
@@ -24,7 +25,7 @@ const options = computed(() => {
 });
 
 function onVisibleChange(visible: boolean) {
-  const match = !visible && findSection(props.member, query.value);
+  const match = !visible && findSection(props.member, query.value, props.screwPile);
   if (match && match.name !== props.value) emit('change', match.name);
   expanded.value = visible;
   query.value = '';
@@ -52,7 +53,7 @@ function onKeydown(event: KeyboardEvent) {
   event.stopPropagation();
   const typed = event.target.value;
   const choices = options.value;
-  const current = highlighted.value || (typed ? findSection(props.member, typed)?.name : props.value);
+  const current = highlighted.value || (typed ? findSection(props.member, typed, props.screwPile)?.name : props.value);
   if (event.key === 'Enter') {
     if (!current) return;
     choose(current);

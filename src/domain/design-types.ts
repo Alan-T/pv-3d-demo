@@ -1,6 +1,6 @@
 import type { DESIGN_METHODS, DESIGN_STANDARDS, PILE_FOUNDATION_TYPES, PRODUCT_TYPES, ROOF_TYPES, TRADE_TERMS } from '../config/catalogs.ts';
 
-export type PresetId = 'A' | 'B' | 'C' | 'D';
+export type PresetId = 'A' | 'B' | 'C' | 'D' | 'E';
 export type ToggleValue = boolean | 0 | 1;
 export type TieTypeKey = 'braceTieEnabled' | 'postTieEnabled' | 'beamTieEnabled';
 type ProfileTieKey = 'postTie' | 'purlinTie';
@@ -8,7 +8,12 @@ export type MemberKey = 'postF' | 'postR' | 'pileF' | 'pileR' | 'beam' | 'purlin
   | 'braceOF' | 'braceOR' | ProfileTieKey | 'beamTie' | 'braceTie';
 export type PurlinAccessory = 'purlinClip' | 'purlinConnector';
 export type SelectableAccessory = PurlinAccessory | 'pedestalPlate';
-export type AccessoryKey = SelectableAccessory | 'braceConnector' | 'pedestalWing';
+export const SCREW_ACCESSORY_KEYS = [
+  'hoopA', 'hoopB', 'hingeConnector', 'postTieConnector', 'pileSeal', 'pileBlade', 'pilePad',
+] as const;
+export const POST_CONNECTOR_KEYS = ['braceConnector', ...SCREW_ACCESSORY_KEYS] as const;
+type PostConnectorKey = typeof POST_CONNECTOR_KEYS[number];
+export type AccessoryKey = SelectableAccessory | 'pedestalWing' | PostConnectorKey;
 type ClampSpecsByLength = Readonly<Record<number, `${number}-L${number}*Φ${number}`>>;
 export interface ClampCatalog {
   mid: ClampSpecsByLength;
@@ -32,12 +37,17 @@ export interface MemberHole {
 }
 export type NamedSection = Section & { name: string };
 export type RoundBarSection = { type: 'roundBar'; d: number; name: string };
+/** 圆管的两个方向均取外径，壁厚为 t，无卷边。 */
+export type TubeSection = { type: 'tube'; d: number; f: number; l: 0; t: number; name: string };
+type PostOrPileKey = 'postF' | 'postR' | 'pileF' | 'pileR';
+type NamedChannel = ChannelSection & { name: string };
 type OuterBraceKey = 'braceOF' | 'braceOR';
 export const DUAL_POST_MEMBER_KEYS = ['postR', 'pileR', 'braceOF', 'braceOR'] as const;
 type DualPostMemberKey = typeof DUAL_POST_MEMBER_KEYS[number];
-export type MemberSections = Record<Exclude<MemberKey, ProfileTieKey | 'beamTie' | OuterBraceKey>, ChannelSection & { name: string }>
-  & Partial<Record<OuterBraceKey, ChannelSection & { name: string }>>
-  & Record<ProfileTieKey, NamedSection> & { beamTie: RoundBarSection };
+export type MemberSections = Record<Exclude<MemberKey, PostOrPileKey | ProfileTieKey | 'beamTie' | OuterBraceKey>, NamedChannel>
+  & Partial<Record<OuterBraceKey, NamedChannel>>
+  & Record<PostOrPileKey, NamedChannel | TubeSection>
+  & { postTie: NamedSection | RoundBarSection; purlinTie: NamedSection; beamTie: RoundBarSection };
 
 export type CorrosivityCategory = 'C1' | 'C2' | 'C3' | 'C4' | 'C5';
 
@@ -61,7 +71,12 @@ export function isSurfaceFinishKey(key: string): key is SurfaceFinishKey {
   return surfaceFinishKeys.some(finishKey => finishKey === key);
 }
 
-export interface SharedParameters extends Record<SurfaceFinishKey, string>, Record<TieTypeKey, ToggleValue> {
+interface ScrewDimensions {
+  screwLengthF: number; screwLengthR: number;
+  screwInsertF: number; screwInsertR: number;
+}
+
+export interface SharedParameters extends Record<SurfaceFinishKey, string>, Record<TieTypeKey, ToggleValue>, ScrewDimensions {
   singlePost: boolean; // 由产品类型 111 派生，不重复保存
   modL: number; modW: number; modT: number; modPower: number; modWeight: number;
   hole: number; rows: number; fix: 'bolt' | 'clamp'; serratedWasher: ToggleValue; clampL: number;
@@ -95,9 +110,9 @@ export interface LayoutPreset extends LayoutSettings {
   /** 大件，按排布计算下料长度。 */
   members: Record<Exclude<MemberKey, DualPostMemberKey>, LayoutMember> & Partial<Record<DualPostMemberKey, LayoutMember>>;
   /** 小件，按固定规格计件。 */
-  accessories: Record<AccessoryKey, LayoutMember>;
+  accessories: Record<Exclude<AccessoryKey, PostConnectorKey>, LayoutMember> & Partial<Record<PostConnectorKey, LayoutMember>>;
 }
-export interface DrawingPreset extends ProjectInfo, Omit<SharedParameters, 'maxPurlin' | 'singlePost'> {
+export interface DrawingPreset extends ProjectInfo, Omit<SharedParameters, 'maxPurlin' | 'singlePost' | keyof ScrewDimensions>, Partial<ScrewDimensions> {
   layouts: LayoutPreset[];
 }
 export type ModelParameters = SharedParameters & LayoutSettings & Record<SelectableAccessory, string>;
@@ -117,7 +132,7 @@ type SelectOptionConfig = string | [string, string] | { label: string; value: st
 export type ParameterFieldConfig = ParameterField<readonly SelectOptionConfig[], 'clampLengths' | readonly number[]> & {
   showWhen?: { key: 'fix'; values: readonly ModelParameters['fix'][] }
     | { key: 'roofType'; values: readonly ModelParameters['roofType'][] }
-    | { key: 'pileFoundationType'; values: readonly ModelParameters['pileFoundationType'][] };
+    | { key: 'pileFoundationType'; values: readonly ModelParameters['pileFoundationType'][]; dualPostOnly?: boolean };
 };
 export type ParameterDefinition = ParameterField<[string | number, string][], readonly number[]> & {
   when?: (parameters: ModelParameters) => boolean;

@@ -1,5 +1,5 @@
 import type * as THREE from 'three';
-import { DEFAULTS } from '../config/presets.ts';
+import { DEFAULT_PRESET_ID, DEFAULTS } from '../config/presets.ts';
 import { DISPLAY_DEFAULTS } from '../config/parameter-schema.ts';
 import { getPresetParameters } from '../domain/model-parameters.ts';
 import type { createJointBoltThreads } from './joint-bolt-threads.ts';
@@ -38,7 +38,7 @@ export function createRuntimeContext() {
   const disposables: Disposable[] = [];
   const labels: THREE.Sprite[] = [];
   const state: RuntimeState = {
-    preset: 'A', view: '3d', jointType: 'foot', jointSel: 1, labelK: 1.25,
+    preset: DEFAULT_PRESET_ID, view: '3d', jointType: 'foot', jointSel: 1, labelK: 1.25,
     S: null, layout: null, groups: null, dims: null, right: null, roofSide: 'left',
   };
 

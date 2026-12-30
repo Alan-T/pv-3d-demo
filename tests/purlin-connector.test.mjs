@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
+import { PURLIN_CONNECTOR_SPECS } from '../src/config/catalogs.ts';
 import { PRESETS } from '../src/config/presets.ts';
 import { getPresetParameters } from '../src/domain/model-parameters.ts';
 import { calculateSpliceMounts } from '../src/domain/purlin-joints.ts';
@@ -25,6 +26,35 @@ test('按用户选择的完整规格读取，未知名称不回退', () => {
     assert.equal(getPurlinConnectorSpec(name).name, name);
   }
   assert.equal(getPurlinConnectorSpec('U108*55*3.0*220'), null);
+});
+
+test('库中每种檩条连接件均按长度取孔位，按翼缘宽度取孔偏距', () => {
+  const web = { 220: [-80, -30, 30, 80], 240: [-85, -35, 35, 85] };
+  const flange = { 220: [-55, 55], 240: [-60, 60] };
+  const offsets = { 45: 23, 53: 30, 55: 30 };
+  for (const name of PURLIN_CONNECTOR_SPECS) {
+    const [, width, , length] = name.split('*');
+    const spec = getPurlinConnectorSpec(name);
+    assert.deepEqual(spec.webHoles, web[length], name);
+    assert.deepEqual(spec.flangeHoles, flange[length], name);
+    assert.equal(spec.flangeHoleOffset, offsets[width], name);
+    assert.deepEqual([spec.slotWidth, spec.slotLength], [14, 25], name);
+  }
+});
+
+test('新规格入库后可组合已有孔位，缺少长度或翼缘宽度配置时指出具体尺寸', t => {
+  const added = ['U138*53*3.0*220', 'U138*45*3.0*260', 'U138*65*3.0*240'];
+  for (const name of added) assert.equal(getPurlinConnectorSpec(name), null);
+  const start = PURLIN_CONNECTOR_SPECS.length;
+  PURLIN_CONNECTOR_SPECS.push(...added);
+  t.after(() => PURLIN_CONNECTOR_SPECS.splice(start, added.length));
+
+  const spec = getPurlinConnectorSpec(added[0]);
+  assert.deepEqual(spec.webHoles, [-80, -30, 30, 80]);
+  assert.deepEqual(spec.flangeHoles, [-55, 55]);
+  assert.equal(spec.flangeHoleOffset, 30);
+  assert.throws(() => getPurlinConnectorSpec(added[1]), /U138\*45\*3\.0\*260.*长度 260 mm.*孔位/);
+  assert.throws(() => getPurlinConnectorSpec(added[2]), /U138\*65\*3\.0\*240.*翼缘宽度 65 mm.*孔偏距/);
 });
 
 test('结果按实际接头与檩条截面的净空报一次干涉，换成合适的连接件后清除', t => {

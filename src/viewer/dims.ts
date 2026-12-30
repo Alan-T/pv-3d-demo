@@ -56,13 +56,13 @@ function addRoofDimensions(
 
   const columns = [
     { x: mirrorX - right.xf, top: right.topF, bottom: right.botF, splice: right.postSplices?.front,
-      reference: left.postSplices?.front.pileLength ?? left.lenF },
+      screw: right.screwPiles?.[0], reference: left.postSplices?.front.pileLength ?? left.lenF },
   ];
   if (!right.singlePost) columns.push({
     x: mirrorX - right.xr, top: right.topR, bottom: right.botR, splice: right.postSplices?.rear,
-    reference: left.postSplices?.rear.pileLength ?? left.lenR,
+    screw: right.screwPiles?.[1], reference: left.postSplices?.rear.pileLength ?? left.lenR,
   });
-  for (const { x, top, bottom, splice, reference } of columns) {
+  for (const { x, top, bottom, splice, screw, reference } of columns) {
     const offset = V(570, 0, 0);
     if (splice) {
       side.dim(at(x, splice.postBottom), at(x, top), offset, Math.round(splice.postLength), 'out');
@@ -70,6 +70,7 @@ function addRoofDimensions(
     } else {
       const columnDims = right.pedestal ? side : deep;
       columnDims.dim(at(x, bottom), at(x, top), offset, postCutLength(top - bottom, reference), 'out');
+      if (screw) deep.dim(at(x, screw.bottom), at(x, screw.top), V(260, 0, 0), screw.length, 'out');
     }
   }
 }
@@ -128,19 +129,22 @@ function addFrameDimensions(
     );
     // 正反坡的高差相同，水泥台旁只标实际台顶的高差，避免小坡度下两个数字重叠。
     const heightDiff = solution.pedestal ? solution.gR : rearLevel;
-    if (heightDiff) side.dim(framePoint(solution.xr, 0), framePoint(solution.xr, heightDiff), offsetXY(620, 0), round(Math.abs(heightDiff)), 'out');
+    const drop = (level: number) => side.dim(framePoint(solution.xr, 0), framePoint(solution.xr, level),
+      offsetXY(620, 0), round(Math.abs(level) * 100) / 100, 'out');
+    if (heightDiff) drop(heightDiff);
     if (!parameters.alongSlope) {
       ref.seg(framePoint(gx0, -slopeY(gx0)), framePoint(gx1, -slopeY(gx1)), true);
-      const labelX = solution.pedestal ? gx1 + 380 : solution.xr;
+      const labelX = solution.pedestal || solution.screwPiles ? gx1 + 380 : solution.xr;
       ref.label(`反向参考 · ${up ? '北向坡' : '南向坡'} ${Math.abs(parameters.slopeNS)}%`, framePoint(labelX, -slopeY(labelX) + (up ? -120 : 120)), 'ref', 13);
-      if (!solution.pedestal) side.dim(framePoint(solution.xr, 0), framePoint(solution.xr, -rearLevel), offsetXY(620, 0), round(Math.abs(rearLevel)), 'out');
+      if (!solution.pedestal) drop(-rearLevel);
     }
   }
 
   // 高度与间距
   editable(key.dim(framePoint(0, 0), framePoint(0, parameters.h0), offsetXY(-230, 0), round(parameters.h0), 'in'), 'h0');
   const heightOffset = singlePost ? -230 : 230;
-  const height = profile.dim(framePoint(solution.xf, 0), framePoint(solution.xf, solution.topF), offsetXY(heightOffset, 0), round(solution.topF), 'out');
+  const height = profile.dim(framePoint(solution.xf, 0), framePoint(solution.xf, solution.topF), offsetXY(heightOffset, 0),
+    solution.screwPiles?.[0].topLevel ?? round(solution.topF), 'out');
   if (singlePost) {
     // 整排透视时柱高和角度投影很近，文字分放两侧，侧视仍贴在各自尺寸线上。
     angle.userData.outside = { at: angle.position.clone(), screenSide: 1, perspectiveOnly: true };
@@ -149,7 +153,8 @@ function addFrameDimensions(
   editable(side.dim(framePoint(solution.xf, 0), framePoint(solution.xf, parameters.braceHF), offsetXY(-heightOffset, 0), parameters.braceHF, 'in'), 'braceHF');
   if (!singlePost) {
     editable(key.dim(framePoint(solution.xf, 0), framePoint(solution.xr, 0), offsetXY(0, -170), round(parameters.span), 'in'), 'span');
-    profile.dim(framePoint(solution.xr, 0), framePoint(solution.xr, solution.topR), offsetXY(-260, 0), round(solution.topR), 'out');
+    profile.dim(framePoint(solution.xr, 0), framePoint(solution.xr, solution.topR), offsetXY(solution.screwPiles ? -90 : -260, 0),
+      solution.screwPiles?.[1]?.topLevel ?? round(solution.topR), 'out');
     editable(side.dim(framePoint(solution.xr, 0), framePoint(solution.xr, parameters.braceHR), offsetXY(230, 0), parameters.braceHR, 'in'), 'braceHR');
   }
 
@@ -162,17 +167,19 @@ function addFrameDimensions(
   editable(side.dim(beamPoint(solution.tR, 0), beamPoint(solution.beamLen, 0), offsetNormal(braceOffset), round(solution.beamLen - solution.tR), 'in'), 'braceTopR');
   if (!singlePost) side.dim(beamPoint(solution.beamLen - solution.ovh, 0), beamPoint(solution.beamLen, 0), offsetNormal(right ? hTop + 430 : 420), round(solution.ovh), 'out');
   if (solution.outer) {
-    editable(side.dim(beamPoint(0, 0), beamPoint(solution.outer.toF, 0), offsetNormal(-320), round(solution.outer.toF), 'in'), 'braceOutF');
-    editable(side.dim(beamPoint(solution.outer.toR, 0), beamPoint(solution.beamLen, 0), offsetNormal(-320), round(solution.beamLen - solution.outer.toR), 'in'), 'braceOutR');
+    const outerOffset = solution.screwPiles ? -175 : -320;
+    editable(side.dim(beamPoint(0, 0), beamPoint(solution.outer.toF, 0), offsetNormal(outerOffset), round(solution.outer.toF), 'in'), 'braceOutF');
+    editable(side.dim(beamPoint(solution.outer.toR, 0), beamPoint(solution.beamLen, 0), offsetNormal(outerOffset), round(solution.beamLen - solution.outer.toR), 'in'), 'braceOutR');
   }
 
   // 组件与檩条
-  for (const m0 of solution.modStarts) editable(side.dim(beamPoint(m0, hTop), beamPoint(m0 + parameters.modL, hTop), offsetNormal(right ? 730 : 560), parameters.modL, 'in'), 'modL');
+  const moduleOffset = right ? 730 : solution.screwPiles ? 455 : 560;
+  for (const m0 of solution.modStarts) editable(side.dim(beamPoint(m0, hTop), beamPoint(m0 + parameters.modL, hTop), offsetNormal(moduleOffset), parameters.modL, 'in'), 'modL');
   editable(side.dim(beamPoint(solution.purlins[0], solution.hModBot), beamPoint(solution.purlins[1], solution.hModBot), offsetNormal(right ? 465 : 330), parameters.hole, 'in'), 'hole');
 
   // 斜撑长度（标在斜撑外下侧）
   const braces = layout.joints.flatMap(joint => joint.o ? [joint, joint.o] : [joint]);
-  for (const { E: start, end, len: braceLength } of braces) {
+  for (const { E: start, end, cutLength: braceLength } of braces) {
     const dx = end.x - start.x;
     const dy = end.y - start.y;
     const length = Math.hypot(dx, dy);
@@ -190,6 +197,18 @@ function addFrameDimensions(
     const edge = joint.top.x + direction * width / 2;
     editable(deep.dim(framePoint(edge, topY - height), framePoint(edge, topY),
       offsetXY(direction * 135, 0), height, 'in'), 'pedestalHeight');
+  } else if (solution.screwPiles) {
+    // 桩长量至锥尖，埋深量至本柱地面，插入深度量至管柱下端。
+    for (const pile of solution.screwPiles) {
+      const { x, rear, top, bottom, ground, postBottom, length, insert } = pile;
+      const outside = rear ? 1 : -1;
+      editable(deep.dim(framePoint(x, bottom), framePoint(x, top), offsetXY(outside * 310, 0),
+        length, 'in'), rear ? 'screwLengthR' : 'screwLengthF');
+      editable(deep.dim(framePoint(x, postBottom), framePoint(x, top), offsetXY(-outside * 450, 0),
+        insert, 'in'), rear ? 'screwInsertR' : 'screwInsertF');
+      editable(deep.dim(framePoint(x, bottom), framePoint(x, ground), offsetXY(-outside * 190, 0),
+        parameters.embed, 'in'), 'embed');
+    }
   } else {
     editable(deep.dim(framePoint(solution.xf, solution.botF), framePoint(solution.xf, 0), offsetXY(230, 0), parameters.embed, 'in'), 'embed');
     if (!singlePost) editable(deep.dim(framePoint(solution.xr, solution.botR), framePoint(solution.xr, solution.embedLevelR), offsetXY(-260, 0), parameters.embed, 'in'), 'embed');

@@ -146,6 +146,12 @@ test('两类拉杆 C/L 往返切换及预设恢复：截面形状正确，各排
       drawing.select(layout.id);
       for (const key of ['postTie', 'purlinTie']) {
         const original = resolveMemberSections(drawing.active.members)[key];
+        if (key === 'postTie' && preset.pileFoundationType === 'd') {
+          drawing.setSection(key, 'L35*35*1.6');
+          assert.equal(original.type, 'roundBar');
+          assert.deepEqual(resolveMemberSections(drawing.active.members)[key], original);
+          continue;
+        }
         for (const name of ['L35*35*1.6', 'C59*39*8*1.6', 'L35*35*1.6', 'C60*40*10*1.6']) {
           drawing.setSection(key, name);
           const section = resolveMemberSections(drawing.active.members)[key];

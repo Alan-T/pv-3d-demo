@@ -24,20 +24,28 @@ function beamProfile(parameters: SharedParameters, sections: RoofSections) {
   const frontPostToModuleEdge = overhang + lowerExtension; // 沿斜梁方向量取
   const beamTopOffset = sections.beam.d / 2;
   const moduleBottomOffset = beamTopOffset + sections.purlin.d;
-  const frontPostX = frontPostToModuleEdge * cosTilt + moduleBottomOffset * sinTilt;
+  // 圆管柱以铰链连接器的轴孔定位。Deal3 先沿梁修正支点，再沿竖向降至柱孔。
+  const screw = parameters.pileFoundationType === 'd';
+  const hingeDepth = screw ? beamTopOffset + FIX.screwPile.hingeHeight : 0;
+  const shift = hingeDepth * sinTilt;
+  const frontPostX = (frontPostToModuleEdge + shift) * cosTilt + moduleBottomOffset * sinTilt;
   const rearPostX = frontPostX + span;
-  const frontHoleHeight = parameters.h0 + frontPostToModuleEdge * sinTilt - moduleBottomOffset * cosTilt;
-  const rearHoleHeight = frontHoleHeight + span * sinTilt / cosTilt;
-  const frontPostTop = frontHoleHeight + FIX.postTopHole;
-  const rearPostTop = rearHoleHeight + FIX.postTopHole;
+  const beamY = parameters.h0 + (frontPostToModuleEdge + shift) * sinTilt - moduleBottomOffset * cosTilt;
+  const rise = span * sinTilt / cosTilt;
+  const frontHoleHeight = beamY - hingeDepth / cosTilt;
+  const rearHoleHeight = frontHoleHeight + rise;
+  const end = screw ? FIX.screwPile.postTopHole : FIX.postTopHole;
+  const frontPostTop = frontHoleHeight + end;
+  const rearPostTop = rearHoleHeight + end;
   const along = (distanceFromBeamStart: number) => ({
-    x: frontPostX + (distanceFromBeamStart - overhang) * cosTilt,
-    y: frontHoleHeight + (distanceFromBeamStart - overhang) * sinTilt,
+    x: frontPostX + (distanceFromBeamStart - overhang - shift) * cosTilt,
+    y: beamY + (distanceFromBeamStart - overhang - shift) * sinTilt,
   });
   return {
     singlePost: parameters.singlePost, firstHoleOffset, c: cosTilt, s: sinTilt, beamLen: beamLength, ovh: overhang, extLow: lowerExtension,
     hBeamTop: beamTopOffset, hModBot: moduleBottomOffset, xf: frontPostX, xr: rearPostX,
-    nodeF: frontHoleHeight, nodeR: rearHoleHeight, topF: frontPostTop, topR: rearPostTop,
+    nodeF: beamY, nodeR: beamY + rise, topF: frontPostTop, topR: rearPostTop,
+    hingeStationOffset: shift - hingeDepth * sinTilt / cosTilt,
     holeF: frontHoleHeight, holeR: rearHoleHeight, along,
   };
 }
@@ -84,7 +92,8 @@ export function solveBeamAndPosts(parameters: ModelParameters, sections: RoofSec
     ? (side === 'right' ? 1 : -1) * Math.abs(parameters.slopeNS) / 100
     : parameters.singlePost ? 0 : parameters.slopeNS / 100;
   // 水泥台桩按柱底所用的低侧包络放置地面，防止后柱底板和地面错层。标注仍展示输入坡向。
-  const sp = pedestal && !roof
+  const screw = parameters.pileFoundationType === 'd';
+  const sp = (pedestal || screw) && !roof
     ? Math.min(inputSlope, parameters.alongSlope ? 0 : -inputSlope)
     : inputSlope;
   const gy = (x: number) => sp === 0 || x === groundOrigin ? 0 : sp * (x - groundOrigin);
@@ -94,9 +103,12 @@ export function solveBeamAndPosts(parameters: ModelParameters, sections: RoofSec
   const oppositeRearGround = roof ? gR : parameters.alongSlope ? 0 : -gR;
   const embedLevelR = Math.min(gR, oppositeRearGround);
   const pileGradeR = Math.max(gR, oppositeRearGround);
+  // 螺旋桩底按埋深落地。圆管立柱下端由桩口标高减去插入深度确定。
   const bottomOffset = pedestal?.plateThickness ?? -parameters.embed;
+  const botF = gF + bottomOffset + (screw ? parameters.screwLengthF - parameters.screwInsertF : 0);
+  const botR = embedLevelR + bottomOffset + (screw ? parameters.screwLengthR - parameters.screwInsertR : 0);
   return {
     ...frame, roof, pedestal, inputSlope, sp, gy, gF, gR, embedLevelR, pileGradeR,
-    botF: gF + bottomOffset, botR: embedLevelR + bottomOffset,
+    botF, botR: frame.singlePost ? botF : botR,
   };
 }

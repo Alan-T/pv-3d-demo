@@ -4,6 +4,7 @@ import type { PartOptions, BuildContext } from '../part-types.ts';
 import { addMember, NZ, EZ, EY, EX, V, MM } from '../geometry/core.ts';
 import { createPlateWithHoles } from '../geometry/plate-geometry.ts';
 import { StructuralMemberPart } from './structural-member.ts';
+import { createScrewPile } from './screw-pile.ts';
 
 type PostOptions = PartOptions['post'] & {
   joint: FrameJoints['joints'][number];
@@ -45,26 +46,37 @@ function createPedestal({ joint, pedestalMaterial, bracketMaterial, track }: Pos
   };
 }
 
+function createChannelSegments({ material, buriedMaterial, pileMaterial, joint, memberCache, track }: PostOptions) {
+  if (joint.screwPile) return [];
+  const pileSection = joint.splice?.pileSection;
+  if (joint.postSection.type !== 'C' || (pileSection && pileSection.type !== 'C')) {
+    throw new RangeError('圆管立柱和桩需要配置螺旋桩基础');
+  }
+  const post = new StructuralMemberPart({ name: '立柱', section: joint.postSection, material, memberCache, track });
+  const pile = pileSection && new StructuralMemberPart({
+    name: '钢桩', section: pileSection, material: pileMaterial, memberCache, track,
+  });
+  return joint.pieces.map(piece => ({
+    ...piece, member: piece.pile ? pile! : post,
+    material: piece.buried && !piece.pile ? buriedMaterial : undefined,
+  }));
+}
+
 /** 同一排的立柱与可选钢桩。地面只是显示分界，安装标高始终以榀为基准。 */
 export class PostPart {
   private readonly concretePile;
   private readonly placePedestal;
+  private readonly placeScrewPile;
   private readonly segments;
   private readonly joint;
 
   constructor(options: PostOptions) {
-    const { material, buriedMaterial, pileMaterial, concreteMaterial, joint, memberCache, track } = options;
+    const { concreteMaterial, joint, track } = options;
     this.joint = joint;
     this.placePedestal = createPedestal(options);
-    const { splice, concretePile } = joint;
-    const post = new StructuralMemberPart({ name: '立柱', section: joint.postSection, material, memberCache, track });
-    const pile = splice && new StructuralMemberPart({
-      name: '钢桩', section: splice.pileSection, material: pileMaterial, memberCache, track,
-    });
-    this.segments = joint.pieces.map(piece => ({
-      ...piece, member: piece.pile ? pile! : post,
-      material: piece.buried && !piece.pile ? buriedMaterial : undefined,
-    }));
+    this.placeScrewPile = createScrewPile(options);
+    this.segments = createChannelSegments(options);
+    const { concretePile } = joint;
     if (concretePile) {
       const { radius, height, centerY, centerZ } = concretePile;
       this.concretePile = {
@@ -78,6 +90,10 @@ export class PostPart {
     const { layout, zw, model, buried, bolts } = context;
     const { x } = this.joint.top;
     for (const [frame, z] of layout.zs.entries()) {
+      if (this.placeScrewPile) {
+        this.placeScrewPile(context, z);
+        continue;
+      }
       for (const piece of this.segments) {
         const { member, bottom, length, webOffset, material, holesByFrame } = piece;
         member.place(piece.buried ? buried : model, {

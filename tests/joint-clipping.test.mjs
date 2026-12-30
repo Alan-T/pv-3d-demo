@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Box3, BoxGeometry, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, Vector3 } from 'three';
-import { V, EZ, EY } from '../src/model/geometry/core.ts';
+import { V, EX, EZ, EY } from '../src/model/geometry/core.ts';
 import { BoltsPart } from '../src/model/parts/bolts.ts';
 import { createClippingCaps } from '../src/model/geometry/clipping-caps.ts';
 import { jointClipBounds, jointClipFromBounds, jointClippingPlanes } from '../src/viewer/joint-clipping.ts';
@@ -144,4 +144,39 @@ test('只给节点范围内的螺栓加螺纹，切换节点、连接件开关�
   assert.deepEqual(shank.instanceMatrix.array, level);
   show('3d');
   assert.deepEqual(shank.instanceMatrix.array, matrices);
+});
+
+test('不同夹持厚度共用同规格全牙，螺母遮住杆端时也保持螺纹和原安装位置', t => {
+  const { context, materials, g, show } = jointFixture(t);
+  const bolts = new BoltsPart({ track: context.track, boltSteelMaterial: materials.M.boltSteel }).collector();
+  bolts.add('foot', V(-50, 0, 0), EZ, EY, 5);
+  bolts.add('foot', V(50, 0, 0), EX, EY, 17);
+  bolts.add('postHoop', V(0, 50, 0), EY, EZ, 16);
+  bolts.flush(g.hw, g.hw);
+  const shanks = g.hw.children.filter(mesh => mesh.geometry.userData.boltShank);
+  const bounds = mesh => {
+    const matrix = new Matrix4();
+    mesh.getMatrixAt(0, matrix);
+    return new Box3().setFromBufferAttribute(mesh.geometry.attributes.position).applyMatrix4(matrix);
+  };
+  const originals = shanks.map(mesh => ({
+    geometry: mesh.geometry, matrix: mesh.instanceMatrix.array.slice(), box: bounds(mesh),
+  }));
+
+  show('joint-elev');
+  assert.equal(shanks.length, 3);
+  assert.equal(shanks[0].geometry, shanks[1].geometry);
+  assert.notEqual(shanks[0].geometry, shanks[2].geometry);
+  for (const [i, mesh] of shanks.entries()) {
+    assert.equal(mesh.count, 1);
+    assert.ok(mesh.geometry.index.count > originals[i].geometry.index.count);
+    const box = bounds(mesh);
+    assert.ok(box.min.distanceTo(originals[i].box.min) < 1e-7);
+    assert.ok(box.max.distanceTo(originals[i].box.max) < 1e-7);
+  }
+  show('3d');
+  for (const [i, mesh] of shanks.entries()) {
+    assert.equal(mesh.geometry, originals[i].geometry);
+    assert.deepEqual(mesh.instanceMatrix.array, originals[i].matrix);
+  }
 });

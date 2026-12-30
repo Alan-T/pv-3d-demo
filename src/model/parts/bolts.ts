@@ -15,6 +15,7 @@ type HardwareGroup = (typeof JOINT_FASTENER_RULES)[JointFastenerKind]['group'];
 function assembly(rule: FastenerSpec, stack: number, serrated = false): BoltAssemblySpec {
   return {
     kind: 'bolt', diameter: rule.diameter, length: rule.length, stack,
+    headType: rule.headType, flatWasher: rule.flatWasher,
     headWasher: serrated ? 'serrated' : rule.headWasher ? 'flat' : 'none',
     nutWasher: rule.nutWasher, spring: rule.spring,
   };
@@ -36,7 +37,7 @@ export class BoltsPart {
   /** 工程量按每次安装登记，几何合批不影响不同用途的套数。 */
   collector(clamp: ClampSpec | null = null) {
     const batch = this.fasteners.collector<HardwareGroup>();
-    const counts = { m16: 0, m12: 0, spliceBolts: 0, purlinTieBolts: 0, m8: 0, m8c: 0 };
+    const counts = { m16: 0, m12: 0, m10: 0, spliceBolts: 0, purlinTieBolts: 0, m8: 0, m8c: 0 };
     return {
       addAnchor: (position: Vector3, plateThickness: number) => {
         // 水泥台锚栓、垫片和螺母只展示台面以上部分，整套不计入工程量。
@@ -58,7 +59,8 @@ export class BoltsPart {
         }
         const joint = kind === 'moduleSerrated' ? 'module' : kind;
         const rule = JOINT_FASTENER_RULES[joint];
-        batch.add(assembly(rule, stack, kind === 'moduleSerrated'), pose, rule.group);
+        const spec = assembly(rule, stack, kind === 'moduleSerrated');
+        batch.add(spec, pose, rule.group);
         counts[`m${rule.diameter}`]++;
         if (joint === 'splice') counts.spliceBolts++;
         if (joint === 'purlinTie') counts.purlinTieBolts++;

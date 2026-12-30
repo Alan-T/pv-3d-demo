@@ -37,6 +37,10 @@ const tabs = [
 ];
 const activeTab = ref(tabs[0].id);
 const currentLayout = computed(() => props.snapshot.layouts.find(layout => layout.id === props.snapshot.activeLayoutId)!);
+const memberScope = computed(() => {
+  const { preset, activeLayoutId, parameters } = props.snapshot;
+  return [preset, activeLayoutId, parameters.pileFoundationType, parameters.singlePost].join('-');
+});
 </script>
 
 <template>
@@ -73,7 +77,7 @@ const currentLayout = computed(() => props.snapshot.layouts.find(layout => layou
       <div v-show="activeTab === 'members'" id="panel-page-members" class="panel-page" role="tabpanel"
         aria-labelledby="panel-tab-members" tabindex="0">
         <fieldset class="pbody panel-fields" :disabled="!ready" aria-label="构件规格">
-          <member-specifications :key="`${snapshot.preset}-${snapshot.activeLayoutId}`" :snapshot="snapshot" :layout="currentLayout"
+          <member-specifications :key="memberScope" :snapshot="snapshot" :layout="currentLayout"
             :disabled="!ready" @parameter="(...args) => $emit('parameter', ...args)" @section="(...args) => $emit('section', ...args)"
             @material-grade="(...args) => $emit('material-grade', ...args)" />
         </fieldset>

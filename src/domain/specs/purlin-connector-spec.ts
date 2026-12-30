@@ -1,4 +1,5 @@
 import { PURLIN_CONNECTOR_SPECS } from '../../config/catalogs.ts';
+import { PURLIN_CONNECTOR_HOLES } from '../../config/engineering-rules.ts';
 
 export function getPurlinConnectorSpec(name: string) {
   if (!PURLIN_CONNECTOR_SPECS.includes(name)) return null;
@@ -6,15 +7,16 @@ export function getPurlinConnectorSpec(name: string) {
   if (!match) throw new Error(`檩条连接件规格格式错误：${name}`);
   const [, depth, flange, thickness, length] = match;
   const spec = { name, d: Number(depth), f: Number(flange), t: Number(thickness), length: Number(length) };
-  const isShort = spec.length === 220;
+  const { byLength, offsetByFlange, slotWidth, slotLength } = PURLIN_CONNECTOR_HOLES;
+  const pattern = byLength[spec.length as keyof typeof byLength];
+  if (!pattern) throw new Error(`檩条连接件 ${name} 未配置长度 ${spec.length} mm 的孔位`);
+  const flangeHoleOffset = offsetByFlange[spec.f as keyof typeof offsetByFlange];
+  if (flangeHoleOffset === undefined) throw new Error(`檩条连接件 ${name} 未配置翼缘宽度 ${spec.f} mm 的孔偏距`);
   return {
     ...spec,
     innerDepth: spec.d - 2 * spec.t,
-    // 两张详图：腹板孔距 30/50/60/50/30 或 35/50/70/50/35。
-    webHoles: isShort ? [-80, -30, 30, 80] : [-85, -35, 35, 85],
-    flangeHoles: isShort ? [-55, 55] : [-60, 60],
-    // 55 翼缘详图孔心距外背30；45 翼缘为23；53 翼缘暂沿用宽翼30。
-    flangeHoleOffset: spec.f === 45 ? 23 : 30,
-    slotWidth: 14, slotLength: 25,
+    webHoles: [...pattern.webHoles],
+    flangeHoles: [...pattern.flangeHoles],
+    flangeHoleOffset, slotWidth, slotLength,
   };
 }

@@ -30,7 +30,7 @@ test('相同夹持厚度的 M12 可以合批，拼接与檩条拉杆用量和安
   second.add('postTie', V(0, 50, 0), EZ, EY, 5);
   second.add('postTie', V(0, 100, 0), EZ, EY, 6);
   assert.deepEqual(first.flush(frame, slope, ties), {
-    m16: 0, m12: 4, spliceBolts: 1, purlinTieBolts: 1, m8: 0, m8c: 0,
+    m16: 0, m12: 4, m10: 0, spliceBolts: 1, purlinTieBolts: 1, m8: 0, m8c: 0,
   });
   assert.equal(frame.children.length, 6);
   assert.equal(slope.children.length, 6);

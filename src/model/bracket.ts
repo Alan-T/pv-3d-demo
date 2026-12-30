@@ -157,19 +157,21 @@ function buildPurlinsAndModules(
 
 // 拉杆孔位已经是世界坐标，在榀位抬高之后单独装配。
 function buildPostTies(
-  { layout }: BuildContext, g: BracketGroups,
+  { layout, S }: BuildContext, g: BracketGroups,
   boltPart: BoltsPart, tieOptions: PartOptions['postTie'],
 ) {
   const { postTies } = layout;
   const tieBolts = boltPart.collector();
   g.postTies.add(g.postTieHardware);
   const [frontPostTie, rearPostTie] = postTies.map((row) => {
-    const part = new PostTiePart(tieOptions);
-    part.build({ row, parent: g.postTies, bolts: tieBolts, warnings: layout.warn });
+    const part = new PostTiePart({ ...tieOptions, section: S.sections.postTie });
+    part.build({ row, parent: g.postTies, hardware: g.postTieHardware, bolts: tieBolts, warnings: layout.warn });
     return part;
   });
-  const postTieBolts = tieBolts.flush(g.postTieHardware, g.postTieHardware).m12;
-  return { frontPostTie, rearPostTie, postTieBolts };
+  const m12 = tieBolts.flush(g.postTieHardware, g.postTieHardware).m12;
+  const postTieHoops = postTies.reduce((sum, row) => sum + row.hoops.length, 0);
+  const postTieEnds = postTies.reduce((sum, row) => sum + (row.hoop ? 2 * row.rods.length : 0), 0);
+  return { frontPostTie, rearPostTie, m12, postTieBolts: m12 - postTieHoops * 2, postTieHoops, postTieEnds };
 }
 
 /** 装配一个坡面。两坡沿用同一份东西向榀位和切段，柱脚与安装孔分别求解。 */
@@ -205,7 +207,7 @@ export function createBracket(parameters: ModelParameters, { sections, partOptio
   const bolts = context.bolts.flush(upper.hw, upper.hwSlope, groups.purlinTieHardware);
   if (layout.ew.i) liftFrames(groups.model, layout);
 
-  const { frontPostTie, rearPostTie, postTieBolts } =
+  const { frontPostTie, rearPostTie, m12: postTieM12, postTieBolts, postTieHoops, postTieEnds } =
     buildPostTies(context, groups, parts.boltPart, partOptions.postTie);
   const tieBolts = parts.boltPart.collector();
   const braceTie = new BraceTiePart(partOptions.braceTie);
@@ -215,7 +217,8 @@ export function createBracket(parameters: ModelParameters, { sections, partOptio
   const braceTieBolts = tieBolts.flush(groups.braceTieHardware, groups.braceTieHardware).m12;
   const beamTie = new BeamTiePart(partOptions.beamTie);
   const beamTieEnds = beamTie.build(context, groups.beamTies, groups.beamTieHardware);
-  const counts = { clip, clamps, postTieBolts, braceTieBolts, beamTieEnds, ...bolts, m12: bolts.m12 + postTieBolts + braceTieBolts };
+  const counts = { clip, clamps, postTieBolts, postTieHoops, postTieEnds, braceTieBolts, beamTieEnds, ...bolts,
+    m12: bolts.m12 + postTieM12 + braceTieBolts };
   const builtLayout: typeof layout & { counts: typeof counts; jointSpecs?: JointSpecs } =
     Object.assign(layout, { counts });
   const instances = { ...frameParts, purlinTie, frontPostTie, rearPostTie, braceTie, beamTie };

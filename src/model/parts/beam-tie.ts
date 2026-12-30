@@ -1,5 +1,5 @@
 import type { Group } from 'three';
-import { TIE_RULES } from '../../config/engineering-rules.ts';
+import { M10_ROD_WASHERS } from '../../domain/specs/fastener-spec.ts';
 import type { BeamTies } from '../../domain/beam-tie-layout.ts';
 import type { BuildContext, PartOptions } from '../part-types.ts';
 import { sectorGasketPlates } from '../geometry/beam-tie-geometry.ts';
@@ -17,14 +17,13 @@ export class BeamTiePart {
     if (!ties.count) return 0;
 
     const { section, material, gasketMaterial, springMaterial, nutMaterial, track, memberCache } = this.options;
-    const { flatWasher, springWasher } = TIE_RULES.beamTie;
     const { fitting } = ties;
     const bar = new StructuralMemberPart({ name: '斜梁拉杆', section, material, track, memberCache });
     const fasteners = new FastenerBatcher({
       steel: material, washer: gasketMaterial, spring: springMaterial, nut: nutMaterial,
     }, track);
     const endSpec: RodEndSpec = {
-      kind: 'rodEnd', diameter: section.d, flatWasher, springWasher, nutCount: fitting.nutCount,
+      kind: 'rodEnd', diameter: section.d, ...M10_ROD_WASHERS, nutCount: fitting.nutCount,
     };
     const gaskets = new PlatePart(sectorGasketPlates, gasketMaterial, track);
     // 展开面以腹板中面为基准。榀间做顺坡变换，腹板相对榀位的偏移保持不变。

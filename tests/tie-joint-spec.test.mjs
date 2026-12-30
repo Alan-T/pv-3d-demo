@@ -85,6 +85,31 @@ test('立柱拉杆两侧只取后排真实启用跨；后排无构件时不借�
   assert.deepEqual(specs.postTie, [null, null]);
 });
 
+test('圆钢拉杆换向后，节点柱心与引线仍按 B 片外侧的安装位置对齐', () => {
+  const parameters = getPresetParameters(PRESETS.E);
+  const members = structuredClone(PRESETS.E.layouts[0].members);
+  members.postF.section = 'φ76*2.5';
+  members.pileF.section = 'φ89*3.0';
+  const sections = resolveMemberSections(members);
+  const solution = solve(parameters, sections), layout = layoutEW(parameters, sections);
+  layout.postTies = calculatePostTies(parameters, solution, layout);
+  const specs = createTieJointSpecs(solution, layout, sections);
+  for (const [index, spec] of specs.postTie.entries()) {
+    const row = layout.postTies[index], side = index ? 1 : -1;
+    const { end } = row.rods.find(r => r.bay === spec.bay && r.direction === side);
+    const z = layout.zs[end.frame] * layout.ew.ca;
+    const [column, y, , , depth] = spec.lines[0];
+    near(mm(column, y, depth).applyMatrix4(spec.matrix), mm(row.x, end.y + y, z), '立柱中心线');
+    const target = label => {
+      const [x, y, , , z] = spec.leaders.find(line => line[3].includes(label));
+      return mm(x, y, z).applyMatrix4(spec.matrix);
+    };
+    near(target('A+B 抱箍'), mm(row.x + side * (index ? 33 : 42), end.y + row.hoop.height / 4, z), '抱箍外弧');
+    const faceX = row.x + side * (index ? 13 : 14);
+    near(target('M12×45'), mm(faceX + side * 10, end.y, z + row.hoop.pitch / 2), '空耳螺栓头');
+  }
+});
+
 test('立柱拉杆两侧对齐后立柱前后翼缘的真实孔心和杆端，兼容 C/L 及正负坡度', () => {
   for (const slopeEW of [-10, 0, 10]) for (const tie of getSectionLibrary('postTie')) {
     const { solution, layout } = fixture({ slopeEW }, { postTie: tie.name });

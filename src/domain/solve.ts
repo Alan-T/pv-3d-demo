@@ -5,6 +5,9 @@ import { cutPurlin } from './purlin-cut.ts';
 import { FIX, SOLVE_RULES } from '../config/engineering-rules.ts';
 import { solvePostSplices } from './pile-post-splice.ts';
 import { solveBeamAndPosts, type RoofSide } from './roof-layout.ts';
+import { solveScrewPiles } from './screw-pile.ts';
+import { tubeHoopSpec } from './specs/tube-hoop-spec.ts';
+import { DEFAULT_SCREW_SECTIONS } from './specs/section-spec.ts';
 
 /** 模型与排布材料表按实际安装面选板，分段不可用时二者一同回到连续柱。 */
 export function solveBraceMount(parameters: ModelParameters, sections: Pick<MemberSections, 'beam' | 'purlin' | 'postF' | 'postR' | 'pileF' | 'pileR'>,
@@ -12,7 +15,8 @@ export function solveBraceMount(parameters: ModelParameters, sections: Pick<Memb
   const postSplices = solvePostSplices(parameters, sections, frame, warnings);
   const frontWidth = postSplices?.front.pileSection.d ?? sections.postF.d;
   const rearWidth = parameters.singlePost ? frontWidth : postSplices?.rear.pileSection.d ?? sections.postR.d;
-  const split = needsSplitBraceConnector(parameters.singlePost || !!parameters.outer, frontWidth, rearWidth);
+  const split = parameters.pileFoundationType !== 'd'
+    && needsSplitBraceConnector(parameters.singlePost || !!parameters.outer, frontWidth, rearWidth);
   return { postSplices, frontWidth, rearWidth, split };
 }
 
@@ -20,9 +24,20 @@ function solveBraces(parameters: ModelParameters, sections: MemberSections, fram
   { frontWidth, rearWidth, split, postSplices }: ReturnType<typeof solveBraceMount>, warnings: string[]) {
   const { beamLen: beamLength, xf: frontPostX, xr: rearPostX, along, ovh: overhang } = frame;
   const { braceTopMinSpacing, bracePostClearance } = SOLVE_RULES;
+  const screw = parameters.pileFoundationType === 'd';
+  const connectionOptions = (width: number) => screw
+    ? { boltOffset: tubeHoopSpec(width).pitch / 2, rise: 0 } : {};
+  // 螺旋桩的斜撑下端腹板贴 B 片耳板外表面，位于榀中心的负 Z 侧。
+  const brace = (base: FramePoint, station: number, section: MemberSections['braceF'], rear = false) => {
+    const width = rear ? rearWidth : frontWidth;
+    const offset = screw ? sections.beam.f / 2 - tubeHoopSpec(width).faceB
+      : (rear ? postSplices?.rear : postSplices?.front)?.pileWebOffset;
+    return braceMember(base, { ...along(station), along: station }, section, sections.beam.t, offset, screw);
+  };
   if (frame.singlePost) {
     // 两根斜撑下孔位于同一柱两侧，前撑向梁低端、后撑向梁高端。
-    const connection = braceConnection({ x: frontPostX, y: parameters.braceHF, side: -1, postWidth: frontWidth, paired: true, singlePost: true, split });
+    const connection = braceConnection({ x: frontPostX, y: parameters.braceHF, side: -1, postWidth: frontWidth,
+      paired: true, singlePost: true, split, ...connectionOptions(frontWidth) });
     const limit = overhang - bracePostClearance;
     const tF = Math.min(parameters.braceTopF, limit);
     const tR = beamLength - Math.min(parameters.braceTopR, limit);
@@ -30,12 +45,11 @@ function solveBraces(parameters: ModelParameters, sections: MemberSections, fram
     if (split && connection.plateShift + BRACE_JOINT.slotW / 2 > sections.postF.d / 2) {
       warnings.push('斜撑连接板安装孔超出立柱边缘，请调整立柱或桩截面');
     }
-    const offset = postSplices?.front.pileWebOffset;
     const braceMembers = [
-      braceMember(connection.Q, { ...along(tF), along: tF }, sections.braceF, sections.beam.t, offset),
-      braceMember(connection.Qo!, { ...along(tR), along: tR }, sections.braceR, sections.beam.t, offset),
+      brace(connection.Q, tF, sections.braceF),
+      brace(connection.Qo!, tR, sections.braceR),
     ];
-    return { tF, tR, braceF: braceMembers[0].len, braceR: braceMembers[1].len,
+    return { tF, tR, braceF: braceMembers[0].cutLength, braceR: braceMembers[1].cutLength,
       outer: null, connections: [connection], braceMembers };
   }
   let frontTopOffset = parameters.braceTopF, rearTopOffset = beamLength - parameters.braceTopR;
@@ -46,8 +60,8 @@ function solveBraces(parameters: ModelParameters, sections: MemberSections, fram
   }
   const connector = { paired: !!parameters.outer, split };
   const connections = [
-    braceConnection({ ...connector, x: frontPostX, y: parameters.braceHF, side: 1, postWidth: frontWidth }),
-    braceConnection({ ...connector, x: rearPostX, y: parameters.braceHR, side: -1, postWidth: rearWidth }),
+    braceConnection({ ...connector, x: frontPostX, y: parameters.braceHF, side: 1, postWidth: frontWidth, ...connectionOptions(frontWidth) }),
+    braceConnection({ ...connector, x: rearPostX, y: parameters.braceHR, side: -1, postWidth: rearWidth, ...connectionOptions(rearWidth) }),
   ];
   for (const joint of connections) {
     const front = joint.side > 0;
@@ -57,11 +71,9 @@ function solveBraces(parameters: ModelParameters, sections: MemberSections, fram
       warnings.push(`${front ? '前' : '后'}立柱截面宽 ${width} mm，共用斜撑连接板分装时 Ø${BRACE_JOINT.slotW} 安装孔超出柱边，请调整立柱截面`);
     }
   }
-  const brace = (base: FramePoint, station: number, section: MemberSections['braceF'], offset?: number) =>
-    braceMember(base, { ...along(station), along: station }, section, sections.beam.t, offset);
   const braceMembers = [
-    brace(connections[0].Q, frontTopOffset, sections.braceF, postSplices?.front.pileWebOffset),
-    brace(connections[1].Q, rearTopOffset, sections.braceR, postSplices?.rear.pileWebOffset),
+    brace(connections[0].Q, frontTopOffset, sections.braceF),
+    brace(connections[1].Q, rearTopOffset, sections.braceR, true),
   ];
 
   // 外斜撑在立柱外侧与内斜撑共用连接板，上端连接到悬挑段。
@@ -78,22 +90,27 @@ function solveBraces(parameters: ModelParameters, sections: MemberSections, fram
       warnings.push('外斜撑上节点要落在立柱外侧的斜梁悬挑段上，已临时压回悬挑段');
     }
     const members = [
-      brace(frontOuterBase, frontOffset, sections.braceOF, postSplices?.front.pileWebOffset),
-      brace(rearOuterBase, rearOffset, sections.braceOR, postSplices?.rear.pileWebOffset),
+      brace(frontOuterBase, frontOffset, sections.braceOF),
+      brace(rearOuterBase, rearOffset, sections.braceOR, true),
     ];
     outer = {
       toF: frontOffset, toR: rearOffset,
-      members, braceOF: members[0].len, braceOR: members[1].len,
+      members, braceOF: members[0].cutLength, braceOR: members[1].cutLength,
     };
   }
 
   return {
     tF: frontTopOffset, tR: rearTopOffset,
-    braceF: braceMembers[0].len, braceR: braceMembers[1].len, outer, connections, braceMembers,
+    braceF: braceMembers[0].cutLength, braceR: braceMembers[1].cutLength, outer, connections, braceMembers,
   };
 }
 
 export function solve(parameters: ModelParameters, sections: MemberSections, side: RoofSide = 'left') {
+  // 直接调用求解器时也允许从旧的 C 型排布切换到螺旋桩。
+  if (parameters.pileFoundationType === 'd' && sections.postF.type !== 'tube') {
+    const { post, pile, postTie } = DEFAULT_SCREW_SECTIONS;
+    sections = { ...sections, postF: post, postR: post, pileF: pile, pileR: pile, postTie };
+  }
   const frame = solveBeamAndPosts(parameters, sections, side);
   const { firstHoleOffset, roof } = frame;
   const warnings: string[] = [];
@@ -120,9 +137,10 @@ export function solve(parameters: ModelParameters, sections: MemberSections, sid
   if (!frame.singlePost && clearBraceR < SOLVE_RULES.warnings.minRearBraceGroundClearance) warnings.push(`后斜撑下端离地只有 ${Math.round(clearBraceR)}`);
   if (clearEdge < SOLVE_RULES.warnings.minModuleEdgeGroundClearance) warnings.push(`组件前沿实际离地只有 ${Math.round(clearEdge)}`);
 
-  const postWebZ = sections.postF.f / 2;
+  const screwPiles = solveScrewPiles(parameters, frame, sections, warnings);
+  const postWebZ = screwPiles ? -sections.beam.f / 2 : sections.postF.f / 2;
   const concretePile = parameters.pileFoundationType === 'a';
-  return { sections, ...frame, ...braces, postWebZ, postSplices, concretePile, lenF, lenR, modStarts, purlins, clearEdge, clearBraceR, warn: warnings };
+  return { sections, ...frame, ...braces, postWebZ, postSplices, screwPiles, concretePile, lenF, lenR, modStarts, purlins, clearEdge, clearBraceR, warn: warnings };
 }
 
 export function getPurlinDimensions({ cols, modW, fix }: Pick<ModelParameters, 'cols' | 'modW' | 'fix'>) {
