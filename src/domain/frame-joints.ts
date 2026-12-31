@@ -56,7 +56,7 @@ export function calculateBraceJoint(
   return {
     ...first, side, postSection, xc, yc, hh, yTop, split, o: opposite, pileWebOffset,
     postBoltPitch, slotLength, plateCount: segments.length, segments, mounts,
-    spec: dimensions + (split ? '（两块）' : ''),
+    spec: plate.name,
     specLabel: (doublePlate ? '双面 ' : '单面 ') + dimensions + (split ? '（每柱两块）' : ''),
     extent: reach + (split ? Math.abs(plateShift) : 0),
   };

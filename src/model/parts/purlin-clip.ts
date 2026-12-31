@@ -1,6 +1,7 @@
 import { Matrix4 } from 'three';
 import { MOUNT_HOLE_RADIUS } from '../../config/engineering-rules.ts';
 import type { PartOptions, BuildContext, ClipSpec } from '../part-types.ts';
+import { withJointRole } from '../joint-view-types.ts';
 import { EX, EY, EZ, V, MM, instanced } from '../geometry/core.ts';
 import { createPlateAssembly } from '../geometry/plate-geometry.ts';
 
@@ -49,7 +50,7 @@ export class PurlinClipPart {
         if (direct) c.bolts.add('purlinBeam', at(direct), down, u, direct.stack);
       }
     }
-    instanced(c.hw, this.geometry, clipMaterial, clipMats, track);
+    withJointRole(instanced(c.hw, this.geometry, clipMaterial, clipMats, track), 'clip');
     return clipMats.length;
   }
 }

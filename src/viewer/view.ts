@@ -6,11 +6,11 @@ import { V, V3, MM, DEG, ewMatrix } from '../model/geometry/core.ts';
 import * as THREE from 'three';
 import { setFlatFrameDisplay } from '../model/geometry/frame-projection.ts';
 import { createClippingCaps } from '../model/geometry/clipping-caps.ts';
-import { createTieJointFocus } from './tie-joint-focus.ts';
+import { createJointFocus } from './joint-focus.ts';
 import { createJointBoltThreads } from './joint-bolt-threads.ts';
 import { jointClipBounds, jointClippingPlanes } from './joint-clipping.ts';
 import { projectedFrame, screenAxes, jointPose, purlinTotalOffset, type CameraPose } from './camera-framing.ts';
-import { isTieJoint, type JointSpec, type ViewName } from '../model/joint-view-types.ts';
+import type { JointSpec, ViewName } from '../model/joint-view-types.ts';
 
 type SceneCamera = THREE.OrthographicCamera | THREE.PerspectiveCamera;
 type CameraFrame = { target: THREE.Vector3; orbit: THREE.Spherical; zoom: number };
@@ -29,10 +29,11 @@ const SIDE_FRAME_MARGIN = 400; // 侧视图从最东一榀向西保留的距离�
 export function createView(context: RuntimeContext, scene: SceneController, materials: ViewerMaterials) {
   const { state, parameters, display, getBuiltState, track } = context;
   const { getScene, tryGetScene } = scene;
-  const { M, ghostModules, ghostMat, applyPalette } = materials;
+  const { M, applyOverviewOpacity, applyPalette } = materials;
   let cam: SceneCamera | null = null;
   let tween: CameraTransition | null = null;
   let lastJointPose: CameraPose | null = null;
+  let lastJointClip: JointSpec['clip'] | null = null;
 
   // ---------- 显示开关与剖切 ----------
 
@@ -61,30 +62,8 @@ export function createView(context: RuntimeContext, scene: SceneController, mate
     if (d.rightJoint) d.rightJoint.visible = view.startsWith('joint') && jointGroup === d.rightJoint;
     for (const joint of jointGroup.children) {
       joint.visible = joint.userData.joint === state.jointType + state.jointSel;
-      if (!joint.visible) continue;
-      for (const child of joint.children) {
-        if (child.userData.jointView) child.visible = child.userData.jointView === view;
-      }
     }
     d.deep.visible = display.buried;
-  }
-
-  function applyTransparency(view: ViewName, inJoint: boolean, mod: boolean) {
-    // 檩条-组件、边压块的螺栓头在组件边框里或旁边，正视、轴测都让组件半透明
-    const moduleOpacity = inJoint && !mod ? 0.2 : 0.32;
-    ghostModules(view === 'normal' || (inJoint && (state.jointType === 'clip' || mod)), moduleOpacity);
-    ghostMat(M.beam, inJoint && (state.jointType === 'top' || state.jointType === 'btop'), 0.42);
-    // 檩条-檩条接头：连接件略透明，透出槽里的檩条接缝和螺栓
-    ghostMat(M.purlinConnector, inJoint && state.jointType === 'splice', 0.6);
-
-    const gm = M.ground;
-    const wantTransparent = display.buried;
-    if (gm.transparent !== wantTransparent) {
-      gm.transparent = wantTransparent;
-      gm.opacity = wantTransparent ? 0.5 : 1;
-      gm.depthWrite = !wantTransparent;
-      gm.needsUpdate = true;
-    }
   }
 
   function applyClipping(groups: SlopeGroups, layout: NonNullable<typeof state.layout>, view: ViewName) {
@@ -95,7 +74,6 @@ export function createView(context: RuntimeContext, scene: SceneController, mate
       renderer.clippingPlanes = view === 'side'
         ? [new THREE.Plane(new V3(0, 0, 1), (SIDE_FRAME_MARGIN - layout.zs.at(-1)!) * MM)]
         : [];
-      groups.tieFocus?.apply(null);
       return;
     }
 
@@ -105,10 +83,8 @@ export function createView(context: RuntimeContext, scene: SceneController, mate
       const threads = groups.boltThreads ??= createJointBoltThreads(groups.model, track);
       threads.apply(bounds);
     }
-    const focus = groups.tieFocus ??= createTieJointFocus(groups, {
-      track,
-      supportMaterials: { postTie: [M.post, M.pile, M.buried], braceTie: [M.brace], beamTie: [M.beam], purlinTie: [M.purlin] },
-    });
+    const focus = groups.jointFocus ??= createJointFocus(groups, { track, moduleCap: M.moduleCap });
+    focus.apply(state.jointType);
     // 切换相机不影响截面。模型重建时整个缓存随场景释放。
     const cache = groups.jointCapCache ??= new Map();
     const key = [state.jointType, state.jointSel, groups.modules.visible, display.bolts, display.buried].join(':');
@@ -116,7 +92,7 @@ export function createView(context: RuntimeContext, scene: SceneController, mate
     if (!caps) {
       caps = createClippingCaps(groups.model, planes, {
         track, bounds,
-        materialFor: (material, mesh) => mesh.parent === groups.modules ? M.moduleCap : focus.materialFor(material, mesh),
+        materialFor: focus.materialFor,
       });
       caps.name = 'joint-caps-' + key;
       caps.userData.noBox = true;
@@ -124,17 +100,16 @@ export function createView(context: RuntimeContext, scene: SceneController, mate
       cache.set(key, caps);
     }
     caps.visible = true;
-    focus.apply(isTieJoint(state.jointType) ? state.jointType : null);
   }
 
   function applySlopeVisibility(g: SlopeGroups, layout: NonNullable<typeof state.layout>, view: ViewName) {
     // 先还原完整的螺栓实例，再切换侧视榀位或筛选下一个节点。
     g.boltThreads?.restore();
-    g.tieFocus?.restore();
+    g.jointFocus?.restore();
     for (const caps of g.jointCapCache?.values() ?? []) caps.visible = false;
 
     const inJoint = view.startsWith('joint');
-    const mod = ['mod', 'side', 'splice'].includes(state.jointType);
+    const showModules = ['mod', 'side', 'splice', 'clip'].includes(state.jointType);
     const foundationJoint = inJoint && ['pedestal', 'screw'].includes(state.jointType);
     const frameJoint = foundationJoint || (inJoint && ['foot', 'top', 'btop'].includes(state.jointType));
     const sideView = view === 'side';
@@ -143,7 +118,7 @@ export function createView(context: RuntimeContext, scene: SceneController, mate
     g.buried.visible = foundationJoint || display.buried;
     // 查看钢架节点时，隐藏裁切盒边缘与该连接无关的檩条、檩托和组件。
     g.slope.visible = g.purlinHardware.visible = !frameJoint;
-    g.modules.visible = display.modules && (!inJoint || mod || state.jointType === 'clip');
+    g.modules.visible = display.modules && (!inJoint || showModules);
     g.postTies.visible = inJoint ? state.jointType === 'postTie' : display.postTies && !sideView;
     g.postTieHardware.visible = display.bolts;
     g.braceTies.visible = inJoint ? state.jointType === 'braceTie' : display.braceTies && !sideView;
@@ -168,7 +143,6 @@ export function createView(context: RuntimeContext, scene: SceneController, mate
     const { groups: g, dims: d, layout, view, right } = state;
     if (!g || !d || !layout) return;
     const inJoint = view.startsWith('joint');
-    const mod = ['mod', 'side', 'splice'].includes(state.jointType);
     const sideView = view === 'side';
     const detail = FOLLOW_VIEWS.has(view) ? selectedSlope(state) : null;
 
@@ -196,7 +170,7 @@ export function createView(context: RuntimeContext, scene: SceneController, mate
     if (!sideView) g.ground.matrix.premultiply(ewMatrix(layout.ew));
     g.ground.matrixWorldNeedsUpdate = true;
 
-    applyTransparency(view, inJoint, mod);
+    applyOverviewOpacity(view === 'normal');
     applyPalette();
     applyClipping(detail?.groups ?? g, detail?.layout ?? layout, view);
   }
@@ -233,12 +207,22 @@ export function createView(context: RuntimeContext, scene: SceneController, mate
       const local = front ? new V3(0, 0, 1) : new V3(...spec.isoDirection);
       return local.applyMatrix3(new THREE.Matrix3().getNormalMatrix(spec.matrix)).normalize();
     }
+    // 斜撑装在斜梁腹板背面，从螺母侧才能看到端头和安装孔所在的面。
+    if (state.jointType === 'btop') return front ? new V3(0, 0, -1) : new V3(-0.46 * spec.labelSide, 0.31, -1).normalize();
     if (front) return new V3(0, 0, 1).transformDirection(spec.matrix);
     if (state.jointType === 'pedestal') return new V3(0.75 * spec.labelSide, 0.68, 1).normalize();
-    if (state.jointType === 'mod' || state.jointType === 'side') return new V3(-0.7, 1, 1).normalize();
-    // 常规轴测偏向标注侧，檩托从下坡侧看。
-    const sx = state.jointType === 'clip' ? -1 : spec.labelSide;
-    return new V3(0.4 * sx, 0.3, 1).normalize();
+    // 沿安装面取景，组件从上侧看压块和螺栓，檩托从下坡侧看两条翼缘。
+    const { S: { c, s }, layout } = getBuiltState();
+    // 中压块的螺栓低于槽口，沿槽口方向俯看，避开两侧压边。
+    if (state.jointType === 'mod' && layout.moduleJoint.kind === 'clampMid') {
+      return new V3(-0.67 * c - s, -0.67 * s + c, 0.36).transformDirection(spec.matrix);
+    }
+    if (state.jointType === 'mod' || state.jointType === 'side') {
+      return new V3(-0.48 * c - 0.62 * s, -0.48 * s + 0.62 * c, 1).transformDirection(spec.matrix);
+    }
+    if (state.jointType === 'clip') return new V3(-0.82 * c - 0.46 * s, -0.82 * s + 0.46 * c, 1).normalize();
+    if (state.jointType === 'screw') return new V3(0.56 * spec.labelSide, 0.32, 1).normalize();
+    return new V3(0.5 * spec.labelSide, 0.36, 1).normalize();
   }
 
   function framePose(name: ViewName): CameraPose {
@@ -254,6 +238,7 @@ export function createView(context: RuntimeContext, scene: SceneController, mate
       : undefined;
     const dir = jointDirection(spec, name);
     if (slope) dir.transformDirection(slope.groups.model.matrix);
+    lastJointClip = spec.clip;
     lastJointPose = jointPose(spec.clip, dir, canvas, annotations, controls.maxZoom);
     return lastJointPose;
   }
@@ -334,12 +319,12 @@ export function createView(context: RuntimeContext, scene: SceneController, mate
     const off = controls.target.clone().sub(oldPose.target);
     // 垂直组件锁定了方向，跟着新的组件法向转；节点视图保留用户自己转过的方向
     const dir = state.view === 'normal' ? np.dir : cam.position.clone().sub(controls.target).normalize();
-    if (state.view.startsWith('joint') && isTieJoint(state.jointType)) {
+    if (state.view.startsWith('joint')) {
       dir.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(oldPose.dir, np.dir));
     }
     controls.target.copy(np.target).addScaledVector(r1, off.dot(r0)).addScaledVector(u1, off.dot(u0));
     cam.position.copy(controls.target).addScaledVector(dir, 60);
-    cam.zoom *= np.zoom / oldPose.zoom;
+    cam.zoom = THREE.MathUtils.clamp(cam.zoom * np.zoom / oldPose.zoom, controls.minZoom, controls.maxZoom);
     cam.updateProjectionMatrix();
     cam.lookAt(controls.target);
     controls.update();
@@ -352,11 +337,15 @@ export function createView(context: RuntimeContext, scene: SceneController, mate
 
   function setView(name: ViewName, instant = false) {
     const { ortho, persp } = getScene();
+    const previous = state.view;
     state.view = name;
     lockView(LOCKED_VIEWS.has(name));
     applyVisibility();
     if (FOLLOW_VIEWS.has(name)) {
+      const previousClip = lastJointClip;
       const p = framePose(name);
+      // 裁切盒已切到新位置，跨节点平移会穿过整片不可见区域。仅同一节点换角度时过渡。
+      if (name.startsWith('joint') && (!previous.startsWith('joint') || previousClip !== lastJointClip)) instant = true;
       goTo(ortho, p.target.clone().addScaledVector(p.dir, 60), p.target, p.zoom, instant);
       return;
     }
@@ -491,6 +480,7 @@ export function createView(context: RuntimeContext, scene: SceneController, mate
     tryGetScene()?.controls.removeEventListener('start', cancelTween);
     cam = null;
     lastJointPose = null;
+    lastJointClip = null;
     tween = null;
   }
 

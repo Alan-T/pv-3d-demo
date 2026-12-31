@@ -1,7 +1,9 @@
 import type { RuntimeContext } from './runtime-context.ts';
 import * as THREE from 'three';
 import { V, V3, MM } from '../model/geometry/core.ts';
-import type { DimensionGraphics, DimensionSet } from './dimension-graphics.ts';
+import type { DimensionGraphics } from './dimension-graphics.ts';
+import { createCalloutLines } from './joint-callouts.ts';
+import { jointClippingPlanes } from './joint-clipping.ts';
 import type { JointSpec, JointSpecs, JointType } from '../model/joint-view-types.ts';
 
 export function createJointAnnotationRenderer(context: RuntimeContext, graphics: DimensionGraphics) {
@@ -26,45 +28,34 @@ export function createJointAnnotationRenderer(context: RuntimeContext, graphics:
     });
   }
 
-  function addLeader(segments: DimensionSet, tip: THREE.Vector3, anchor: THREE.Vector3, arrowLength = 12) {
-    const axis = anchor.clone().sub(tip).normalize().multiplyScalar(arrowLength * MM);
-    const wing = new V3(-axis.y, axis.x, 0).multiplyScalar(0.4);
-    segments.seg(tip, anchor);
-    segments.seg(tip, tip.clone().add(axis).add(wing));
-    segments.seg(tip, tip.clone().add(axis).sub(wing));
-  }
-
-  function addJointLeaders(leaders: DimensionSet, spec: JointSpec, labelZ: number) {
-    for (const [x, y, labelY, text, z = labelZ, elevationTip] of spec.leaders) {
-      const tip = V(x, y, z);
-      const anchor = V(spec.anchorX, labelY, labelZ);
-      if (elevationTip) {
-        // 正视和轴测分别指向螺栓头和螺母，两个视角共用一个文字精灵。
-        for (const [view, viewTip] of [['joint-elev', V(...elevationTip)], ['joint-iso', tip]] as const) {
-          const arrow = new DimSet();
-          addLeader(arrow, viewTip, anchor, spec.arrowLength);
-          const group = arrow.finish(dimensionMaterials.line);
-          group.userData.jointView = view;
-          leaders.group.add(group);
-        }
-      } else {
-        addLeader(leaders, tip, anchor, spec.arrowLength);
-      }
-      leaders.label(text, anchor, 'out', 13).userData.outside = {
-        at: anchor,
-        dir: new V3(spec.labelSide, 0, 0),
-        screenSide: spec.labelSide,
-      };
-    }
-  }
-
   function drawJoint(spec: JointSpec, defaultLabelZ: number) {
     const labels = new DimSet();
     const centerLines = new DimSet();
     const labelZ = spec.zl ?? defaultLabelZ;
-    addJointLeaders(labels, spec, labelZ);
+    const leaders = spec.leaders.map(([x, y, , text, z = labelZ, elevationTip]) => {
+      const tip = V(x, y, z);
+      const sprite = labels.label(text, tip, 'out', 13);
+      sprite.userData.outside = { screenSide: spec.labelSide };
+      return { sprite, tip, elevationTip: elevationTip && V(...elevationTip) };
+    });
+    const { lines, update } = createCalloutLines(spec.clip, leaders, dimensionMaterials.line);
+    track(lines.geometry);
+    labels.group.add(lines);
+    labels.group.userData.leaders = leaders;
+    labels.group.userData.updateCallouts = update;
+    const inverse = spec.matrix.clone().invert();
+    const planes = jointClippingPlanes(spec.clip).map(plane => plane.applyMatrix4(inverse));
     for (const [x1, y1, x2, y2, lineZ = labelZ] of spec.lines) {
-      centerLines.seg(V(x1, y1, lineZ), V(x2, y2, lineZ), true);
+      // 中心线仅穿过本节点，在裁切盒边缘收尾，避免长虚线挤小模型。
+      const a = V(x1, y1, lineZ), b = V(x2, y2, lineZ);
+      let start = 0, end = 1;
+      for (const plane of planes) {
+        const da = plane.distanceToPoint(a), db = plane.distanceToPoint(b);
+        if (da < 0 && db < 0) { end = 0; break; }
+        if (da < 0) start = Math.max(start, da / (da - db));
+        if (db < 0) end = Math.min(end, da / (da - db));
+      }
+      if (start < end) centerLines.seg(a.clone().lerp(b, start), a.clone().lerp(b, end), true);
     }
 
     // 拉杆局部 z=0 是安装面，尺寸界线从实际孔心和杆端起算。

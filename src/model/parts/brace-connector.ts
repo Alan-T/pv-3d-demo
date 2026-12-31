@@ -1,5 +1,6 @@
 import type { BraceJoint } from '../../domain/frame-joints.ts';
 import type { PartOptions, BuildContext } from '../part-types.ts';
+import { withJointRole } from '../joint-view-types.ts';
 import { addMember, EX, EY, EZ, NZ, V } from '../geometry/core.ts';
 import { createTubeHoopPair } from '../geometry/tube-hoop.ts';
 import { PlatePart } from './plate-part.ts';
@@ -22,10 +23,10 @@ export class BraceConnectorPart extends PlatePart<BraceJoint> {
       }
       const origin = V(joint.xc, joint.yc, z0);
       const { hoopMaterials } = this.options;
-      addMember(hw, hoop.A, hoopMaterials.A, origin, EX, EY, EZ).name = '斜撑抱箍 A';
-      addMember(hw, hoop.B, hoopMaterials.B, origin, EX.clone().negate(), EY, NZ).name = '斜撑抱箍 B';
+      withJointRole(addMember(hw, hoop.A, hoopMaterials.A, origin, EX, EY, EZ), 'foot').name = '斜撑抱箍 A';
+      withJointRole(addMember(hw, hoop.B, hoopMaterials.B, origin, EX.clone().negate(), EY, NZ), 'foot').name = '斜撑抱箍 B';
     } else {
-      this.place(hw, joint, V(0, 0, z0 + zw + joint.pileWebOffset), EX, EY, EZ);
+      withJointRole(this.place(hw, joint, V(0, 0, z0 + zw + joint.pileWebOffset), EX, EY, EZ), 'foot');
     }
 
     for (const { x, y, role, dz, stack } of joint.mounts) {

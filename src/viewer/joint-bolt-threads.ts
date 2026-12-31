@@ -3,7 +3,7 @@ import { createThreadedBoltShankGeometry } from '../model/geometry/bolt-geometry
 import { MM } from '../model/geometry/core.ts';
 import type { BoltShankSpec } from '../model/geometry/fastener-batcher.ts';
 
-/** 节点只提交裁切盒内的螺杆，沿用原网格的材质、阴影和拉杆节点弱化逻辑。 */
+/** 节点只提交裁切盒内的螺杆，沿用原网格的材质、阴影和节点归属。 */
 export function createJointBoltThreads(model: Object3D, track: (geometry: BufferGeometry) => BufferGeometry) {
   const details = new Map<string, BufferGeometry>();
   const active: {

@@ -1,6 +1,7 @@
 import { BoxGeometry, CylinderGeometry, Mesh } from 'three';
 import type { FrameJoints } from '../../domain/frame-joints.ts';
 import type { PartOptions, BuildContext } from '../part-types.ts';
+import { withJointRole } from '../joint-view-types.ts';
 import { addMember, NZ, EZ, EY, EX, V, MM } from '../geometry/core.ts';
 import { createPlateWithHoles } from '../geometry/plate-geometry.ts';
 import { StructuralMemberPart } from './structural-member.ts';
@@ -31,18 +32,18 @@ function createPedestal({ joint, pedestalMaterial, bracketMaterial, track }: Pos
   const plateTop = topY + plateThickness;
   return ({ buried, hw, bolts }: BuildContext, webZ: number) => {
     const z = webZ + centerZ;
-    addMember(buried, block, pedestalMaterial, V(x, topY - height / 2, z), EX, EY, EZ).name = '水泥台桩';
+    withJointRole(addMember(buried, block, pedestalMaterial, V(x, topY - height / 2, z), EX, EY, EZ), 'pedestal').name = '水泥台桩';
     // 孔位按底板中心的 x、z 偏移给出，板从柱底向下拉伸至台顶。
-    addMember(hw, plate, bracketMaterial, V(x, plateTop, z), EX, EZ, negativeY).name = '柱脚底板';
+    withJointRole(addMember(hw, plate, bracketMaterial, V(x, plateTop, z), EX, EZ, negativeY), 'pedestal').name = '柱脚底板';
     for (const hole of plateHoles) {
       bolts.addAnchor(V(x + hole.x, plateTop, z + hole.y), plateThickness);
     }
     for (const side of [-1, 1]) {
       const origin = V(x + side * postSection.d / 2, plateTop, z - side * ribThickness / 2);
-      addMember(hw, rib, bracketMaterial, origin, side < 0 ? negativeX : EX, EY, side < 0 ? NZ : EZ).name = '柱脚加劲肋';
+      withJointRole(addMember(hw, rib, bracketMaterial, origin, side < 0 ? negativeX : EX, EY, side < 0 ? NZ : EZ), 'pedestal').name = '柱脚加劲肋';
     }
     const web = V(x + ribThickness / 2, plateTop, webZ);
-    addMember(hw, rib, bracketMaterial, web, EZ, EY, negativeX).name = '柱脚加劲肋';
+    withJointRole(addMember(hw, rib, bracketMaterial, web, EZ, EY, negativeX), 'pedestal').name = '柱脚加劲肋';
   };
 }
 
@@ -52,9 +53,9 @@ function createChannelSegments({ material, buriedMaterial, pileMaterial, joint, 
   if (joint.postSection.type !== 'C' || (pileSection && pileSection.type !== 'C')) {
     throw new RangeError('圆管立柱和桩需要配置螺旋桩基础');
   }
-  const post = new StructuralMemberPart({ name: '立柱', section: joint.postSection, material, memberCache, track });
+  const post = new StructuralMemberPart({ name: '立柱', jointRole: 'post', section: joint.postSection, material, memberCache, track });
   const pile = pileSection && new StructuralMemberPart({
-    name: '钢桩', section: pileSection, material: pileMaterial, memberCache, track,
+    name: '钢桩', jointRole: 'pile', section: pileSection, material: pileMaterial, memberCache, track,
   });
   return joint.pieces.map(piece => ({
     ...piece, member: piece.pile ? pile! : post,

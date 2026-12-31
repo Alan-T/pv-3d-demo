@@ -1,5 +1,6 @@
 import { Matrix4 } from 'three';
 import type { PartOptions, BuildContext } from '../part-types.ts';
+import { withJointRole } from '../joint-view-types.ts';
 import { clampPlates } from '../geometry/clamp-geometry.ts';
 import { EZ, V, MM } from '../geometry/core.ts';
 import { placeRoofInstances } from '../geometry/frame-projection.ts';
@@ -34,8 +35,8 @@ export class ClampPart {
         bolts.add(kind, underside, down, u, stack, frame);
       }
     }
-    placeRoofInstances(clamps.placeInstances(hwSlope, 'mid', mid), midFrames);
-    placeRoofInstances(clamps.placeInstances(hwSlope, 'edge', edge), edgeFrames);
+    placeRoofInstances(withJointRole(clamps.placeInstances(hwSlope, 'mid', mid), 'mod'), midFrames);
+    placeRoofInstances(withJointRole(clamps.placeInstances(hwSlope, 'edge', edge), 'mod'), edgeFrames);
     return { mid: mid.length, side: edge.length };
   }
 }

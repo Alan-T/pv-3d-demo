@@ -195,13 +195,15 @@ export class FastenerBatcher {
         batch.matrices.push(new THREE.Matrix4().makeBasis(x, y, z).setPosition(pose.position));
         batch.frames.push(pose.roofFrame);
       },
-      flush: (targets: Record<Group, THREE.Object3D>) => {
+      flush: (targets: Record<Group, THREE.Object3D>, onMesh?: (mesh: THREE.InstancedMesh) => void) => {
         for (const [group, byAssembly] of batches) {
           for (const [parts, { matrices, frames }] of byAssembly) {
             for (const { geometry, material, offset } of parts) {
               const shift = offset ? new THREE.Matrix4().makeTranslation(0, 0, offset * MM) : null;
               const poses = shift ? matrices.map(m => m.clone().multiply(shift)) : matrices;
-              placeRoofInstances(instanced(targets[group], geometry, material, poses, this.track), frames);
+              const mesh = instanced(targets[group], geometry, material, poses, this.track);
+              placeRoofInstances(mesh, frames);
+              if (mesh) onMesh?.(mesh);
             }
           }
         }

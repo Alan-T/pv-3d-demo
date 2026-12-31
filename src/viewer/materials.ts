@@ -105,20 +105,18 @@ export function createMaterials(context: RuntimeContext, scene: SceneController)
   const modTop = new THREE.MeshStandardMaterial({ roughness: 0.32, metalness: 0.15 });
   const modMats = [modFrame, modFrame, modTop, modBack, modFrame, modFrame];
 
-  // 半透明：垂直组件视图里透出组件下面的檩条和斜梁；节点视图里透出被斜梁、组件挡住的部分（相当于 CAD 的虚线）
-  function ghostMat(m: THREE.Material, on: boolean, opacity: number) {
-    if (!!m.userData.ghost === on) return;
-    m.userData.ghost = on;
-    m.transparent = on;
-    m.opacity = on ? opacity : 1;
-    m.depthWrite = !on;
+  // 整架视图的组件与地面透视。节点独立使用 joint-focus 的构件材质。
+  function setOpacity(m: THREE.Material, opacity: number) {
+    m.opacity = opacity;
+    const transparent = opacity < 1;
+    if (m.transparent === transparent) return;
+    m.transparent = transparent;
+    m.depthWrite = !transparent;
     m.needsUpdate = true;
   }
-  function ghostModules(on: boolean, opacity?: number) {
-    for (const m of [modFrame, modTop, modBack, M.moduleCap]) {
-      ghostMat(m, on, opacity || 0.32);
-      if (on) m.opacity = opacity || 0.32;
-    }
+  function applyOverviewOpacity(normalView: boolean) {
+    for (const m of [modFrame, modTop, modBack]) setOpacity(m, normalView ? 0.32 : 1);
+    setOpacity(M.ground, context.display.buried ? 0.5 : 1);
   }
 
   function initMaterials() {
@@ -138,7 +136,7 @@ export function createMaterials(context: RuntimeContext, scene: SceneController)
     }
   }
 
-  return { M, modMats, applyPalette, ghostMat, ghostModules, initMaterials, disposeMaterials };
+  return { M, modMats, applyPalette, applyOverviewOpacity, initMaterials, disposeMaterials };
 }
 
 export type ViewerMaterials = ReturnType<typeof createMaterials>;

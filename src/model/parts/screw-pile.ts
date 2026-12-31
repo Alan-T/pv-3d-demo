@@ -5,6 +5,7 @@ import { addMember, EX, EY, EZ, MM, V, V3 } from '../geometry/core.ts';
 import { createPostHinge } from '../geometry/post-hinge.ts';
 import { createDrilledTube, createPileSeal, createScrewFlight } from '../geometry/screw-pile.ts';
 import type { BuildContext, PartOptions } from '../part-types.ts';
+import { withJointRole } from '../joint-view-types.ts';
 
 type Joint = FrameJoints['joints'][number];
 
@@ -17,7 +18,7 @@ export function createScrewPile({ joint, material, buriedMaterial, pileMaterial,
   const { blade: flight, pad: plate, seal: gasket } = pile.baseKit;
   const pileRadius = pileSection.d / 2;
   const { through, set } = pile.baseMount;
-  const segments: { name: string; y: number; buried: boolean; geometry: BufferGeometry; material: Material }[] = [];
+  const segments: { isPile: boolean; y: number; buried: boolean; geometry: BufferGeometry; material: Material }[] = [];
   function tube(isPile: boolean, start: number, end: number) {
     const cut = Math.min(end, Math.max(start, ground));
     for (const [y, high] of [[start, cut], [cut, end]]) {
@@ -27,7 +28,7 @@ export function createScrewPile({ joint, material, buriedMaterial, pileMaterial,
         ? { y: set.y - y, angles: set.angles }
         : { y: joint.top.y - y, angles: TUBE_THROUGH_ANGLES }];
       segments.push({
-        name: isPile ? '螺旋桩' : '立柱', y, buried,
+        isPile, y, buried,
         geometry: track(createDrilledTube(isPile ? pileSection : postSection, high - y, holes)),
         material: isPile ? pileMaterial : buried ? buriedMaterial : material,
       });
@@ -55,17 +56,18 @@ export function createScrewPile({ joint, material, buriedMaterial, pileMaterial,
 
   return ({ model, buried, hw, u, n, bolts, S }: BuildContext, z: number) => {
     for (const piece of segments) {
-      addMember(piece.buried ? buried : model, piece.geometry, piece.material, V(x, piece.y, z), EX, EY, EZ).name = piece.name;
+      const mesh = addMember(piece.buried ? buried : model, piece.geometry, piece.material, V(x, piece.y, z), EX, EY, EZ);
+      withJointRole(mesh, piece.isPile ? 'screw' : 'post').name = piece.isPile ? '螺旋桩' : '立柱';
     }
-    addMember(buried, tip, pileMaterial, V(x, bottom, z), EX, EY, EZ).name = '螺旋桩锥尖';
+    withJointRole(addMember(buried, tip, pileMaterial, V(x, bottom, z), EX, EY, EZ), 'screw').name = '螺旋桩锥尖';
     for (const y of bladeStarts) {
-      addMember(y < ground ? buried : model, blade, pileMaterial, V(x, y, z), EX, EY, EZ).name = '螺旋桩叶片';
+      withJointRole(addMember(y < ground ? buried : model, blade, pileMaterial, V(x, y, z), EX, EY, EZ), 'screw').name = '螺旋桩叶片';
     }
 
-    if (seal) addMember(hw, seal.geometry, seal.material, V(x, top, z), EX, EY, EZ).name = '桩口橡胶垫圈';
+    if (seal) withJointRole(addMember(hw, seal.geometry, seal.material, V(x, top, z), EX, EY, EZ), 'screw').name = '桩口橡胶垫圈';
     const padOrigin = V(x, through.y - plate.height / 2, z);
     for (const { radial, tangent } of padAxes) {
-      addMember(hw, pad, pilePadMaterial, padOrigin, tangent, EY, radial).name = '对穿孔加强板';
+      withJointRole(addMember(hw, pad, pilePadMaterial, padOrigin, tangent, EY, radial), 'screw').name = '对穿孔加强板';
     }
     const axis = padAxes[0].radial;
     bolts.add('screwThrough', V(x, through.y, z).addScaledVector(axis, padRadius * MM), axis, EY, through.stack);
@@ -75,7 +77,7 @@ export function createScrewPile({ joint, material, buriedMaterial, pileMaterial,
     }
 
     const pivot = V(x, joint.top.y, z);
-    addMember(hw, hingeGeometry, bracketMaterial, pivot, u, n, EZ).name = '铰链连接器';
+    withJointRole(addMember(hw, hingeGeometry, bracketMaterial, pivot, u, n, EZ), 'top').name = '铰链连接器';
     bolts.add(hinge.postBolt, pivot.clone().addScaledVector(EZ, joint.top.dz * MM), EZ, EY, joint.top.stack);
     for (const offset of hinge.beamOffsets) {
       const t = S.sections.beam.t;

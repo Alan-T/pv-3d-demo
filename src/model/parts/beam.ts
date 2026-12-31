@@ -7,7 +7,7 @@ export class BeamPart {
   private readonly member;
 
   constructor({ beamSection, beamMaterial, memberCache, track }: PartOptions['beam']) {
-    this.member = new StructuralMemberPart({ section: beamSection, material: beamMaterial, name: '斜梁', memberCache, track });
+    this.member = new StructuralMemberPart({ name: '斜梁', jointRole: 'beam', section: beamSection, material: beamMaterial, memberCache, track });
   }
 
   build({ S, layout, zw, u, n, model, bolts }: BuildContext) {

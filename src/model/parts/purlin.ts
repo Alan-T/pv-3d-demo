@@ -20,7 +20,7 @@ export class PurlinPart {
   }) {
     this.purlinSection = purlinSection;
     this.member = new StructuralMemberPart({
-      name: '檩条', section: purlinSection, material: purlinMaterial, track, memberCache,
+      name: '檩条', jointRole: 'purlin', section: purlinSection, material: purlinMaterial, track, memberCache,
     });
     this.connector = new PurlinConnectorPart(purlinConnector);
     this.clip = new PurlinClipPart(purlinClip);

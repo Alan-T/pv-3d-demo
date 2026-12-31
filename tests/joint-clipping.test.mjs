@@ -105,6 +105,33 @@ test('切换节点视角复用封口，关闭组件时不保留组件切面，�
   for (const group of [g.modules, g.slope, g.purlinHardware]) assert.equal(group.visible, true);
 });
 
+test('组件在自身节点保留本色，切换檩托节点后与切面同步淡化，返回整架后恢复透明设置', t => {
+  const { context, state, materials, g, show } = jointFixture(t);
+  const panel = new Mesh(context.track(new BoxGeometry(1, .03, 1)), materials.modMats);
+  g.modules.add(panel);
+  state.layout.jointSpecs.clip = state.layout.jointSpecs.mod;
+  show('normal');
+  assert.equal(panel.material[0].opacity, 0.32);
+  const [moduleCaps] = show('joint-iso');
+  assert.equal(panel.material[0].opacity, 0.45);
+  assert.equal(panel.material[0].color.getHex(), materials.modMats[0].color.getHex());
+  assert.ok(moduleCaps.children.every(cap => cap.material.opacity === 0.45));
+  state.jointType = 'clip';
+  const [clipCaps] = show('joint-elev');
+  assert.ok(panel.material.every(m => m.opacity === 0.22 && !m.depthWrite));
+  assert.ok(clipCaps.children.length && clipCaps.children.every(cap =>
+    cap.material.opacity === 0.22 && cap.material.color.getHex() === 0xc4cbd3 && !cap.receiveShadow));
+  assert.equal(show('joint-iso')[0], clipCaps);
+  state.jointType = 'mod';
+  assert.equal(show('joint-elev')[0], moduleCaps);
+  assert.equal(panel.material[0].opacity, 0.45);
+  show('normal');
+  assert.equal(panel.material, materials.modMats);
+  assert.equal(panel.material[0].opacity, 0.32);
+  show('3d');
+  assert.ok(panel.material.every(m => m.opacity === 1 && !m.transparent && m.depthWrite));
+});
+
 test('只给节点范围内的螺栓加螺纹，切换节点、连接件开关和侧视后还原全部实例', t => {
   const { context, state, display, materials, g, show } = jointFixture(t);
   const bolts = new BoltsPart({ track: context.track, boltSteelMaterial: materials.M.boltSteel }).collector();

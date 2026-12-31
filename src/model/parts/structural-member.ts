@@ -1,5 +1,6 @@
 import type { BufferGeometry, Material, Matrix4, Object3D, Vector3 } from 'three';
 import type { MemberHole } from '../../domain/design-types.ts';
+import type { JointRole } from '../joint-view-types.ts';
 import { addMember, MM } from '../geometry/core.ts';
 import { createMemberGeometry } from '../geometry/drilled-section-geometry.ts';
 import { createPlateWithHoles, type PlateSegmentSpec } from '../geometry/plate-geometry.ts';
@@ -7,6 +8,7 @@ import type { SectionProfile } from '../geometry/section-geometry.ts';
 
 export interface StructuralMemberSpec {
   name?: string;
+  jointRole?: JointRole;
   section: SectionProfile;
   material: Material;
   track: <T extends BufferGeometry>(geometry: T) => T;
@@ -121,6 +123,7 @@ export class StructuralMemberPart {
     const mesh = addMember(parent, this.geometry(length, holes, warnings), material ?? this.spec.material,
       origin, xAxis, yAxis, axis.clone().multiplyScalar(length * MM));
     if (this.spec.name) mesh.name = this.spec.name;
+    if (this.spec.jointRole) mesh.userData.jointRole = this.spec.jointRole;
     if (userData) Object.assign(mesh.userData, userData);
     return mesh;
   }

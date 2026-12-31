@@ -189,6 +189,10 @@ button[data-view] { display: inline-flex; align-items: center; justify-content: 
 .roof-sides { display: flex; gap: 4px; margin-left: 4px; border-left: 1px solid var(--line); padding-left: 10px; }
 .vgroup.compact { column-gap: 3px; }
 .vgroup.compact button { padding-inline: 5px; }
+@media (760px < width <= 1380px) {
+  .views.vgroup:has([data-clamp]) { column-gap: 2px; }
+  .views.vgroup:has([data-clamp]) button { padding-inline: 3px; }
+}
 @media (max-width: 500px) {
   .main-views { column-gap: 3px; }
   .main-views button[data-view] { flex: 1 0 auto; gap: 3px; padding-inline: 2px; font-size: 12px; min-height: 32px; }

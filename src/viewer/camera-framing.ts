@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { EY } from '../model/geometry/core.ts';
 import type { JointClip } from '../model/joint-view-types.ts';
 import { jointClipRadius } from './joint-clipping.ts';
+import { calloutSpace } from './joint-callouts.ts';
 
 export type CameraPose = { target: THREE.Vector3; dir: THREE.Vector3; zoom: number };
 
@@ -51,17 +52,15 @@ function projectJoint(
 
   const labelAxes = new THREE.Matrix3().setFromMatrix4(matrix);
   annotations.traverseVisible((object) => {
-    if (object instanceof THREE.LineSegments) {
+    if (object instanceof THREE.LineSegments && !object.userData.calloutLines) {
       const vertices = object.geometry.attributes.position;
       for (let i = 0; i < vertices.count; i++) project(new THREE.Vector3().fromBufferAttribute(vertices, i));
     } else if (object instanceof THREE.Sprite) {
       const { outside, px, aspect } = object.userData;
+      if (outside.screenSide) return; // 引线文字使用独立的屏幕区域
       const height = px * (compact ? 1 : 1.25);
       const width = height * aspect;
-      // 与 updateLabels 一致：引线文字沿屏幕水平外移，尺寸文字沿本地尺寸轴外移。
-      const shift = outside.screenSide
-        ? right.clone().multiplyScalar(outside.screenSide)
-        : outside.dir.clone().applyMatrix3(labelAxes);
+      const shift = outside.dir.clone().applyMatrix3(labelAxes);
       shift.multiplyScalar(width / 2 + 6);
       const dx = shift.dot(right);
       const dy = shift.dot(up);
@@ -103,12 +102,15 @@ export function jointPose(
   const width = canvas.clientWidth || 1;
   const height = canvas.clientHeight || 1;
   const compact = width < 520;
+  const reserve = calloutSpace(annotations, width, height);
   const top = (canvas.parentElement?.querySelector<HTMLElement>('#bar')?.offsetHeight ?? 0) + 12;
-  const bottom = (canvas.parentElement?.querySelector<HTMLElement>('#legend')?.offsetHeight ?? 0) + 24;
+  const guides = compact ? canvas.parentElement?.querySelector<HTMLElement>('.view-guides')?.offsetHeight ?? 0 : 0;
+  const bottom = (canvas.parentElement?.querySelector<HTMLElement>('#legend')?.offsetHeight ?? 0) + 24 + guides + reserve.y;
   const points = projectJoint(clip, annotations, right, up, compact);
-  const { scale, center } = fitWithLabels(points, width - (compact ? 24 : 64), Math.max(24, height - top - bottom), maxZoom * height / 2);
+  const available = width - (compact ? 24 : 64) - Math.abs(reserve.x);
+  const { scale, center } = fitWithLabels(points, Math.max(24, available), Math.max(24, height - top - bottom), maxZoom * height / 2);
   const target = clip.center.clone()
-    .addScaledVector(right, center.x / scale)
+    .addScaledVector(right, (center.x + reserve.x / 2) / scale)
     .addScaledVector(up, (center.y + (top - bottom) / 2) / scale);
   return { target, dir, zoom: 2 * scale / height };
 }

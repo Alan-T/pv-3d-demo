@@ -1,11 +1,18 @@
-import type { Matrix4, Vector3 } from 'three';
+import type { Matrix4, Object3D, Vector3 } from 'three';
 
 export type ViewName = '3d' | 'side' | 'front' | 'top' | 'normal' | 'joint-elev' | 'joint-iso';
 export const TIE_JOINT_TYPES = ['postTie', 'braceTie', 'beamTie', 'purlinTie'] as const;
 export type TieJointType = typeof TIE_JOINT_TYPES[number];
 type PlanarJointType = 'pedestal' | 'screw' | 'foot' | 'top' | 'btop' | 'clip' | 'mod' | 'side';
 export type JointType = PlanarJointType | 'splice' | TieJointType;
+export type JointRole = JointType | 'post' | 'pile' | 'beam' | 'brace' | 'purlin' | 'module' | 'purlinConnector';
 export const isTieJoint = (type: JointType): type is TieJointType => TIE_JOINT_TYPES.some(key => key === type);
+
+/** 节点归属跟随网格，避免复用几何或材质的其他构件被一起淡化。 */
+export function withJointRole<T extends Object3D | undefined>(mesh: T, role: JointRole): T {
+  if (mesh) mesh.userData.jointRole = role;
+  return mesh;
+}
 
 /** 正方体中心用场景单位 m，边长用 mm。未指定安装轴时沿世界坐标轴裁切。 */
 export interface JointClip {
@@ -22,7 +29,6 @@ interface JointAnnotations {
   matrix: Matrix4;
   clip: JointClip;
   anchorX: number;
-  arrowLength?: number;
   /** 引线文字在左侧取 -1，在右侧取 1。 */
   labelSide: number;
   zl?: number;

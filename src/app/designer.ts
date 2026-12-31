@@ -197,8 +197,14 @@ export function createDesigner({
     rebuild();
     selectView(state.view, true);
     if (typeof ResizeObserver !== 'undefined') {
-      observer = new ResizeObserver(fitCanvas);
+      observer = new ResizeObserver(entries => {
+        if (entries.some(entry => entry.target === stage)) fitCanvas();
+        else view.resizeJointView();
+      });
       observer.observe(stage);
+      // 前后侧和高低端的可用按钮不同，换行会改变节点上方的可用高度。
+      const toolbar = stage.querySelector('#bar');
+      if (toolbar) observer.observe(toolbar);
     } else {
       window.addEventListener('resize', fitCanvas);
     }

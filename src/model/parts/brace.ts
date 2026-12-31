@@ -8,7 +8,7 @@ export class BracePart {
   private readonly node;
 
   constructor({ material, node, memberCache, track }: PartOptions['brace'] & { node: ReturnType<typeof braceMember> }) {
-    this.member = new StructuralMemberPart({ name: '斜撑', section: node.section, material, memberCache, track });
+    this.member = new StructuralMemberPart({ name: '斜撑', jointRole: 'brace', section: node.section, material, memberCache, track });
     this.node = node;
   }
 

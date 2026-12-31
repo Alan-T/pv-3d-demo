@@ -421,7 +421,7 @@ export function createDimensions(context: RuntimeContext, scene: SceneController
 
       if (ud.outside?.perspectiveOnly && !perspective) {
         sp.position.copy(ud.outside.at);
-      } else if (ud.outside) {
+      } else if (ud.outside?.at) {
         let direction = ud.outside.dir;
         if (ud.outside.screenSide) {
           labelParentInverse.setFromMatrix4(sp.parent!.matrixWorld).invert();
@@ -430,6 +430,13 @@ export function createDimensions(context: RuntimeContext, scene: SceneController
         sp.position.copy(ud.outside.at).addScaledVector(direction, w / 2 + 6 * wpp);
       }
       if (ud.fit && w >= ud.fit.span * 0.92) collapsed.add(ud.fit.key);
+    }
+
+    const { dims, view } = context.state;
+    if (dims?.root.visible && view.startsWith('joint')) {
+      const joints = dims.joint.visible ? dims.joint : dims.rightJoint;
+      const active = joints?.children.find(group => group.visible);
+      active?.userData.updateCallouts(cam, viewport.clientWidth, viewportHeight, unitsPerPixel, view === 'joint-elev');
     }
 
     // 垂直组件视图已展开东西坡度，局部 Z 间距即屏幕横向间距。优先留出首末榀的位置。

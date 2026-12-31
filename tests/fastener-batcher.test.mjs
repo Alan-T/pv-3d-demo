@@ -17,14 +17,14 @@ function fixture(t) {
   return { material, track, resources };
 }
 
-test('相同夹持厚度的 M12 可以合批，拼接与檩条拉杆用量和安装分组保持独立', t => {
+test('同一节点相同夹持厚度的 M12 可以合批，拼接与檩条拉杆用量和安装分组保持独立', t => {
   const { material, track, resources } = fixture(t);
   const fasteners = new BoltsPart({
     boltSteelMaterial: material, track,
   });
   const first = fasteners.collector(), second = fasteners.collector();
   const frame = new Group(), slope = new Group(), ties = new Group();
-  for (const [i, kind] of ['clip', 'foot', 'splice', 'purlinTie'].entries()) {
+  for (const [i, kind] of ['clip', 'clipWeb', 'splice', 'purlinTie'].entries()) {
     first.add(kind, V(i * 100, 0, 0), EZ, EY, 5);
   }
   second.add('postTie', V(0, 50, 0), EZ, EY, 5);
@@ -37,6 +37,9 @@ test('相同夹持厚度的 M12 可以合批，拼接与檩条拉杆用量和安
   assert.equal(ties.children.length, 6);
   for (const [i, mesh] of frame.children.entries()) {
     assert.equal(mesh.count, 2);
+    assert.equal(mesh.userData.jointRole, 'clip');
+    assert.equal(slope.children[i].userData.jointRole, 'splice');
+    assert.equal(ties.children[i].userData.jointRole, 'purlinTie');
     for (const group of [slope, ties]) {
       assert.equal(group.children[i].geometry, mesh.geometry);
       assert.equal(group.children[i].count, 1);
@@ -54,6 +57,27 @@ test('相同夹持厚度的 M12 可以合批，拼接与檩条拉杆用量和安
   }
 });
 
+test('不同节点的同规格螺栓套件共用几何，材质可以按节点单独替换', t => {
+  const { material, track } = fixture(t);
+  const bolts = new BoltsPart({ boltSteelMaterial: material, track }).collector();
+  const frame = new Group();
+  bolts.add('footBrace', V(0, 0, 0), EZ, EY, 5);
+  bolts.add('btop', V(0, 100, 0), EZ, EY, 5);
+  assert.equal(bolts.flush(frame, frame).m12, 2);
+  const foot = frame.children.filter(mesh => mesh.userData.jointRole === 'foot');
+  const top = frame.children.filter(mesh => mesh.userData.jointRole === 'btop');
+  assert.equal(foot.length, 6);
+  assert.equal(top.length, 6);
+  const muted = track(material.clone());
+  for (const [i, mesh] of foot.entries()) {
+    assert.equal(mesh.count, 1);
+    assert.equal(top[i].count, 1);
+    assert.equal(top[i].geometry, mesh.geometry);
+    mesh.material = muted;
+    assert.equal(top[i].material, material);
+  }
+});
+
 test('水泥台锚栓套件仅生成模型，不增加 M12 或其他紧固件用量', t => {
   const { material, track } = fixture(t);
   const bolts = new BoltsPart({ boltSteelMaterial: material, track }).collector();
@@ -62,6 +86,7 @@ test('水泥台锚栓套件仅生成模型，不增加 M12 或其他紧固件用
   bolts.addAnchor(V(0, 0, 0), 8);
   assert.deepEqual(bolts.flush(frame, frame), before);
   assert.equal(frame.children.length, 4, '模型保留锚栓、平垫、弹垫和螺母');
+  assert.ok(frame.children.every(mesh => mesh.userData.jointRole === 'pedestal'));
 });
 
 test('圆钢端件按轴向依次放置平垫、弹垫和双螺母，支持单件或批量放置', t => {

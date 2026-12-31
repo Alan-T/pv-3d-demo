@@ -3,7 +3,7 @@ import { DEFAULT_PRESET_ID, DEFAULTS } from '../config/presets.ts';
 import { DISPLAY_DEFAULTS } from '../config/parameter-schema.ts';
 import { getPresetParameters } from '../domain/model-parameters.ts';
 import type { createJointBoltThreads } from './joint-bolt-threads.ts';
-import type { createTieJointFocus } from './tie-joint-focus.ts';
+import type { createJointFocus } from './joint-focus.ts';
 import type { createBracket } from '../model/bracket.ts';
 import type { PresetId } from '../domain/design-types.ts';
 import type { JointType, ViewName } from '../model/joint-view-types.ts';
@@ -14,7 +14,7 @@ type Bracket = ReturnType<typeof createBracket>;
 type DimensionGroups = Record<'root' | 'key' | 'side' | 'deep' | 'ew' | 'normal' | 'joint' | 'topCuts', THREE.Group>
   & { rightJoint?: THREE.Group };
 export type SlopeGroups = Bracket['groups'] & {
-  tieFocus?: ReturnType<typeof createTieJointFocus>;
+  jointFocus?: ReturnType<typeof createJointFocus>;
   boltThreads?: ReturnType<typeof createJointBoltThreads>;
   jointCapCache?: Map<string, THREE.Group>;
 };

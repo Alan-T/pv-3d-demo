@@ -103,7 +103,7 @@ test('圆钢拉杆换向后，节点柱心与引线仍按 B 片外侧的安装�
       const [x, y, , , z] = spec.leaders.find(line => line[3].includes(label));
       return mm(x, y, z).applyMatrix4(spec.matrix);
     };
-    near(target('A+B 抱箍'), mm(row.x + side * (index ? 33 : 42), end.y + row.hoop.height / 4, z), '抱箍外弧');
+    near(target('抱箍 A+B'), mm(row.x + side * (index ? 33 : 42), end.y + row.hoop.height / 4, z), '抱箍外弧');
     const faceX = row.x + side * (index ? 13 : 14);
     near(target('M12×45'), mm(faceX + side * 10, end.y, z + row.hoop.pitch / 2), '空耳螺栓头');
   }

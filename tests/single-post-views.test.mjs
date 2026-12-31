@@ -30,6 +30,7 @@ test('单柱共用柱顶与柱脚节点，前后斜撑上端分别定位到真�
     const labels = specs.foot[0].leaders.map(leader => leader[3]);
     assert.ok(labels.some(text => text.startsWith('前斜撑')));
     assert.ok(labels.some(text => text.startsWith('后斜撑')));
+    assert.ok(labels.some(text => /^单面斜撑连接板 \S+ ×2$/.test(text) && !text.includes('两块')));
     assert.ok(!labels.some(text => text.includes('外斜撑')));
     const z = layout.zs.at(-1), frame = ewMatrix(layout.ew, z);
     for (const [index, brace] of solution.braceMembers.entries()) {

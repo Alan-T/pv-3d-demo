@@ -1,5 +1,6 @@
 import type { BufferGeometry, Matrix4, Vector3 } from 'three';
 import type { PartOptions, BuildContext, ConnectorSpec } from '../part-types.ts';
+import { withJointRole } from '../joint-view-types.ts';
 import { addMember, EZ, MM } from '../geometry/core.ts';
 import { placeRoofMember } from '../geometry/frame-projection.ts';
 import { createPurlinConnectorGeometry } from '../geometry/purlin-connector-geometry.ts';
@@ -21,6 +22,7 @@ export class PurlinConnectorPart {
     const axes = { flangeTop: n.clone().negate(), flangeBottom: n, web: u };
     for (const z of layout.cuts.positions) {
       const connector = addMember(c.hwSlope, this.geometry, purlinConnectorMaterial, origin(z - spec.length / 2), n, u, span);
+      withJointRole(connector, 'purlinConnector');
       placeRoofMember(connector, frame);
       for (const { face, du, dn, dz, stack } of mounts) {
         const nut = origin(z + dz).addScaledVector(u, du * MM).addScaledVector(n, dn * MM);
