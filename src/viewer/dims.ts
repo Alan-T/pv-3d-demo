@@ -298,6 +298,8 @@ function addNormalDimensions(
   const last = stops.length - 2;
   for (let i = 0; i <= last; i++) {
     const d = normalDims.dim(planePoint(tLow, stops[i]), planePoint(tLow, stops[i + 1]), offsetAlongSlope(-350), round(stops[i + 1] - stops[i]), i === 0 || i === last ? 'out' : 'in');
+    // 各段终点依次为从西到东的榀位，最后一个终点为檩条悬挑端。
+    if (i < last) normalDims.frameAxis(i + 1, d.B);
     if (i === 0) d.label.userData.outside = { at: d.A, dir: new V3(0, 0, -1) };
     else if (i === last) d.label.userData.outside = { at: d.B, dir: new V3(0, 0, 1) };
     else {
@@ -405,6 +407,7 @@ export function createDimensions(context: RuntimeContext, scene: SceneController
     const viewHeight = perspective ? 2 * Math.tan(cam.fov * DEG / 2) : (cam.top - cam.bottom) / cam.zoom;
     const unitsPerPixel = viewHeight / viewportHeight;
     const collapsed = new Set<string>();
+    let lastAxisZ = 0;
     cam.getWorldDirection(camDir);
 
     for (const sp of context.labels) {
@@ -414,6 +417,7 @@ export function createDimensions(context: RuntimeContext, scene: SceneController
       const hgt = ud.px * labelScale * wpp;
       const w = hgt * ud.aspect;
       sp.scale.set(w, hgt, 1);
+      if (ud.frameAxis) lastAxisZ = sp.position.z;
 
       if (ud.outside?.perspectiveOnly && !perspective) {
         sp.position.copy(ud.outside.at);
@@ -428,9 +432,16 @@ export function createDimensions(context: RuntimeContext, scene: SceneController
       if (ud.fit && w >= ud.fit.span * 0.92) collapsed.add(ud.fit.key);
     }
 
+    // 垂直组件视图已展开东西坡度，局部 Z 间距即屏幕横向间距。优先留出首末榀的位置。
+    let previousAxisZ = -Infinity;
     for (const sp of context.labels) {
-      const { fit, altFor } = sp.userData;
-      if (fit) sp.visible = !collapsed.has(fit.key);
+      const { fit, altFor, frameAxis } = sp.userData;
+      if (frameAxis) {
+        const z = sp.position.z;
+        const gap = sp.scale.x + 3 * unitsPerPixel;
+        sp.visible = z - previousAxisZ >= gap && (frameAxis === 1 || z === lastAxisZ || lastAxisZ - z >= gap);
+        if (sp.visible) previousAxisZ = z;
+      } else if (fit) sp.visible = !collapsed.has(fit.key);
       else if (altFor) sp.visible = collapsed.has(altFor);
     }
   }

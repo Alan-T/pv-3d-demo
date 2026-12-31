@@ -20,7 +20,15 @@ export function createDimensionGraphics(context: RuntimeContext) {
 
   type LabelKind = keyof typeof KIND;
 
-  function makeLabel(text: string | number, kind: LabelKind, px?: number) {
+  // 标注按屏幕像素显示，直接采样原图，避免混合低分辨率贴图使小字发虚。
+  function annotationTexture(cv: HTMLCanvasElement) {
+    const tex = new THREE.CanvasTexture(cv);
+    tex.minFilter = THREE.LinearFilter;
+    tex.generateMipmaps = false;
+    return tex;
+  }
+
+  function makeLabelTexture(text: string | number, kind: LabelKind) {
     const fs = 40;
     const padX = 12;
     const padY = 6;
@@ -46,16 +54,38 @@ export function createDimensionGraphics(context: RuntimeContext) {
     g.textBaseline = 'middle';
     g.fillText(String(text), w / 2, h / 2 + 2);
 
-    const tex = new THREE.CanvasTexture(cv);
-    tex.minFilter = THREE.LinearFilter;
-    tex.generateMipmaps = false;
-    const mat = new THREE.SpriteMaterial({ map: tex, depthTest: false, depthWrite: false, transparent: true });
-    track(tex, mat);
-    const sp = new THREE.Sprite(mat);
-    sp.renderOrder = 1001;
-    sp.userData = { aspect: w / h, px: px || 15 };
-    context.labels.push(sp);
-    return sp;
+    return annotationTexture(cv);
+  }
+
+  // 桌面显示为 25 × 50 CSS 像素，按两倍绘制，兼顾普通屏和高分屏。
+  function makeFrameAxisTexture(axisNumber: number) {
+    const x = 16, y = 48, radius = 14.5;
+    const cv = document.createElement('canvas');
+    cv.width = 50;
+    cv.height = 100;
+    const g = cv.getContext('2d')!;
+    const scale = cv.width / 32;
+    g.scale(scale, scale);
+    g.strokeStyle = dimensionMaterials.line.color.getStyle();
+    g.lineWidth = 1.2;
+    g.beginPath();
+    g.moveTo(x, 0);
+    g.lineTo(x, y - radius);
+    g.stroke();
+
+    g.beginPath();
+    g.arc(x, y, radius, 0, 2 * Math.PI);
+    g.fillStyle = '#fff';
+    g.fill();
+    g.strokeStyle = '#dc4545';
+    g.lineWidth = 1.5;
+    g.stroke();
+    g.fillStyle = g.strokeStyle;
+    g.font = `600 15px ${FONT}`;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText(String(axisNumber), x, y + 1, 23);
+    return annotationTexture(cv);
   }
 
   class DimSet {
@@ -67,11 +97,26 @@ export function createDimensionGraphics(context: RuntimeContext) {
       (dashed ? this.dash : this.pos).push(a.x, a.y, a.z, b.x, b.y, b.z);
     }
 
-    label(text: string | number, at: THREE.Vector3, kind: LabelKind, px?: number) {
-      const sprite = makeLabel(text, kind, px);
+    private addSprite(map: THREE.CanvasTexture, at: THREE.Vector3, px: number) {
+      const mat = new THREE.SpriteMaterial({ map, depthTest: false, depthWrite: false, transparent: true });
+      track(map, mat);
+      const sprite = new THREE.Sprite(mat);
+      sprite.renderOrder = 1001;
+      sprite.userData = { aspect: map.image.width / map.image.height, px };
       sprite.position.copy(at);
+      context.labels.push(sprite);
       this.group.add(sprite);
       return sprite;
+    }
+
+    label(text: string | number, at: THREE.Vector3, kind: LabelKind, px = 15) {
+      return this.addSprite(makeLabelTexture(text, kind), at, px);
+    }
+
+    frameAxis(axisNumber: number, at: THREE.Vector3) {
+      const sprite = this.addSprite(makeFrameAxisTexture(axisNumber), at, 40);
+      sprite.center.set(0.5, 1); // 引线顶端锚定在榀距尺寸线上。
+      sprite.userData.frameAxis = axisNumber;
     }
 
     /** a、b 为被测点，off 为尺寸线相对被测点的偏移（米）；k 为界线留空、出头和斜短线的比例。 */

@@ -26,3 +26,29 @@ test('榀距标注在临界缩放时整组切换，放大后恢复逐跨尺寸',
     assert.deepEqual(labels.map(label => label.visible), [individual, individual, !individual]);
   }
 });
+
+test('轴号保持固定像素大小，密集时保留首末榀，放大后按原编号恢复', (t) => {
+  const camera = new OrthographicCamera(-10, 10, 10, -10);
+  const viewport = { clientWidth: 1600, clientHeight: 1000 };
+  const context = createRuntimeContext();
+  const { updateLabels, disposeDimensions } = createDimensions(context, createSceneController());
+  t.after(disposeDimensions);
+  for (const [index, z] of [-4, -2, 0, 2, 4].entries()) {
+    const axis = new Sprite();
+    axis.position.z = z;
+    axis.userData = { frameAxis: index + 1, px: 40, aspect: 0.5 };
+    context.labels.push(axis);
+  }
+
+  for (const [zoom, expected] of [[1, [1, 2, 3, 4, 5]], [0.2, [1, 3, 5]], [0.1, [1, 5]], [1, [1, 2, 3, 4, 5]]]) {
+    camera.zoom = zoom;
+    camera.updateProjectionMatrix();
+    updateLabels(camera, viewport);
+    const visible = context.labels.filter(axis => axis.visible);
+    assert.deepEqual(visible.map(axis => axis.userData.frameAxis), expected);
+    for (const axis of visible) {
+      const width = axis.scale.x * zoom * viewport.clientHeight / (camera.top - camera.bottom);
+      assert.ok(Math.abs(width - 25) < 1e-6);
+    }
+  }
+});
