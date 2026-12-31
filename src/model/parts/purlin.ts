@@ -1,5 +1,6 @@
 import type { PartOptions, BuildContext } from '../part-types.ts';
 import { EZ, V, MM } from '../geometry/core.ts';
+import { placeRoofMember } from '../geometry/frame-projection.ts';
 import { PurlinConnectorPart } from './purlin-connector.ts';
 import { PurlinClipPart } from './purlin-clip.ts';
 import { StructuralMemberPart } from './structural-member.ts';
@@ -36,13 +37,15 @@ export class PurlinPart {
     const { S, layout, u, n } = c;
     const clipCount = this.clip.build(c);
     for (const t of S.purlins) {
+      const frame = c.purlinFrames?.get(t);
       for (const { start, length, holes } of layout.purlinJoints.segments) {
-        this.member.place(c.slope, {
+        const rail = this.member.place(c.slope, {
           origin: this.origin(c, t, start), xAxis: n, yAxis: u, axis: EZ,
           length, holes, warnings: layout.warn,
         });
+        placeRoofMember(rail, frame);
       }
-      this.connector.build(c, z => this.origin(c, t, z));
+      this.connector.build(c, z => this.origin(c, t, z), frame);
     }
     return clipCount;
   }

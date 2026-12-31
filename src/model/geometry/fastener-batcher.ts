@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { BOLT_DIMENSIONS, M8_SOCKET_HEAD, M10_SOCKET_HEAD, SERRATED_WASHER, getNutStack } from '../../domain/specs/fastener-spec.ts';
 import { addMember, instanced, MM } from './core.ts';
+import { placeRoofInstances } from './frame-projection.ts';
 import { createBoltShankGeometry, createHexHeadGeometry, createSocketRimGeometry } from './bolt-geometry.ts';
 import { createNutGeometry } from './nut-geometry.ts';
 import { createSerratedWasherGeometry } from './serrated-washer-geometry.ts';
@@ -45,6 +46,8 @@ export interface FastenerPose {
   position: THREE.Vector3;
   axis: THREE.Vector3;
   up: THREE.Vector3;
+  /** 顺坡安装时整套紧固件共用安装基准，保留展开位置用于侧视。 */
+  roofFrame?: THREE.Matrix4;
 }
 
 interface Part {
@@ -179,24 +182,26 @@ export class FastenerBatcher {
   }
 
   collector<Group extends string>() {
-    const batches = new Map<Group, Map<Part[], THREE.Matrix4[]>>();
+    type Batch = { matrices: THREE.Matrix4[]; frames: (THREE.Matrix4 | undefined)[] };
+    const batches = new Map<Group, Map<Part[], Batch>>();
     return {
       add: (spec: FastenerAssemblySpec, pose: FastenerPose, group: Group) => {
         const { x, y, z } = basis(pose);
         const parts = this.parts(spec);
         let byAssembly = batches.get(group);
         if (!byAssembly) batches.set(group, byAssembly = new Map());
-        let matrices = byAssembly.get(parts);
-        if (!matrices) byAssembly.set(parts, matrices = []);
-        matrices.push(new THREE.Matrix4().makeBasis(x, y, z).setPosition(pose.position));
+        let batch = byAssembly.get(parts);
+        if (!batch) byAssembly.set(parts, batch = { matrices: [], frames: [] });
+        batch.matrices.push(new THREE.Matrix4().makeBasis(x, y, z).setPosition(pose.position));
+        batch.frames.push(pose.roofFrame);
       },
       flush: (targets: Record<Group, THREE.Object3D>) => {
         for (const [group, byAssembly] of batches) {
-          for (const [parts, matrices] of byAssembly) {
+          for (const [parts, { matrices, frames }] of byAssembly) {
             for (const { geometry, material, offset } of parts) {
               const shift = offset ? new THREE.Matrix4().makeTranslation(0, 0, offset * MM) : null;
               const poses = shift ? matrices.map(m => m.clone().multiply(shift)) : matrices;
-              instanced(targets[group], geometry, material, poses, this.track);
+              placeRoofInstances(instanced(targets[group], geometry, material, poses, this.track), frames);
             }
           }
         }

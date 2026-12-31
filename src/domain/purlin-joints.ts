@@ -31,13 +31,17 @@ function accessoryWarnings(section: Solution['sections']['purlin'], clip: ClipSp
 export function calculateClipMounts(S: Solution, { ew }: EWLayout, spec: ClipSpec) {
   const { beam, purlin } = S.sections;
   const dz = S.postWebZ + beam.f / 2;
-  // 檩托随榀平移，檩条沿东西向顺坡。在螺栓轴线处把两者的高差分解到梁轴和梁法向。
-  const rise = dz * ew.i;
-  const webDu = -purlin.f / 2 + rise * S.s;
+  // 檩托固定在榀上。将腹板螺栓轴线与旋转后的腹板求交，再投影到檩条长度和截面高度方向。
+  const alongBeam = S.s * ew.sa, alongNormal = S.c * ew.sa;
+  const cross = Math.sqrt(1 - alongBeam ** 2);
+  const east = spec.webBolt * alongNormal + dz * ew.ca;
+  const webDu = (alongBeam * east / cross - purlin.f / 2) / cross;
+  const along = webDu * alongBeam + east;
+  const webOffset = (spec.webBolt * ew.ca - dz * alongNormal) / cross - purlin.d / 2;
   const base = { du: webDu - spec.baseBolt, dn: -beam.t, stack: spec.t + beam.t };
-  const web = { du: webDu + purlin.t, dn: spec.webBolt, stack: spec.t + purlin.t };
+  const web = { du: webDu + purlin.t / cross, dn: spec.webBolt, stack: spec.t + purlin.t / cross };
   const direct = ew.i === 0 ? { du: 0, dn: -beam.t, stack: purlin.t + beam.t } : null;
-  return { dz, webDu, base, web, direct, along: dz / ew.ca, webOffset: web.dn - purlin.d / 2 - rise * S.c };
+  return { dz, webDu, base, web, direct, along, webOffset };
 }
 
 /** 接缝中心为 dz=0。across 为檩条腹板外表面起算的翼缘孔距，腹板孔在中线上。 */

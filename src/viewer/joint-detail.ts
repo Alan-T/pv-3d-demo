@@ -1,23 +1,24 @@
-import { Box3, type Matrix4 } from 'three';
+import { Box3, Matrix4, Vector3 } from 'three';
 import type { ModelParameters } from '../domain/design-types.ts';
 import type { MemberLayout } from '../domain/member-layout.ts';
 import type { Solution } from '../domain/solve.ts';
-import type { PlanarJointSpec, JointSpecs } from '../model/joint-view-types.ts';
+import type { LocalJointSpec, PlanarJointSpec, JointSpecs } from '../model/joint-view-types.ts';
 import { BOLT_DIMENSIONS, fastenerLabel, hingeBeamLabel, JOINT_FASTENER_RULES } from '../domain/specs/fastener-spec.ts';
 import { FIX, PURLIN_CUT_RULES } from '../config/engineering-rules.ts';
 import { CLAMP_PROFILE, type ClampSpec } from '../domain/specs/clamp-spec.ts';
-import { V, ewMatrix } from '../model/geometry/core.ts';
+import { EZ, V, ewMatrix } from '../model/geometry/core.ts';
+import { purlinMatrix } from '../model/geometry/purlin-placement.ts';
 import { jointClipFromBounds } from './joint-clipping.ts';
 import { createTieJointSpecs } from './tie-joint-spec.ts';
 
 type Point = { x: number; y: number };
 type LeaderPart = [point: Point, label: string, z?: number];
-type PlanarDetail = Omit<PlanarJointSpec, 'clip'> & { bounds: Box3 };
+type PlanarDetail = Omit<PlanarJointSpec, 'clip' | 'matrix'> & { bounds: Box3 };
 
 /** 包住连接件和引线落点。文字、引线终点及中心线仅参与相机取景。 */
 function planarSpec({ bounds, ...detail }: PlanarDetail, transform: Matrix4, labelZ: number): PlanarJointSpec {
   for (const [x, y, , , z = detail.zl ?? labelZ] of detail.leaders) bounds.expandByPoint(V(x, y, z));
-  return { ...detail, clip: jointClipFromBounds(bounds.applyMatrix4(transform), 45) };
+  return { ...detail, matrix: transform, clip: jointClipFromBounds(bounds.applyMatrix4(transform), 45) };
 }
 
 interface JointBuildHelpers {
@@ -399,36 +400,35 @@ function buildSidePlanarJointSpec(sideIndex: number, clamp: ClampSpec, helpers: 
   };
 }
 
-function buildSplicePlanarJointSpec(sideIndex: number, helpers: JointBuildHelpers): PlanarDetail {
-  const { solution, layout, offsetAlongBeam, segment } = helpers;
+function buildSpliceJointSpec(t: number, placement: Matrix4, { solution, layout, offsetAlongBeam }: JointBuildHelpers): LocalJointSpec {
   const { purlin } = solution.sections;
   const splice = layout.purlinConnector!;
-  const purlinOrigin = solution.along(solution.purlins[sideIndex ? solution.purlins.length - 1 : 0]);
   const z = layout.cuts.positions.at(-1)!;
-  const webCenter = offsetAlongBeam(purlinOrigin, -purlin.f / 2, solution.hBeamTop + purlin.d / 2);
-  const anchorX = webCenter.x + 210;
-  const upperLip = offsetAlongBeam(webCenter, purlin.f - purlin.t / 2, purlin.d / 2 - purlin.l / 2);
-  const lowerLip = offsetAlongBeam(webCenter, purlin.f - purlin.t / 2, -purlin.d / 2 + purlin.l / 2);
-  const connectorBottom = offsetAlongBeam(webCenter, 8, -splice.d / 2);
+  const { c, s } = solution;
+  const webCenter = offsetAlongBeam(solution.along(t), -purlin.f / 2, solution.hBeamTop + purlin.d / 2);
+  // 接缝腹板中心为原点，+X 沿檩条向东，+Y 沿腹板向上，+Z 指向腹板外侧。
+  const matrix = new Matrix4().makeBasis(EZ, new Vector3(-s, c, 0), new Vector3(-c, -s, 0))
+    .setPosition(V(webCenter.x, webCenter.y, z)).premultiply(placement);
+  const half = splice.length / 2, height = Math.max(splice.d, purlin.d) / 2;
+  const bounds = new Box3(V(-half, -height, -Math.max(purlin.f, splice.f - splice.t)), V(half, height, splice.t));
   const mounts = layout.purlinJoints.splice;
   const lower = mounts.find(mount => mount.face === 'flangeBottom' && mount.dz > 0)!;
-  const lowerBolt = offsetAlongBeam(webCenter, lower.du, lower.dn - lower.stack - 8);
+  const { washerThickness, headHeight } = BOLT_DIMENSIONS[JOINT_FASTENER_RULES.splice.diameter];
+  const lowerHeadY = lower.dn - lower.stack - washerThickness - headHeight;
+  const centerLine = purlin.d / 2 + 40;
 
   return {
-    labelSide: 1,
-    anchorX,
-    zl: z,
+    clip: jointClipFromBounds(bounds, 45, matrix),
+    matrix, isoDirection: [0.65, 0.85, 0.7],
+    labelSide: 1, anchorX: half + 110, zl: 0,
     leaders: [
-      [upperLip.x, upperLip.y, webCenter.y + 100, '檩条 1 ' + purlin.name],
-      [webCenter.x, webCenter.y, webCenter.y + 45, `檩条接缝 ${PURLIN_CUT_RULES.gap} mm`],
-      [lowerLip.x, lowerLip.y, webCenter.y - 10, '檩条 2 ' + purlin.name],
-      [connectorBottom.x, connectorBottom.y, webCenter.y - 65, splice.name + ' 连接件'],
-      [lowerBolt.x, lowerBolt.y, webCenter.y - 120, `${fastenerLabel('splice')} ×${mounts.length}（两面平垫，螺母侧弹垫）`, z + lower.dz],
+      [-half - 15, purlin.d / 3, 110, '檩条 1 ' + purlin.name],
+      [0, purlin.d / 8, 55, `檩条接缝 ${PURLIN_CUT_RULES.gap} mm`],
+      [half + 15, 0, 0, '檩条 2 ' + purlin.name],
+      [half * 0.7, -splice.d / 4, -55, splice.name + ' 连接件', splice.t],
+      [lower.dz, lowerHeadY, -110, `${fastenerLabel('splice')} ×${mounts.length}（两面平垫，螺母侧弹垫）`, -lower.du],
     ],
-    // 接缝中心处的法线，沿组件法向贯穿檩条截面，上下各伸出 40 mm。
-    lines: [[...segment(offsetAlongBeam(webCenter, 0, -purlin.d / 2 - 40), offsetAlongBeam(webCenter, 0, purlin.d / 2 + 40)), z]],
-    bounds: beamBounds(helpers, webCenter, [-splice.t, Math.max(purlin.f, splice.f)],
-      [-splice.d / 2, splice.d / 2], [z - splice.length / 2, z + splice.length / 2]),
+    lines: [[0, -centerLine, 0, centerLine]],
   };
 }
 
@@ -467,8 +467,9 @@ export function buildJointSpecs(parameters: ModelParameters, solution: Solution,
 
   // 支架节点随东榀整体平移，压块及接头随通长檩条顺坡，和构件安装使用同一变换。
   const frame = ewMatrix(layout.ew, eastFrameZ);
-  const purlin = ewMatrix(layout.ew);
   for (const sideIndex of [0, 1]) {
+    const t = solution.purlins[sideIndex ? solution.purlins.length - 1 : 0];
+    const purlin = purlinMatrix(solution, layout.ew, t);
     if (solution.singlePost && sideIndex === 1) {
       // 从其它节点切换过来时可能保留后侧选择，柱顶、柱脚都指向同一根柱。
       if (specs.pedestal.length) specs.pedestal.push(specs.pedestal[0]);
@@ -487,7 +488,7 @@ export function buildJointSpecs(parameters: ModelParameters, solution: Solution,
     specs.mod.push(planarSpec(buildModPlanarJointSpec(sideIndex, helpers), purlin, labelPlaneZ));
     if (clamp) specs.side.push(planarSpec(buildSidePlanarJointSpec(sideIndex, clamp, helpers), purlin, labelPlaneZ));
     if (layout.purlinConnector && layout.cuts.positions.length) {
-      specs.splice.push(planarSpec(buildSplicePlanarJointSpec(sideIndex, helpers), purlin, labelPlaneZ));
+      specs.splice.push(buildSpliceJointSpec(t, purlin, helpers));
     }
   }
 

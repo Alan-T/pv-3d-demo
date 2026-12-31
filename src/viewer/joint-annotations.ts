@@ -1,9 +1,8 @@
 import type { RuntimeContext } from './runtime-context.ts';
 import * as THREE from 'three';
-import { V, V3, MM, ewPlace } from '../model/geometry/core.ts';
+import { V, V3, MM } from '../model/geometry/core.ts';
 import type { DimensionGraphics, DimensionSet } from './dimension-graphics.ts';
 import type { JointSpec, JointSpecs, JointType } from '../model/joint-view-types.ts';
-import type { EWLayout } from '../domain/solve.ts';
 
 export function createJointAnnotationRenderer(context: RuntimeContext, graphics: DimensionGraphics) {
   const { track } = context;
@@ -69,7 +68,7 @@ export function createJointAnnotationRenderer(context: RuntimeContext, graphics:
     }
 
     // 拉杆局部 z=0 是安装面，尺寸界线从实际孔心和杆端起算。
-    const dimZ = spec.matrix ? 0 : labelZ;
+    const dimZ = spec.isoDirection ? 0 : labelZ;
     for (const [x1, y1, x2, y2, ox, oy, text] of spec.dims ?? []) {
       const offset = new V3(ox * MM, oy * MM, 0);
       const { A, B, label } = labels.dim(V(x1, y1, dimZ), V(x2, y2, dimZ), offset, text, 'out', 13, 0.2);
@@ -80,22 +79,15 @@ export function createJointAnnotationRenderer(context: RuntimeContext, graphics:
     return group;
   }
 
-  function renderJointAnnotations(specs: JointSpecs, defaultLabelZ: number, layout: EWLayout) {
+  function renderJointAnnotations(specs: JointSpecs, defaultLabelZ: number) {
     const annotations = new THREE.Group();
-    const eastFrameZ = layout.zs[layout.zs.length - 1];
     for (const type of Object.keys(specs) as JointType[]) {
       specs[type].forEach((spec, side) => {
         if (!spec) return;
         const group = drawJoint(spec, defaultLabelZ);
         group.userData.joint = type + side;
-        if (spec.matrix) {
-          group.matrixAutoUpdate = false;
-          group.matrix.copy(spec.matrix);
-        } else {
-          // 支架节点跟随最东一榀，组件夹具与檩条接头跟随整根檩条顺坡。
-          const followsPurlin = type === 'mod' || type === 'side' || type === 'splice';
-          ewPlace(group, layout.ew, followsPurlin ? undefined : eastFrameZ);
-        }
+        group.matrixAutoUpdate = false;
+        group.matrix.copy(spec.matrix);
         annotations.add(group);
       });
     }

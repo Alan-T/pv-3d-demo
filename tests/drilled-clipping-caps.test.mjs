@@ -4,7 +4,6 @@ import * as THREE from 'three';
 import { PRESETS } from '../src/config.ts';
 import { getPresetParameters } from '../src/domain/model-parameters.ts';
 import { getSectionLibrary, resolveMemberSections } from '../src/domain/specs/section-spec.ts';
-import { ewMatrix } from '../src/model/geometry/core.ts';
 import { solve, layoutEW } from '../src/domain/solve.ts';
 import { calculatePurlinTies } from '../src/domain/purlin-tie-layout.ts';
 import { PurlinTiePart } from '../src/model/parts/purlin-tie.ts';
@@ -45,11 +44,9 @@ test('横切实际 C 型檩条拉杆时，封口覆盖腹板、两翼及卷边�
       const material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }), resources = [];
       const track = resource => (resources.push(resource), resource);
       const parent = new THREE.Group();
-      parent.matrixAutoUpdate = false;
-      parent.matrix.copy(ewMatrix(layout.ew));
       const part = new PurlinTiePart({ section, material, track });
       try {
-        part.build({ solution, ties: layout.purlinTies, parent,
+        part.build({ solution, ew: layout.ew, ties: layout.purlinTies, parent,
           u: new THREE.Vector3(solution.c, solution.s, 0), n: new THREE.Vector3(-solution.s, solution.c, 0) });
         const mesh = parent.children.at(-1);
         for (const [rear, spec] of specs.entries()) {

@@ -154,10 +154,11 @@ export function createView(context: RuntimeContext, scene: SceneController, mate
     g.purlinTieHardware.visible = display.bolts;
     g.hw.visible = display.bolts;
 
-    // 侧视使用未施加东西坡度的单榀截面；通长构件与标注保持原始安装高度。
-    setFlatFrameDisplay(g.model, sideView);
+    // 侧视还原整榀。垂直组件视图只展开屋面，抵消场景根节点对东西坡度的逆变换。
+    const unfolded = view === 'normal';
+    setFlatFrameDisplay(g.model, sideView, unfolded);
     for (const k of ['modules', 'slope', 'hwSlope'] as const) {
-      g[k].matrix.copy(sideView ? new THREE.Matrix4() : ewMatrix(layout.ew));
+      g[k].matrix.copy(unfolded ? ewMatrix(layout.ew) : new THREE.Matrix4());
       g[k].matrixWorldNeedsUpdate = true;
     }
   }
@@ -228,15 +229,11 @@ export function createView(context: RuntimeContext, scene: SceneController, mate
 
   function jointDirection(spec: JointSpec, name: ViewName) {
     const front = name === 'joint-elev';
-    if (spec.matrix) {
+    if (spec.isoDirection) {
       const local = front ? new V3(0, 0, 1) : new V3(...spec.isoDirection);
       return local.applyMatrix3(new THREE.Matrix3().getNormalMatrix(spec.matrix)).normalize();
     }
-    if (state.jointType === 'splice') {
-      const { ew } = getBuiltState().layout;
-      return front ? new V3(0, ew.sa, ew.ca) : new V3(-0.85, 0.65, 0.65).normalize();
-    }
-    if (front) return new V3(0, 0, 1);
+    if (front) return new V3(0, 0, 1).transformDirection(spec.matrix);
     if (state.jointType === 'pedestal') return new V3(0.75 * spec.labelSide, 0.68, 1).normalize();
     if (state.jointType === 'mod' || state.jointType === 'side') return new V3(-0.7, 1, 1).normalize();
     // 常规轴测偏向标注侧，檩托从下坡侧看。

@@ -1,7 +1,9 @@
 import { Matrix4, type Object3D, type Vector3 } from 'three';
-import type { Solution } from '../../domain/solve.ts';
+import type { EWLayout, Solution } from '../../domain/solve.ts';
 import type { PartOptions, PurlinTies, BoltCollector } from '../part-types.ts';
 import { V, EZ, MM } from '../geometry/core.ts';
+import { placeRoofMember } from '../geometry/frame-projection.ts';
+import { purlinTieMatrix } from '../geometry/purlin-placement.ts';
 import { StructuralMemberPart } from './structural-member.ts';
 
 export class PurlinTiePart {
@@ -16,8 +18,8 @@ export class PurlinTiePart {
     });
   }
 
-  build({ solution, ties, parent, u, n, bolts, warnings }: {
-    solution: Solution; ties: PurlinTies; parent: Object3D; u: Vector3; n: Vector3;
+  build({ solution, ew, ties, parent, u, n, bolts, warnings }: {
+    solution: Solution; ew?: EWLayout['ew']; ties: PurlinTies; parent: Object3D; u: Vector3; n: Vector3;
     bolts?: BoltCollector; warnings?: string[];
   }) {
     if (!ties.count) return;
@@ -26,14 +28,16 @@ export class PurlinTiePart {
     const start = solution.along(ties.start);
     const mountingPoints = ties.mounts.map(({ station }) => solution.along(station));
     for (const rod of ties.rods) {
-      this.member.place(parent, {
+      const frame = ew?.sa ? purlinTieMatrix(solution, ew, rod.z) : undefined;
+      const member = this.member.place(parent, {
         origin: V(start.x, start.y, rod.z + offset).addScaledVector(n, solution.hBeamTop * MM),
         xAxis: n.clone().negate(), yAxis: EZ.clone().negate(), axis: u, length: ties.length, holes, warnings,
         userData: { purlinTie: { bay: rod.bay, length: ties.length } },
       });
+      placeRoofMember(member, frame);
       for (const { x, y } of mountingPoints) {
         const nutFace = V(x, y, rod.z).addScaledVector(n, (solution.hBeamTop - section.t) * MM);
-        bolts?.add('purlinTie', nutFace, n.clone().negate(), u, stack);
+        bolts?.add('purlinTie', nutFace, n.clone().negate(), u, stack, frame);
       }
     }
   }

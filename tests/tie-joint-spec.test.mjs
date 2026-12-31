@@ -12,7 +12,6 @@ import { createTieJointSpecs } from '../src/viewer/tie-joint-spec.ts';
 import { jointClippingPlanes } from '../src/viewer/joint-clipping.ts';
 import { PostTiePart } from '../src/model/parts/post-tie.ts';
 import { PurlinTiePart } from '../src/model/parts/purlin-tie.ts';
-import { ewMatrix } from '../src/model/geometry/core.ts';
 
 const mm = (x, y, z = 0) => new THREE.Vector3(x, y, z).multiplyScalar(.001);
 const near = (a, b, message) => assert.ok(a.distanceTo(b) < 1e-8, message);
@@ -164,15 +163,15 @@ test('各截面的檩条拉杆节点与实体安装孔及两端对齐，坡度�
     const part = new PurlinTiePart({ section: tie, material,
       track: geometry => geometry });
     const u = new THREE.Vector3(solution.c, solution.s, 0), n = new THREE.Vector3(-solution.s, solution.c, 0);
-    const transform = ewMatrix(layout.ew);
     try {
-      part.build({ solution, ties: layout.purlinTies, parent, u, n,
-        bolts: { add: (kind, point) => bolts.push(point.clone()) } });
+      part.build({ solution, ew: layout.ew, ties: layout.purlinTies, parent, u, n,
+        bolts: { add: (kind, point, axis, up, stack, frame = new THREE.Matrix4()) =>
+          bolts.push(point.clone().addScaledVector(n, tie.t * .001).applyMatrix4(frame)) } });
       const rodIndex = layout.purlinTies.rods.length - 1, mesh = parent.children[rodIndex];
-      const world = transform.clone().multiply(mesh.matrix);
+      const world = mesh.matrix;
       for (const [index, sp] of specs.purlinTie.entries()) {
         const boltIndex = rodIndex * solution.purlins.length + (index ? solution.purlins.length - 1 : 0);
-        const actualHole = bolts[boltIndex].clone().addScaledVector(n, tie.t * .001).applyMatrix4(transform);
+        const actualHole = bolts[boltIndex];
         near(mm(0, 0).applyMatrix4(sp.matrix), actualHole, '详图中心必须对应所选实际跨的檩条底面安装孔');
         const dim = sp.dims[0], dimEnd = mm(dim[2], dim[3]).applyMatrix4(sp.matrix);
         const centerY = tie.type === 'L' ? tie.f * .001 / 2 : 0;

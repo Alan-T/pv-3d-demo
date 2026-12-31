@@ -23,7 +23,9 @@ export function placeRightAnnotations(mirrorX: number, specs: JointSpecs, annota
   const transform = rightSlopeMatrix(mirrorX);
   // 单柱的前、后选择复用同一柱顶及柱脚，避免对同一裁切盒变换两次。
   for (const spec of new Set(Object.values(specs).flat())) {
-    if (spec) spec.clip.center.applyMatrix4(transform);
+    if (!spec) continue;
+    spec.clip.center.applyMatrix4(transform);
+    spec.clip.axes?.forEach(axis => axis.transformDirection(transform));
   }
   for (const group of annotations.children) {
     group.matrix.premultiply(transform);

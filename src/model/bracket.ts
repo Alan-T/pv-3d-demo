@@ -17,8 +17,9 @@ import { ModulePart } from './parts/module.ts';
 import { ClampPart } from './parts/clamp.ts';
 import { BoltsPart } from './parts/bolts.ts';
 import * as THREE from 'three';
-import { V3, MM, ewPlace } from './geometry/core.ts';
+import { V3, MM } from './geometry/core.ts';
 import { captureFramePose } from './geometry/frame-projection.ts';
+import { purlinMatrix } from './geometry/purlin-placement.ts';
 
 type BracketGroups = ReturnType<typeof createBracketGroups>;
 type BracketParts = ReturnType<typeof createBracketParts>;
@@ -31,7 +32,7 @@ export interface BracketDependencies {
 
 /**
  * 东西坡度：各榀的构件（立柱、斜梁、斜撑、连接板、檩托、M12 螺栓）按离得最近的榀位整体平移到坡上；
- * 顺坡剪切的分组（userData.slope）跳过。
+ * 已独立定位的顺坡分组（userData.slope）跳过。
  */
 function liftFrames(obj: THREE.Object3D, layout: EWLayout) {
   const { zs, ew } = layout;
@@ -73,8 +74,8 @@ function liftFrames(obj: THREE.Object3D, layout: EWLayout) {
   visit(obj);
 }
 
-/** 创建支架场景分组树，并对顺坡分组应用东西坡度变换。 */
-function createBracketGroups(ew: EWLayout['ew']) {
+/** 创建支架场景分组树。 */
+function createBracketGroups() {
   const g = {
     model: new THREE.Group(),
     buried: new THREE.Group(),
@@ -100,10 +101,10 @@ function createBracketGroups(ew: EWLayout['ew']) {
   g.postTies.userData.slope = true;
   g.hw.add(g.purlinHardware);
   g.purlinHardware.add(g.hwSlope);
-  // 东西坡度：各构件先按沿坡坐标搭，再换到坡上（见 ewPlace）
+  // 每道檩条绕自己的安装线旋转，整组不再做东西向剪切。
   for (const k of ['modules', 'slope', 'hwSlope'] as const) {
     g[k].userData.slope = true;
-    ewPlace(g[k], ew);
+    g[k].matrixAutoUpdate = false;
   }
   return g;
 }
@@ -148,7 +149,7 @@ function buildPurlinsAndModules(
   g.slope.add(g.purlinTies);
   g.purlinTies.add(g.purlinTieHardware);
   const purlinTie = new PurlinTiePart(tieOptions);
-  purlinTie.build({ solution: S, ties: layout.purlinTies, parent: g.purlinTies, u: c.u, n: c.n, bolts, warnings: layout.warn });
+  purlinTie.build({ solution: S, ew: layout.ew, ties: layout.purlinTies, parent: g.purlinTies, u: c.u, n: c.n, bolts, warnings: layout.warn });
 
   module.build(c);
   const clamps = clamp.build(c);
@@ -182,9 +183,10 @@ export function createBracket(parameters: ModelParameters, { sections, partOptio
   const layout = createMemberLayout(P, S, frame, partOptions.braceConnector.plates);
   const parts = createBracketParts(layout, partOptions);
   const frameParts = createFrameParts(layout.joints, S, partOptions);
-  const groups = createBracketGroups(layout.ew);
+  const groups = createBracketGroups();
   const context: BuildContext = {
     P, S, layout, ...groups, zw: S.postWebZ,
+    purlinFrames: layout.ew.sa ? new Map(S.purlins.map(t => [t, purlinMatrix(S, layout.ew, t)])) : undefined,
     u: new V3(S.c, S.s, 0), n: new V3(-S.s, S.c, 0),
     bolts: parts.boltPart.collector(layout.clampSpec),
   };

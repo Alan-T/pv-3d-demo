@@ -8,7 +8,6 @@ import { PRESETS } from '../src/config.ts';
 import { getPresetParameters } from '../src/domain/model-parameters.ts';
 import { getSectionLibrary, resolveMemberSections } from '../src/domain/specs/section-spec.ts';
 import { solve, layoutEW } from '../src/domain/solve.ts';
-import { ewMatrix } from '../src/model/geometry/core.ts';
 
 test('图纸一：3974mm、12套，去掉首末跨为10套', () => {
   const sections = resolveMemberSections(PRESETS.A.layouts[0].members);
@@ -39,12 +38,11 @@ test('角钢实体：截面积、右手坐标、长度、正负东西坡度位�
     const parent=new THREE.Group(), material=new THREE.MeshBasicMaterial();
     const part=new PurlinTiePart({section,material,track:g=>g});
     const u=new THREE.Vector3(s.c,s.s,0), n=new THREE.Vector3(-s.s,s.c,0);
-    part.build({solution:s,ties,parent,u,n});
+    part.build({solution:s,ew:l.ew,ties,parent,u,n});
     assert.equal(parent.children.length,12);
-    const transform=ewMatrix(l.ew);
     parent.children.forEach((mesh,index)=>{
       assert.ok(mesh.matrix.determinant()>0);
-      const world=transform.clone().multiply(mesh.matrix);
+      const world=mesh.matrix;
       const a=new THREE.Vector3(0,section.f*.001/2,0).applyMatrix4(world);
       const b=new THREE.Vector3(0,section.f*.001/2,1).applyMatrix4(world);
       assert.ok(Math.abs(a.distanceTo(b)*1000-3974)<1e-6);
@@ -68,9 +66,10 @@ test('各檩条拉杆安装面贴檩条，螺栓对应真实通孔，孔旁板�
     try {
       const u = new THREE.Vector3(solution.c, solution.s, 0), n = new THREE.Vector3(-solution.s, solution.c, 0);
       const bolts = [];
-      part.build({ solution, ties, parent, u, n, bolts: { add: (kind, point, axis, up, thickness) => bolts.push({ point, thickness }) } });
-      parent.matrixAutoUpdate = false;
-      parent.matrix.copy(ewMatrix(layout.ew));
+      part.build({ solution, ew: layout.ew, ties, parent, u, n, bolts: {
+        add: (kind, point, axis, up, thickness, frame = new THREE.Matrix4()) =>
+          bolts.push({ point: point.applyMatrix4(frame), axis: axis.transformDirection(frame), thickness }),
+      } });
       parent.updateMatrixWorld(true);
       assert.equal(parent.children.length, ties.count);
       assert.equal(bolts.length, ties.count * solution.purlins.length);
@@ -88,11 +87,12 @@ test('各檩条拉杆安装面贴檩条，螺栓对应真实通孔，孔旁板�
         const b = new THREE.Vector3(0, centerY, 1).applyMatrix4(mesh.matrixWorld);
         assert.ok(Math.abs(a.distanceTo(b) * 1000 - ties.length) < 1e-6);
         assert.ok(Math.abs(a.z - ties.rods[index].z * layout.ew.ca * .001) < 1e-8);
+        const first = index * solution.purlins.length;
         if (isChannel) {
           // 在首孔之前检查槽口：中线下方开放，两翼则延伸到翼缘宽度 f。
           const uncutZ = (solution.purlins[0] - ties.start - 20) / ties.length;
           const samples = [{ y: 0, thickness: section.t }, { y: (section.d - section.t) * .001 / 2, thickness: section.f }];
-          const direction = n.clone().negate().transformDirection(parent.matrix);
+          const direction = bolts[first].axis;
           for (const sample of samples) {
             const origin = new THREE.Vector3(-.01, sample.y, uncutZ).applyMatrix4(mesh.matrixWorld);
             const ray = new THREE.Raycaster(origin, direction, 0, .02 + section.f * .001);
@@ -102,11 +102,10 @@ test('各檩条拉杆安装面贴檩条，螺栓对应真实通孔，孔旁板�
             assert.ok(Math.abs(hits.at(-1).distance - (.01 + sample.thickness * .001)) < 1e-7, '腹板在上，槽口向下');
           }
         }
-        const first = index * solution.purlins.length;
         for (const bolt of bolts.slice(first, first + solution.purlins.length)) {
           assert.equal(bolt.thickness, sections.purlin.t + section.t);
-          const origin = bolt.point.clone().addScaledVector(n, section.t * .001 + .01).applyMatrix4(parent.matrix);
-          const direction = n.clone().negate().transformDirection(parent.matrix);
+          const direction = bolt.axis;
+          const origin = bolt.point.clone().addScaledVector(direction, -section.t * .001 - .01);
           const ray = new THREE.Raycaster(origin, direction, 0, .01 + section.t * .001 + .001);
           assert.equal(ray.intersectObject(mesh, false).length, 0, `${section.name}: 安装孔应贯通`);
           ray.ray.origin.addScaledVector(u, .01);

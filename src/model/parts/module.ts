@@ -1,5 +1,7 @@
 import type { PartOptions, BuildContext } from '../part-types.ts';
 import { EZ, V, MM, instanced } from '../geometry/core.ts';
+import { placeRoofMember } from '../geometry/frame-projection.ts';
+import { moduleMatrix } from '../geometry/purlin-placement.ts';
 import * as THREE from 'three';
 
 /**
@@ -42,6 +44,7 @@ export class ModulePart {
     });
     const modules = instanced(c.modules, modGeo, this.materials, matrices, this.track);
     if (modules) {
+      if (layout.ew.sa) placeRoofMember(modules, moduleMatrix(S, layout.ew));
       modules.receiveShadow = true;
       modules.userData.noBox = false;
     }
@@ -54,7 +57,7 @@ export class ModulePart {
         // 从组件正面看，右上角位于本排高檩条与组件东侧边框的交点。
         const serrated = P.serratedWasher && rail % 2 === 1 && side === 1;
         const nutFace = V(q.x, q.y, z).addScaledVector(n, (S.hModBot - this.purlinSection.t) * MM);
-        c.bolts.add(serrated ? 'moduleSerrated' : 'module', nutFace, down, u, stack);
+        c.bolts.add(serrated ? 'moduleSerrated' : 'module', nutFace, down, u, stack, c.purlinFrames?.get(along));
       }
     }
   }

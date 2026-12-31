@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import { EY, MM } from '../model/geometry/core.ts';
+import { EY } from '../model/geometry/core.ts';
 import type { JointClip } from '../model/joint-view-types.ts';
+import { jointClipRadius } from './joint-clipping.ts';
 
 export type CameraPose = { target: THREE.Vector3; dir: THREE.Vector3; zoom: number };
 
@@ -37,10 +38,9 @@ function projectJoint(
 ) {
   const points: ProjectedPoint[] = [];
   // 正方体在屏幕水平、竖直轴上的投影半径，两个视角只改变投影方向。
-  const radius = (axis: THREE.Vector3) =>
-    clip.size * MM / 2 * (Math.abs(axis.x) + Math.abs(axis.y) + Math.abs(axis.z));
+  const x = jointClipRadius(clip, right), y = jointClipRadius(clip, up);
   for (const sign of [-1, 1]) {
-    points.push({ x: sign * radius(right), y: sign * radius(up), left: 0, right: 0, bottom: 0, top: 0 });
+    points.push({ x: sign * x, y: sign * y, left: 0, right: 0, bottom: 0, top: 0 });
   }
   if (!annotations) return points;
   const matrix = annotations.matrix;

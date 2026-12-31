@@ -21,8 +21,8 @@ export function addMember(parent: THREE.Object3D, geo: THREE.BufferGeometry, mat
   return m;
 }
 
-// 东西坡度的世界变换（ew 见 layoutEW）。不给 zRef：沿檩条方向剪切 (x, y, z) → (x, y + z·sin, z·cos)，
-// 檩条、组件、压块跟着地面顺坡；给 zRef：榀位 zRef 那一榀整体平移到坡上，立柱仍竖直、构件不变形
+// 不给 zRef 时用于地面、展开投影及跨榀标注。给 zRef 时整体平移一榀，立柱仍竖直。
+// 檩条及其连接件采用 purlin-placement 中的刚体变换。
 export function ewMatrix(ew: { sa: number; ca: number }, zRef?: number) {
   const m = new THREE.Matrix4();
   if (zRef === undefined) m.set(1, 0, 0, 0, 0, 1, ew.sa, 0, 0, 0, ew.ca, 0, 0, 0, 0, 1);

@@ -28,6 +28,6 @@ export class PlatePart<Key> {
   }
 
   placeInstances(parent: Object3D, key: Key, matrices: Matrix4[]) {
-    if (matrices.length) instanced(parent, this.geometryFor(key), this.material, matrices, this.track);
+    if (matrices.length) return instanced(parent, this.geometryFor(key), this.material, matrices, this.track);
   }
 }

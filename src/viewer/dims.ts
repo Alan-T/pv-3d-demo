@@ -360,12 +360,12 @@ export function createDimensions(context: RuntimeContext, scene: SceneController
 
     const { specs, labelPlaneZ } = buildJointSpecs(parameters, solution, layout);
     layout.jointSpecs = specs;
-    const jointG = renderJointAnnotations(specs, labelPlaneZ, layout);
+    const jointG = renderJointAnnotations(specs, labelPlaneZ);
     let rightJoint: THREE.Group | undefined;
     if (right && solution.roof) {
       const mirrored = buildJointSpecs(parameters, right.solution, right.layout);
       right.layout.jointSpecs = mirrored.specs;
-      rightJoint = renderJointAnnotations(mirrored.specs, mirrored.labelPlaneZ, right.layout);
+      rightJoint = renderJointAnnotations(mirrored.specs, mirrored.labelPlaneZ);
       placeRightAnnotations(solution.roof.mirrorX, mirrored.specs, rightJoint);
     }
     const deepG = deep.finish(dimensionMaterials.line);

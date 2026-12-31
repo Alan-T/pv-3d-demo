@@ -1,4 +1,4 @@
-import type { Object3D, Vector3 } from 'three';
+import type { Matrix4, Object3D, Vector3 } from 'three';
 import { FIX } from '../../config/engineering-rules.ts';
 import { EY, EZ } from '../geometry/core.ts';
 import type { ClampSpec } from '../../domain/specs/clamp-spec.ts';
@@ -47,9 +47,9 @@ export class BoltsPart {
           stack: plateThickness, spring: true,
         }, { position, axis: EY, up: EZ }, 'frame');
       },
-      add: (kind: BoltKind, position: Vector3, axis: Vector3, up: Vector3, stack: number) => {
+      add: (kind: BoltKind, position: Vector3, axis: Vector3, up: Vector3, stack: number, roofFrame?: Matrix4) => {
         if (!(stack > 0 && Number.isFinite(stack))) throw new RangeError(`无效的 ${kind} 夹持厚度`);
-        const pose = { position, axis, up };
+        const pose = { position, axis, up, roofFrame };
         if (kind === 'clampMid' || kind === 'clampSide') {
           if (!clamp) throw new Error('尚未配置压块规格');
           const rule = { ...CLAMP_FASTENER, length: clamp.bolt.length };

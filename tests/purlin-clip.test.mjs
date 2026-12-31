@@ -11,6 +11,7 @@ import { solve, layoutEW } from '../src/domain/solve.ts';
 import { createMemberLayout } from '../src/domain/member-layout.ts';
 import { calculatePurlinJoints } from '../src/domain/purlin-joints.ts';
 import { ewMatrix, V } from '../src/model/geometry/core.ts';
+import { purlinMatrix } from '../src/model/geometry/purlin-placement.ts';
 import { createMemberGeometry } from '../src/model/geometry/drilled-section-geometry.ts';
 
 // 实例矩阵使用 Float32，米制坐标允许 0.002 mm 的数值误差。
@@ -112,10 +113,10 @@ test('东西坡度下檩托立边孔贯通檩条腹板，零坡度额外开上�
   const track = resource => { t.after(() => resource.dispose()); return resource; };
   track(material);
   const CLIP = getPurlinClipSpec(PRESETS.A.layouts[0].accessories.purlinClip.section);
-  for (const slopeEW of [-20, 0, 20]) {
+  for (const slopeEW of [-60, -20, 0, 8.75, 20, 60]) {
     const parameters = { ...getPresetParameters(PRESETS.A), slopeEW, cols: 3 };
     const S = solve(parameters, sections), layout = layoutEW(parameters, sections);
-    const { purlin, beam } = sections;
+    const { purlin } = sections;
     const u = new THREE.Vector3(S.c, S.s, 0), n = new THREE.Vector3(-S.s, S.c, 0);
     const joints = calculatePurlinJoints(S, layout, CLIP, null, [], { rods: [] });
     layout.purlinJoints = joints;
@@ -129,17 +130,18 @@ test('东西坡度下檩托立边孔贯通檩条腹板，零坡度额外开上�
     const geometry = track(createMemberGeometry({ ...segment, section: purlin }));
     const mesh = new THREE.Mesh(geometry, material);
     const q = S.along(S.purlins[0]);
+    const placement = purlinMatrix(S, layout.ew, S.purlins[0]);
     mesh.matrixAutoUpdate = false;
     mesh.matrix.makeBasis(n, u, new THREE.Vector3(0, 0, segment.length * .001))
       .setPosition(V(q.x, q.y, segment.start).addScaledVector(n, (S.hBeamTop + purlin.d / 2) * .001)
         .addScaledVector(u, -purlin.f / 2 * .001))
-      .premultiply(ewMatrix(layout.ew));
+      .premultiply(placement);
     mesh.updateMatrixWorld(true);
     const web = calls.find(bolt => bolt.kind === 'clipWeb');
     const point = web.point.clone().applyMatrix4(ewMatrix(layout.ew, layout.zs[0])).addScaledVector(u, .005);
     const ray = new THREE.Raycaster(point, web.axis.clone().negate(), 0, .015);
     assert.equal(ray.intersectObject(mesh).length, 0, `${slopeEW}% 孔心`);
-    ray.ray.origin.addScaledVector(n, .01);
+    ray.ray.origin.addScaledVector(n.clone().transformDirection(placement), .01);
     const hits = ray.intersectObject(mesh);
     assert.ok(hits.length >= 2, `${slopeEW}% 孔边`);
     close(hits[0].distance, .005, '螺母贴合腹板');

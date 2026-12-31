@@ -24,6 +24,8 @@ export interface BuildContext {
   slope: THREE.Group;
   hw: THREE.Group;
   hwSlope: THREE.Group;
+  /** 各道檩条及其配件共用的安装变换，键为沿斜梁的安装位置（mm）。 */
+  purlinFrames?: ReadonlyMap<number, THREE.Matrix4>;
   /** 沿斜梁由低向高的单位向量，位于榀的 x-y 平面。 */
   u: THREE.Vector3;
   /** 该平面内垂直斜梁向上的单位向量。 */

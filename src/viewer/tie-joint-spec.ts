@@ -10,6 +10,7 @@ import type { BeamTies } from '../domain/beam-tie-layout.ts';
 import type { PurlinTies } from '../domain/purlin-tie-layout.ts';
 import type { TieJointSpec } from '../model/joint-view-types.ts';
 import { MM, V, ewMatrix } from '../model/geometry/core.ts';
+import { purlinTieMatrix } from '../model/geometry/purlin-placement.ts';
 import { jointClipFromBounds } from './joint-clipping.ts';
 
 type TieLayout = EWLayout & { postTies: PostTieRow[]; braceTies?: BraceTieRow[]; beamTies?: BeamTies; purlinTies: PurlinTies };
@@ -164,8 +165,8 @@ function purlinTieSpec(solution: Solution, layout: TieLayout, sections: TieSecti
   const p = solution.along(t), tie = sections.purlinTie, purlin = sections.purlin;
   const u = new Vector3(solution.c, solution.s, 0), n = new Vector3(-solution.s, solution.c, 0);
   const origin = new Vector3(p.x, p.y, rod.z).multiplyScalar(MM).addScaledVector(n, solution.hBeamTop * MM);
-  // 檩条和拉杆都沿东西坡度剪切；此矩阵同时用于标注、取景与裁切，避免施加坡度两次。
-  const matrix = ewMatrix(layout.ew).multiply(new Matrix4().makeBasis(u, n, new Vector3(0, 0, 1)).setPosition(origin));
+  const matrix = purlinTieMatrix(solution, layout.ew, rod.z)
+    .multiply(new Matrix4().makeBasis(u, n, new Vector3(0, 0, 1)).setPosition(origin));
   const endX = rear ? ties.edge : -ties.edge;
   const allowance = Math.abs(endX), depth = tie.type === 'L' ? tie.d : tie.f;
   const flangeZ = (tie.type === 'L' ? tie.f : tie.d) / 2 - tie.t / 2;

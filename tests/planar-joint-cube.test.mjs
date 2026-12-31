@@ -6,6 +6,8 @@ import { getPresetParameters } from '../src/domain/model-parameters.ts';
 import { layoutEW, solve } from '../src/domain/solve.ts';
 import { resolveMemberSections } from '../src/domain/specs/section-spec.ts';
 import { V, ewMatrix } from '../src/model/geometry/core.ts';
+import { purlinMatrix } from '../src/model/geometry/purlin-placement.ts';
+import { screenAxes } from '../src/viewer/camera-framing.ts';
 import { jointClipBounds } from '../src/viewer/joint-clipping.ts';
 import { buildJointSpecs } from '../src/viewer/joint-detail.ts';
 import { ensureJointSelection } from '../src/viewer/roof-view.ts';
@@ -73,10 +75,11 @@ test('正负东西坡度下，普通节点正方体保留两块连接板、柱�
   for (const slopeEW of [-60, 0, 60]) for (const fix of ['bolt', 'clamp']) {
     const { solution, layout, specs, labelPlaneZ } = fixture({ slopeEW, fix });
     const east = layout.zs.at(-1);
-    const frame = ewMatrix(layout.ew, east), purlin = ewMatrix(layout.ew);
-    for (const type of ['foot', 'top', 'btop', 'clip', 'mod', 'side', 'splice']) {
-      const transform = ['mod', 'side', 'splice'].includes(type) ? purlin : frame;
-      for (const spec of specs[type]) {
+    const frame = ewMatrix(layout.ew, east);
+    for (const type of ['foot', 'top', 'btop', 'clip', 'mod', 'side']) {
+      for (const [side, spec] of specs[type].entries()) {
+        const transform = ['mod', 'side'].includes(type)
+          ? purlinMatrix(solution, layout.ew, solution.purlins.at(side ? -1 : 0)) : frame;
         const box = jointClipBounds(spec.clip);
         for (const [x, y, , text, z = spec.zl ?? labelPlaneZ] of spec.leaders) {
           assert.ok(box.containsPoint(V(x, y, z).applyMatrix4(transform)), text);
@@ -93,11 +96,43 @@ test('正负东西坡度下，普通节点正方体保留两块连接板、柱�
       for (const bolt of joint.sideMounts) {
         assert.ok(box.containsPoint(V(bolt.headX, bolt.y, webZ + bolt.dz).applyMatrix4(frame)));
       }
-      const splice = jointClipBounds(specs.splice[side].clip);
-      const [x, y] = specs.splice[side].leaders[1];
-      for (const sign of [-1, 1]) {
-        const z = layout.cuts.positions.at(-1) + sign * layout.purlinConnector.length / 2;
-        assert.ok(splice.containsPoint(V(x, y, z).applyMatrix4(purlin)), '接缝两端连接件完整保留');
+    }
+  }
+});
+
+test('檩条拼接节点正对腹板，保留连接件两端和引线落点，标注排在接缝右侧', () => {
+  for (const slopeEW of [-60, 0, 8.75, 60]) {
+    const { solution, layout, specs } = fixture({ slopeEW });
+    const { c, s, sections: { purlin } } = solution;
+    const { length, d, f, t } = layout.purlinConnector;
+    assert.equal(specs.splice.length, 2);
+    for (const [side, spec] of specs.splice.entries()) {
+      const station = solution.purlins.at(side ? -1 : 0);
+      const transform = purlinMatrix(solution, layout.ew, station);
+      const origin = solution.along(station);
+      const at = (dz, up, out) => {
+        const du = -purlin.f / 2 - out, dn = solution.hBeamTop + purlin.d / 2 + up;
+        return V(origin.x + c * du - s * dn, origin.y + s * du + c * dn, layout.cuts.positions.at(-1) + dz)
+          .applyMatrix4(transform);
+      };
+      const box = jointClipBounds(spec.clip);
+      for (const x of [-length / 2, length / 2]) for (const y of [-d / 2, d / 2]) for (const z of [t - f, t]) {
+        const corner = at(x, y, z);
+        assert.ok(box.containsPoint(corner));
+        assert.ok(corner.distanceTo(V(x, y, z).applyMatrix4(spec.matrix)) < 1e-8);
+      }
+      const dir = V(0, 0, 1).transformDirection(spec.matrix);
+      assert.ok(dir.distanceTo(V(-c, -s, 0).transformDirection(transform)) < 1e-8);
+      const [right, up] = screenAxes(dir);
+      assert.ok(spec.leaders[0][0] < -length / 2 && spec.leaders[2][0] > length / 2);
+      assert.equal(spec.leaders[1][0], 0);
+      let previous = Infinity;
+      for (const [x, y, labelY, text, z = spec.zl] of spec.leaders) {
+        assert.ok(box.containsPoint(V(x, y, z).applyMatrix4(spec.matrix)), text);
+        const anchor = V(spec.anchorX, labelY, spec.zl).applyMatrix4(spec.matrix).sub(spec.clip.center);
+        assert.ok(anchor.dot(right) > 0, text);
+        assert.ok(previous - anchor.dot(up) > .02, text);
+        previous = anchor.dot(up);
       }
     }
   }
@@ -110,8 +145,9 @@ test('单列组件使用实际东侧固定点，未切段时不生成檩条拼�
     for (const [side, spec] of specs.mod.entries()) {
       assert.equal(spec.zl, layout.moduleJoint.z);
       if (fix === 'clamp') assert.deepEqual(spec.clip, specs.side[side].clip);
-      const z = layout.moduleJoint.z * layout.ew.ca / 1000;
-      assert.ok(Math.abs(spec.clip.center.z - z) < 0.01);
+      const local = spec.clip.center.clone().applyMatrix4(spec.matrix.clone().invert());
+      const z = fix === 'clamp' ? (layout.arrW / 2 - 60 + layout.purlinLen / 2) / 2 : layout.moduleJoint.z;
+      assert.ok(Math.abs(local.z - z / 1000) < 0.01);
     }
   }
 });
